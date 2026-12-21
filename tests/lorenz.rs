@@ -1,0 +1,107 @@
+use enigma::lorenz::*;
+
+#[test]
+fn periods_exact() {
+    assert_eq!(chi_period(), 22_041_682);
+    assert_eq!(psi_period(), 43 * 47 * 51 * 53 * 59);
+    assert_eq!(total_period(), chi_period() * psi_period() * 61 * 37);
+    assert!(total_period() > 16_000_000_000_000_000_000);
+}
+
+#[test]
+fn ita2_round_trip_figures_and_shifts() {
+    let text = "WETTER 1234 DRUCK 1008.5 STEIGEND, WIND NW 6 X LAGE RUHIG";
+    let codes = encode_ita2(text);
+    assert_eq!(decode_ita2(&codes), text);
+    // Doubled space in the code stream.
+    let codes = encode_ita2("A B");
+    assert_eq!(codes, vec![24, CODE_SPACE, CODE_SPACE, 19]);
+    // E = 10000 impulse order, space = 00100, T = 00001.
+    assert_eq!(encode_ita2("E"), vec![0b10000]);
+    assert_eq!(encode_ita2("T"), vec![0b00001]);
+}
+
+#[test]
+fn reciprocity_all_models() {
+    for (model, p5) in [
+        (LorenzModel::Sz40, false),
+        (LorenzModel::Sz42a, false),
+        (LorenzModel::Sz42b, false),
+        (LorenzModel::Sz42a, true),
+        (LorenzModel::Sz42b, true),
+    ] {
+        let d = lorenz_demo(1943, model, p5, 800);
+        assert_eq!(lorenz_decipher(&d.pins, &d.settings, &d.cipher), d.plain);
+    }
+}
+
+#[test]
+fn chi_steps_every_char_psi_irregular() {
+    let pins = generate_pins(1943);
+    let settings = demo_settings(1943, LorenzModel::Sz40, false);
+    let ks = lorenz_keystream(&pins, &settings, 5000, None);
+    for w in ks.positions.windows(2) {
+        for j in 0..5 {
+            assert_eq!(w[1][j], (w[0][j] + 1) % CHI_SIZES[j]);
+        }
+        assert_eq!(w[1][5], (w[0][5] + 1) % 61);
+    }
+    let frac = ks.psi_stepped.iter().filter(|&&s| s).count() as f64 / 5000.0;
+    assert!(frac > 0.3 && frac < 0.7, "psi step frac {frac}");
+    // SZ42A limitation: psi steps more often than SZ40.
+    let s42 = demo_settings(1943, LorenzModel::Sz42a, false);
+    let ks42 = lorenz_keystream(&pins, &s42, 5000, None);
+    let frac42 = ks42.psi_stepped.iter().filter(|&&s| s).count() as f64 / 5000.0;
+    assert!(frac42 > frac, "sz42a {frac42} vs sz40 {frac}");
+}
+
+#[test]
+fn depth_identity_and_crib() {
+    let d = depth_demo(1941, 4000);
+    for i in 0..d.xor.len() {
+        assert_eq!(d.xor[i], d.plain1[i] ^ d.plain2[i]);
+        assert_eq!(d.cipher1[i] ^ d.key[i], d.plain1[i]);
+    }
+    let hits = depth_crib_drag(&d);
+    assert!(hits.iter().take(5).any(|h| h.matches_truth));
+}
+
+#[test]
+fn delta_bias_measured() {
+    let dp = delta12_dot_fraction_plain();
+    assert!(dp > 0.55, "dP dot fraction {dp}");
+}
+
+#[test]
+fn break_in_and_full_attack() {
+    let d = lorenz_demo(1943, LorenzModel::Sz40, false, 4000);
+    let atk = lorenz_attack(&d.pins, LorenzModel::Sz40, &d.cipher);
+    assert_eq!(atk.count12.top.1, d.settings.chi_start[0]);
+    assert_eq!(atk.count12.top.2, d.settings.chi_start[1]);
+    assert_eq!(atk.chi_start, d.settings.chi_start);
+    let matches = atk.plain.iter().zip(d.plain.iter()).filter(|(a, b)| a == b).count();
+    assert!(matches as f64 / d.plain.len() as f64 >= 0.95);
+}
+
+#[test]
+fn otp_negative_control() {
+    let c = lorenz_otp_control(1943, 4000);
+    assert!((c.top.0 as f64 / c.n_deltas as f64) < 0.535);
+}
+
+#[test]
+fn sz42a_limitation_aware_attack() {
+    // Plain 1+2 counting fails on SZ42A (psi steps too often); the
+    // limitation-masked count recovers it, at longer message length.
+    let d = lorenz_demo(1943, LorenzModel::Sz42a, false, 8000);
+    let atk = lorenz_attack(&d.pins, LorenzModel::Sz42a, &d.cipher);
+    assert_eq!(atk.chi_start, d.settings.chi_start);
+    let same = atk
+        .plain
+        .iter()
+        .zip(d.plain.iter())
+        .filter(|(a, b)| a == b)
+        .count();
+    assert!(same as f64 / d.plain.len() as f64 >= 0.95);
+}
+

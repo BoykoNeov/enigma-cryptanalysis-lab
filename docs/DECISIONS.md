@@ -1,0 +1,1317 @@
+# Decision log — Enigma + cryptanalysis lab
+
+- **D1. One Rust core for desktop + browser** (Boyko's standing choice for
+  his labs). Zero external crates; lib crate-type rlib+cdylib; CLI bin +
+  GUI bin serving the embedded `ui.html` locally; WASM via plain
+  `extern "C"` exports; single-file `web/index.html` with embedded WASM.
+  No parallel JavaScript Enigma.
+- **D2. Shared text protocol.** WASM and the desktop GUI server both call
+  `enigma::call` (key=value lines). One dispatch, so surfaces cannot drift.
+- **D3. Historically exact machine first.** Published wirings/notches,
+  double-stepping, M4 Greek rotor included because it is mostly data.
+  BDZGO is the primary validation anchor.
+- **D4. Differentiation via history and operator mistakes** (Boyko's
+  explicit challenge): cillies, double-enciphered indicator characteristic,
+  stereotyped cribs, labelled reconstructions. Only verified vectors are
+  claimed historical; reconstructions are labelled everywhere.
+- **D5. Signal-path trace as the visual differentiator.** Core returns the
+  letter at every stage; GUI draws the actual circuit path per keypress.
+- **D6. Hill-climbing assumptions stated, not hidden.** Order + rings
+  known (key-sheet assumption, same as Bombe); position + plugboard
+  recovered. Full order×rings×position ciphertext-only search is not
+  browser-feasible and is not claimed. `--all-orders` covers order search
+  with given rings.
+- **D7. Conditional-IoC screen instead of naive IoC scan.** Measured: naive
+  no-plugboard IoC ranks the true position ~700th/17,576 on 300 chars
+  through a 10-pair plugboard. The plugboard-conditional statistic ranks
+  it 2nd–5th at 600 chars (known order+rings). Derivation in MODEL.md.
+- **D8. Two-phase plugboard climb.** German unigram fitness first, then
+  quadgram polish; quadgram alone from identity is too flat. Also fixed
+  partner-swap handling for unplugged letters (case analysis, not the
+  naive four assignments, which corrupt the involution).
+- **D9. Quadgram corpus composed in-lab, provenance disclosed.** Not a
+  historical corpus, not a copied table. See MODEL.md.
+- **D10. Bombe simplifications documented.** One order + known rings per
+  run, single crib/offset, no checking-machine stage. Menu loops and
+  deduced pairs are shown so the mechanism is visible.
+- **D11. Chunked browser attacks.** Hill-climbing: one screen call per
+  order, one refine per candidate. Bombe: one chunk per left-rotor
+  position. Progress + cancel; core results do not depend on chunking.
+- **D12. Puzzle difficulties match the tools.** Each level is solvable
+  with the lab's own panels; checking and hints live in the core so the
+  answer is not in the page.
+- **D13. Zygalski sheets simulator** (Boyko chose this from the v0.1.0
+  expansion menu). Polish method end-to-end in the core: day-traffic
+  generator, females, exact sheet stack, characteristic catalogue
+  search, plugboard finishing, decrypt; CLI `enigma zygalski`, new UI
+  tab, anchors and tests.
+- **D14. Historical correction to the original brief.** The brief
+  modelled a daily Grundstellung with sheets recovering it; in fact
+  sheets attacked the post-15-Sep-1938 procedure (Grundstellung chosen
+  per message, sent in clear, doubled key after it) and recovered the
+  *ring settings* — each female shifts the sheet differently, which is
+  what makes stacking collapse to one aperture. The daily-Grundstellung
+  procedure is implemented as the earlier characteristic-catalogue era,
+  and post-1-May-1940 single encipherment as a negative control. All
+  three eras are labelled; no historical setting is fabricated, days
+  are seeded reconstructions.
+- **D15. Exact stack, catalogue convention stated.** Candidate rings
+  are tested against every female with exact stepping from the clear
+  Grundstellung. Catalogue hole counts/visual use the historical sheet
+  convention (26x26 grid, stepping from the sheet window, rings-AAA),
+  asserted against brute-force female occurrence and shown
+  plugboard-independent. Physical 51x51 duplication is accounted in
+  hole counts.
+- **D16. Finishing steps labelled historical vs modern.** Female
+  fixed-point plugboard constraints and characteristic conjugacy are
+  the historical steps; quadgram climb for remaining plugboard letters
+  and left-ring trial against bodies are modern shortcuts, stated in
+  UI and MODEL.md.
+- **D17. Era parameters stated, not hidden.** Reflector B assumed
+  known; 7 plugboard pairs generated (count rose ~5 toward 10 across
+  1938-39); rotor pool I-III (6 orders) or I-V (60) selectable;
+  hand-punching effort at an assumed 1 hole/minute, labelled an
+  assumption. Chunking: stack/solve/catalogue per rotor order in the
+  browser with progress; core results do not depend on chunking.
+- **D18. Polish-desk challenge reuses the stack UI.** Truth hidden,
+  solve op refuses in challenge mode, checking in the core (same
+  pattern as the puzzle game, D12).
+
+- **D19. Bomba simulator** (Boyko chose this from the v0.2.0 menu, with
+  M4 key sheets to follow as v0.4.0). `src/bomba.rs`: same-letter
+  female triples, exact simultaneity sweep over 17,576 ring settings,
+  six-replica animation driven by a core-computed mask per candidate,
+  finishing via the shared `finish_candidates` (extracted from the
+  sheets solve so both Polish methods finish identically).
+- **D20. Bomba stop condition is a reconstruction, labelled.** No bomba
+  survives and the exact circuitry is undocumented. Implemented: three
+  females, same recurrent letter k (distinct types preferred, as in
+  the historical setup; repeated types also listed), stop iff
+  E_{typ+1}(k) = E_{typ+4}(k) in all three pairs with exact stepping
+  from the clear Grundstellungen. This stops at the true rings iff k
+  is unplugged (proved in MODEL.md, asserted in tests for every
+  distinct-type triple of the demo day). Sources: Link, Cryptologia
+  33 (2009); Copeland's Turing account; Crypto Museum. The historical
+  machine's within-pair offset was a fixed 3 right-rotor steps, so
+  notch crossings during an indicator are handled exactly here where
+  the physical machine approximated — stated in MODEL.md.
+- **D21. Bomba demo traffic is 600 messages, stated.** A usable triple
+  (same letter, three types, letter unplugged) is rare: Poisson
+  approximation in the core gives P(day has one) ≈ 8% at 140
+  messages, 66% at 400, 92% at 600 (7 plug pairs), checked against
+  seeded simulation in the anchors. The demo therefore uses a
+  600-message day (seed 1938, same day as the sheets demo extended);
+  the UI failure preset drops to 140 messages to show the triple
+  usually missing. This hunger for a specific pattern, versus the
+  sheets' any-10-females, is presented as the honest comparison.
+
+## D22 — M4 key sheets / Kenngruppen (Boyko's choice)
+
+Boyko selected "Add M4 U-boat key sheets / Kenngruppen" from the
+ranked menu. Implemented as `src/naval.rs` plus a new UI tab:
+monthly Schlüssel M generator (inner settings every two days, outer
+daily), miniature Kenngruppenbuch with pointer plan, indicator
+construction (stacked groups + reciprocal bigram substitution,
+repeated at message end), receiver-side identification and
+decryption, short-signal weather composer (Greek at A, M3 mode),
+and a Bombe attack demo contrasting Greek-known vs Greek-unknown
+machine time. CLI: `enigma naval sheet|demo|attack`.
+
+## D23 — Reconstruction labelling for naval material
+
+No historical key sheet, Kenngruppenbuch page, bigram table or
+Wetterkurzschlüssel table is reproduced; the lab does not hold any.
+All such material is generated from a seed and labelled a
+reconstruction in UI, CLI and docs. Procedure mechanics (inner/outer
+split, two-day inner change, message key derived at Grundstellung
+and never sent, reciprocal bigram disguise, indicator repeated,
+4-letter groups, Greek-at-A short signals) follow published
+procedure. Stated simplifications: miniature book (4x26x40), M4
+groups modelled as 4 letters (M3 used trigrams + dummies), seeded
+bigram involutions, in-lab 24-letter weather format, Schlüsselgruppe
+shown on the sheet row. Shark/U-559/U-110 material is labelled
+narrative; only the mechanics are demonstrated.
+
+## D24 — Attack demo scope
+
+The M4 Bombe demo assumes known rotor order + rings (same scope as
+the crib tab since v0.1) and a full-length short-signal crib
+(captured book + guessed weather). It demonstrates the x26 Greek
+multiplier on Bombe runs (336 short-signal vs 8,736 full-M4 runs per
+day at assumed rings) and that the true stop survives; it does not
+demonstrate order/ring search or Hut 8's full daily procedure.
+
+## D25 — Lorenz SZ40/42 + Colossus (Boyko's choice)
+
+Boyko selected "Build Lorenz SZ40/42 + Colossus" from the v0.4.0 menu.
+Implemented as `src/lorenz.rs` plus a new UI tab and CLI
+`enigma lorenz demo|encipher|attack|depth`: twelve-wheel machine
+(SZ40, SZ42A chi2 limitation, SZ42B +psi1 limitation, optional P5),
+ITA2 teleprinter layer with doubled spaces/shifts, August-1941-class
+depth scenario with crib-dragging and period-41 structure signal, Tutte
+1+2 break-in counting (bitset, chunked by chi1 rows in browser),
+single-impulse chi setting, de-chi, psi/mu setting, reliability
+trials, one-time-pad negative control, Bombe-vs-Colossus contrast.
+
+## D26 — Pin patterns and plaintext are reconstructions
+
+No historical Lorenz pin pattern or message is reproduced. Pins:
+exactly half active (rounded down), shuffled by seed — stated in UI,
+CLI and MODEL.md. Plaintext: lab German corpus as teleprinter text
+with doubled spaces and doubled shifts; that doubling is load-bearing
+for the delta bias (measured ΔP1⊕ΔP2 dot fraction ~0.58) and is
+labelled as the operator habit it models, not hidden tuning.
+
+## D27 — Attack scope: patterns known, psi setting is a shortcut
+
+The 1+2 break-in and chi setting follow Colossus practice and assume
+wheel pin patterns known (wheel-breaking/Turingery out of scope, as
+Colossus runs assumed patterns from the wheel-breaking stage).
+Psi/mu setting is a modern exhaustive-plus-coordinate-ascent shortcut,
+labelled everywhere; historically it used further wheel-setting runs
+and hand finishing. Attack supports SZ40/SZ42A stepping; SZ42B/P5 are
+machine-only (limitations depend on unknown psi1/plaintext).
+
+## D28 — Reliability measured by seeded trials
+
+Break-in success is reported as seeded-trial rates by message length
+(1k/2k/4k/8k) in anchors, CLI and UI, with a one-time-pad negative
+control asserting no peak. Demo seed/length are fixed and stated;
+shorter messages failing is shown, not hidden.
+
+## D29 — Turingery / wheel-breaking (Boyko's choice)
+
+Boyko selected "Build Turingery / wheel-breaking" from the v0.5.0 menu,
+closing that version's main caveat (Colossus attack assumed pin
+patterns known). Implemented as `src/turingery.rs`, a Turingery panel
+in the Lorenz tab, CLI `enigma lorenz turingery`, and protocol ops
+`lorenz_turingery|lorenz_turingery_payoff|lorenz_turingery_trials`.
+Input is raw keystream (depth + recovered plaintexts, or known
+plaintext in the demo); wheel sizes known, patterns/starts unknown;
+recovered patterns in message coordinates with regenerated-keystream
+match as the exactness check.
+
+## D30 — Method: historical chi stage, reconstructed mu/psi stage
+
+Chi delta-pattern majority vote per residue + integration is Turingery
+in essence. The delta-vector local search, mu61 step-transition
+statistic, exact mu37/psi derivation and guarded alternating
+refinement are modern reconstructions, labelled in UI, CLI and
+MODEL.md; no claim that Bletchley used these exact steps. Complement
+ambiguity per impulse is resolved by active-pin counts (psi sizes odd;
+chi4 through psi4); rotation ambiguity is stated and harmless because
+the attack searches starts.
+
+## D31 — SZ40 exact, SZ42A partial, SZ42B refused
+
+Wheel-breaking is exact for SZ40 at a few thousand keystream chars
+(measured: 12/12 seeded days exact at 2,000+, 10/12 at 1,000, 2/12 at
+500). SZ42A's limitation hides chi2 delta pins from the vote; recovery
+is measured partial (112/150 chi pins at 4,000 chars) and asserted as
+partial in anchors rather than tuned until it passes. SZ42B
+wheel-breaking is not supported and surfaces say so. Payoff demo and
+pattern-change negative control run on SZ40; pattern-reset cadence is
+labelled narrative, no historical schedule claimed.
+
+## D32 — Accuracy measured by seeded trials
+
+Pins-correct and exact-day rates are reported by keystream length
+(500..16,000) from seeded trials in anchors, CLI (`--trials`) and UI
+(chunked by length, cancellable), with the stale-pattern control
+asserting no 1+2 peak. Short-keystream partial recovery is shown with
+errors highlighted, not hidden.
+
+## D33 — Geheimschreiber T52 chosen; variant scope stated, not invented
+
+Boyko chose Geheimschreiber T52 from the ranked menu after v0.6.0.
+Relay-logic details vary by variant and source, so scope is explicit:
+T52a/b modelled as documented (ten cam wheels 73..47, plugboard
+assignment to five XOR + five swap signals, swaps in relay order
+1:1<->5, 3:4<->5, 5:3<->4, 7:2<->3, 9:1<->2, all wheels step every
+character, decipher = reverse relay order then XOR). T52c is a
+labelled approximation (XOR-of-four matrix, regular stepping;
+switch/pentagon structure not modelled). T52d/e omitted: irregular
+stepping is documented only in simplified/conflicting forms in the
+sources available here, and inventing relay wiring would be
+fabrication. Wheel labelling A=73..K=47 follows one published
+convention; sources differ.
+
+## D34 — Cam patterns seeded; QEK/QEP procedure modelled
+
+Historical cams were fixed at manufacture, so patterns are machine
+identity, not a daily key. Lab patterns are seeded reconstructions
+(exactly floor(size/2) active pins, shuffled); no historical pattern
+is reproduced. The QEK (daily, five wheels) / QEP (operator, five
+wheels) split is a seeded subset, stated as a model. Consequence
+shown in the negative control: recovered patterns against different
+cams fail (2.9% plaintext match), i.e. patterns fingerprint the
+machine — opposite expiry behaviour from Lorenz re-pinning.
+
+## D35 — Swedish break as labelled modern reconstruction
+
+Beurling never published his method; the lab does not claim it. The
+attack assumes known plaintext (laboratory form of a depth with one
+message recovered) and known plugboard assignment (structure
+deduction out of scope), and recovers all 629 cam pins by
+periodicity-constrained optimisation: quadratic coordinate ascent
+over per-character swap-word choices, majority vote per residue,
+pin-flip refinement on exact re-encipherment. Fresh-message payoff
+uses the historical QEK/QEP structure (QEK aligned, five QEP offsets
+searched by plaintext score). Depth invariants are exact anchors:
+wt(C)=wt(P xor X), wt(C1 xor C2)=wt(P1 xor P2), C1=C2 iff P1=P2,
+against Lorenz bitwise cancellation measured at 0% mismatch vs
+T52 70.0%.
+
+## D36 — Accuracy measured by seeded trials
+
+Pattern-recovery exactness is reported by known-plaintext length
+(300/500/1000/2000, 6 seeded trials each) in anchors, CLI
+(`--trials`) and UI (chunked by length, cancellable): exact 0/6 at
+300 chars, 2/6 at 500, 6/6 at 1,000+. Partial recovery below 1,000
+chars is shown with pin errors highlighted, not hidden.
+
+## D37 — Responsive signal path; no sideways scrolling on phones (v0.7.1)
+
+Polish fix, no model change. Since v0.2 every verification noted the
+Machine tab's signal-path diagram was a fixed 1080x150 SVG inside an
+`overflow-x:auto` box: at phone width it scrolled horizontally inside
+its card and the edge label ("plugboard out / lamp") was clipped even
+at full width. `drawPath` now lays the diagram out for the container's
+actual width: wide containers keep the original single zig-zag row,
+narrower ones wrap into a serpentine (boustrophedon) grid — 5+5 on
+small tablets, 3 columns x 4 rows at ~360px phone width — with row
+turns routed around the outside edge, clear of the labels. Stage
+labels are never shortened; long ones wrap onto a second line at 11px,
+and edge labels are clamped inside the box. The path redraws on
+resize/orientation change (ResizeObserver + window resize, debounced)
+when a path is shown, and the empty box reserves the height the
+default 10-stage path will occupy at that width so first draw does not
+jump the layout. Core, anchors and protocol untouched; WASM unchanged.
+
+## D38 — Hagelin M-209 added (Boyko's choice, v0.8.0)
+
+Boyko chose Hagelin C-38 / M-209 from the expansion menu over
+Abwehr Enigma G and the full Bombe order/ring search. Mechanics
+modelled as documented: six wheels 26/25/23/21/19/17 (A-Z..A-Q),
+27 lug bars with two lugs each (neutral or opposite a wheel),
+displacement 0..27 shifting the reciprocal slide,
+`C = (25 + d - P) mod 26`, Z word separator, period 101,405,850
+exact. Key generation is a stated lab model (half pins active;
+lug pairs distinct slots uniform from neutral+6 wheels), not a
+historical key list — historical lists imposed balance rules, so
+displacement statistics are labelled as measured on this model.
+Procedure simplified and labelled: indicator letters as starts;
+historical US procedure hid starts behind an enciphered indicator,
+which is the assumption the starts attack works under.
+
+## D39 — Displacement-mask formulation
+
+The displacement depends only on the 6-bit active-pin mask, so the
+core represents the machine by its 64-entry displacement table.
+Consequences shown in the UI and asserted: at most 64 distinct
+displacements (21 in the demo, histogram holes), entropy 4.19 bits
+vs 4.70 uniform, and only the lug-count matrix (C(47,20), log10
+13.0) matters for the table — effective keyspace log10 55.8 vs
+nominal 83.1. Exact asymptotic displacement moments (table weighted
+by mask probabilities from active-pin fractions) are asserted
+against the measured stream.
+
+## D40 — Attack scope measured, not aspirational
+
+Full ciphertext-only pin+lug hill-climbing was prototyped first and
+measured failing (flat landscape: single pin flips move the
+displacement by a few steps at ~5% of positions; ~6% plaintext at
+2,000-4,000 chars). It is not shipped. Shipped attacks match the
+historical break shape (depth/procedure errors): known-plaintext
+annealing recovers all 131 pins + lug categories exact (4/4 seeded
+trials at 300+ chars); ciphertext-only starts recovery given the
+daily key by coordinate ascent with 80 restarts (exact at 600+
+chars, few restarts land exact — counted and shown); residue pin
+detection from ciphertext alone measured at 62% (4,000 chars) and
+presented as signal, not a break. Trigram scorer with Z separators
+added for Hagelin text (quadgram table's floor kills gradient on
+separator text); corpus provenance unchanged.
+
+## D41 — Mechanical-theatre UI, chunked attacks
+
+The drum is rendered as 27 bars with lug slots; displaced bars
+slide left per character in step-through, wheels show pins with the
+reading position highlighted, alphabet slide shows the current
+displacement. Starts search and known-plaintext trials are chunked
+(restart batches / lengths) with progress and cancel, like the
+T52/Lorenz panels. Signal-path phone layout (D37) untouched.
+
+## D42 — Enigma G scope correction: three rotors + driven reflector
+
+Boyko chose Abwehr Enigma G from the menu. The brief described
+four counter-rotating rotors; the documented machine (Crypto
+Museum G31/G312/wiring pages) is three cipher rotors I/II/III
+with 17/15/11 turnover notches plus a settable driven reflector
+(four windows), cogwheel/pinion stepping, no double-step
+anomaly, no plugboard. Pinions counter-rotate; window letters
+all advance. Modelled as documented, correction stated in UI
+and MODEL.md, same as the Zygalski-era correction (D14).
+
+## D43 — Documented wiring sets only
+
+Two published wiring sets selectable: standard A28/G31 default
+and G312 (Abwehr machine at Bletchley), with published ETW/UKW
+and turnover window letters. No invented wiring presented as
+historical; Abwehr net rewiring is represented by the
+wrong-wiring negative control (best score -5.62 vs -3.41 true)
+rather than by fabricating further sets. Hungarian G111 (five
+rotors, IV/V notch counts uncertain) omitted.
+
+## D44 — Stepping propagation model
+
+Motion propagates only through a moving rotor: middle advances
+iff right at a turnover letter; left iff middle advances and
+middle at turnover; UKW iff left advances and left at turnover.
+Consequences asserted: advance frequencies equal notch-count
+theory over a full cycle (order I,II,III: R 100%, M 42.31%,
+L 24.41%, UKW 15.96%), only four moved-patterns occur, cycle
+from AAAA is the full 456,976 for all six orders.
+
+## D45 — Attack scope: exhaustive start/order, rings known
+
+No plugboard means enumeration works: ciphertext-only
+exhaustive search over 26^4 starts per order (2,741,856 over
+six orders), quadgram prefix scoring, wiring+rings assumed
+known (daily key), exact order+start at 200 chars seeded.
+Labelled a modern equivalent, not Knox's rodding (which
+recovered wiring/rings from double-indicator depth; not
+implemented, stated as the remaining gap). Wehrmacht contrast
+measured at equal length: pos-only 4.0%, hill-climb 5.0% at
+200 chars, 100% at 600 -- reported as measured across seeds
+(hill at 600 failed 2 of 6 seeds in development checks).
+Browser attack chunked per rotor order with progress/cancel.
+
+## D46 — Full Bombe search via stepping-pattern equivalence classes
+
+Boyko chose full Bombe order/ring search from the v0.9.0 menu,
+closing the lab's oldest caveat (known order+rings since v0.1).
+Naive space 60 x 676 x 17,576 = 712,882,560 is never paid: candidates
+are parameterised by (order, electrical offsets at crib start,
+stepping-pattern class). The 676 (posM, posR) pairs collapse to
+37/49/61/73 classes for crib lengths 12/16/20/24, so a 16-letter
+crib tests 51,673,440 trajectory candidates. Diagonal-board
+propagation evaluates core letters through a precomputed
+middle+left+reflector conjugation table (3 lookups), generation-stamp
+partner assignments, early contradiction exit. Native splits orders
+across threads (deterministic merge); browser chunks per order with
+progress/measured rate/ETA/cancel. Measured on the throttled VM
+(~10x): full demo 41.9 s threaded (1.23M candidates/s), 57.0 s
+single-threaded (0.91M/s); trials runs 0.60-0.69M/s under load.
+
+## D47 — Checking-machine triage + left-ring equivalence
+
+Stops are expanded over their ring pairs (back-stepping to message
+start for nonzero crib offset), plugboard completed from deduced
+pairs, whole message decrypted and quadgram-scored, top 24
+plugboard-climbed and ranked. Demo: 7 stop positions, 311 expanded,
+#1 exact order, middle/right rings exact, exact plugboard, 100%
+plaintext. The left ring is exactly unidentifiable (left ring +
+window shifted together encipher identically forever, asserted);
+triage reports the class with A as representative rather than
+claiming a recovered left ring. Wrong-crib control
+(KEINEBESONDERENEREIGNISSE): 0 stop positions in full search.
+Stop scaling measured (`enigma bombe --trials`): 12 chars/0 loops
+292,097 stop positions (flood), 16/0 -> 7, 20/4 loops -> 2,
+24/8 loops -> 2. Menu quality keeps stops manageable.
+
+## D48 — Hill-climb scope re-stated, unknown rings measured failing
+
+Hill-climbing keeps given rings (order searchable over all 60).
+Unknown-rings scope (AAA screen + timing-move walk) was implemented
+as an experiment and measured at 5.3% plaintext on the seeded demo:
+notch-timing mismatch over 600 chars defeats the screen ranking.
+It is not shipped as a scope; UI/docs state the measurement and
+point to the Bombe full search for unknown order+rings. All stale
+known-order/rings caveat text audited (UI, README, MODEL, code
+comments); remaining mentions are accurate scopes (hill demo,
+Enigma G daily key, M4 naval demo, puzzle difficulties).
+
+## D49 — Remaining Bombe assumptions stated
+
+Reflector assumed known (C = second full search, x2); crib offset
+assumed known (dragging lists offsets, each a separate search);
+rotor pool I-V. Naval I-VIII pool (336 orders) + Greek position is
+the stated stretch (x5.6 orders before Greek/reflector factors);
+M4 short-signal demo still assumes known order+rings. Historical
+run time (~15-20 min per order) labelled approximate wherever shown.
+
+## D50 — Purple chosen; structure documented, wiring seeded
+
+Boyko chose Purple (97-shiki) from the menu: first non-European
+machine in the lab. Structure, plugboard convention (first six
+plugboard letters to the sixes switch, twenty to the twenties
+stages, output reversed), stepping carry rule (middle on sixes
+25th contact; slow on sixes 24th + middle 25th; else fast) and
+S-T1,T2,T3-FM indicator notation are modelled as documented
+(Freeman, Sullivan & Weierud 2003; standard accounts). Switch
+wirings are seeded random permutations labelled reconstruction:
+no precisely attributable published wiring table was available,
+and invented wiring is never presented as historical. Red's
+fixed AEIOUY sixes vs Purple's plugboard-moved sixes (changed
+every nine days by the usual account) stated wherever the split
+is explained.
+
+## D51 — Indicator state modelled, indicator encipherment not
+
+The five-digit indicator's encipherment is not modelled; the
+resulting starts + motion assignment are the modelled daily
+state, shown in US notation. The attack's main scope is
+indicator-known (starts/motion given), matching SIS practice of
+deducing them from the transmitted indicator. Joint
+unknown-indicator annealing (plugboard + starts + motion) was
+implemented and measured stranding at ~40% plaintext (sixes
+letters only) at 2,000-4,000 chars: shipped as a labelled
+measured limit with an anchor asserting <70%, not as a recovery
+claim.
+
+## D52 — Sixes identification by likelihood ratio + screening
+
+Stage 1 scores all 230,230 candidate sixes sets by a log
+likelihood ratio (closed-set model: binomial count at English
+frequency + per-residue permuted English distribution, maximised
+by sorting; open model: flat across residues). Simpler
+statistics were prototyped and rejected on measurement:
+residue concentration (exact 13/20 at 2,000, biased to sets
+containing frequent letters), frequency-penalised concentration,
+and lag-25 coincidence (poor). LLR measured exact top-1 9/20 at
+1,000, 15/20 at 2,000, 17/20 at 4,000; true set in top 6
+10/16/20 of 20. The attack screens the top six candidates with
+one twenties anneal each and keeps the best decryption, which
+rescues near-miss identifications (seeded trials: attack exact
+3/6 at 1,000 and 4/6 at 2,000 vs top-1 sixes exact 1/6 and
+4/6). Identification remains the bottleneck and is reported as
+such.
+
+## D53 — English corpus composed for the lab, disclosed
+
+Purple plaintext/scoring uses English diplomatic prose composed
+for this lab in 2026, disclosed in MODEL.md like the German
+quadgram corpus. Historical traffic was romanised Japanese or
+English as it stood; no historical message text is claimed.
+Wiring-known attack scope is labelled as the post-analogue SIS
+position; recovering historical wiring from traffic is out of
+scope.
+
+## D54 — Enigma K / Swiss K chosen; published wirings only
+
+Boyko chose Enigma K / Swiss K from the menu, completing the
+Enigma family. Commercial K standard wiring and the Swiss Air
+Force rewiring are the published Crypto Museum values (measured
+from surviving machines); ETW/UKW shared, turnovers Y/E/N.
+Swiss Army and Foreign Ministry wirings are not publicly known
+and are not invented; the tab/docs say the Swiss set is the Air
+Force set. No published K test vector is claimed (none
+attributable in the sources used); validation is seeded
+reciprocity/no-self-encipherment over all 26 UKW offsets plus
+round-trips, stated as such.
+
+## D55 — Swiss Army stepping as labelled modelled interpretation
+
+Standard stepping is the pawl mechanism with double-stepping
+(period 16,900). The 1941 Swiss Army modification (right
+stationary, middle every keypress, left/UKW follow) is
+implemented in the form the sources describe, as an odometer
+over UKW/L/M (period 17,576), labelled a modelled
+interpretation because exact pawl geometry is not documented
+in the sources used. Encipher/visualise only; the exhaustive
+attack covers standard stepping, stated in UI/CLI/docs.
+Procedure (daily key + doubled message-key indicator) is
+likewise labelled modelled contemporary practice, not a
+documented commercial-K claim.
+
+## D56 — Keyspace table conventions + exact equivalences
+
+Family table (K/Swiss/I/M4/G) counts every factor in the core
+with per-row conventions stated (K nominal 6x26^8 incl. UKW
+window and ring separately; I/M4 effective rings 26^2; M4
+reflector factor 104; G v0.9 accounting reconciled,
+48,190,861,056). Exact equivalences are proved by anchor:
+UKW window/ring 676 -> 26 offsets, left window/ring shift
+identical over 5,000 chars, effective K trajectories
+6x26^6 = 1,853,494,656. Headline comparison: plugboard-10
+factor alone exceeds nominal K total by ~120x.
+
+## D57 — Attack scope: rings known; reflector cost x26 measured
+
+Exhaustive order x UKW x start (2,741,856 candidates, quadgram
+prefix 120) with variant wiring + rings known, standard
+stepping. Unknown UKW measured at exactly 26x the known-UKW
+candidate count (105,456), both exact -- the settable reflector
+is nearly free. Rings-unknown effective space (1.85e9) is
+stated as not searched, with the measured candidate rate
+(~0.72M/s native throttled) for scale. Wehrmacht contrast
+reuses the G contrast's seeded Wehrmacht construction verbatim
+so rows reconcile across tabs (pos-only 5.5%, hill 3.5%/4.5%
+at seed 1943, 200 chars). Wrong-variant control asserts the
+rewiring's value (-5.577, 4.0%).
+
+## D58 — Red + Coral/Jade chosen ("2"); brief corrected from sources
+
+Boyko picked menu item 2 (Red + Coral/Jade) for v0.13.0. Two
+brief assumptions were wrong and are corrected, following the
+1945 OP-20-G list, Alexander's JNA-20 paper and standard
+histories: Red (91-shiki Type A, 1931) is a half-rotor machine
+with a 47-pin break wheel, NOT stepping switches with fewer
+banks; Coral (JNA-20) and Jade (JN-157) do NOT split the
+alphabet into sixes/twenties in any variant -- OP-20-G says
+Coral is stronger than Purple precisely because there is no
+six-bank. Jade is 5 banks x 25 circuits carrying 50 kana
+(upper/lower), not a Purple-like split. Designations verified:
+91-shiki = imperial year 2591 = 1931, Taipu A; Purple 97-shiki
+Taipu B.
+
+## D59 — One bank engine for Coral/Jade, half-rotor engine for Red
+
+src/japanese.rs: parameterised metric (odometer) bank engine
+(banks x circuits, first three stepping, cyclic motion orders)
+serves Coral (3x26) and Jade (5x25, banks 4-5 hand-set,
+cipher-side plugboard, case closure); Red gets its own
+half-rotor + break-wheel engine (60 contacts, fixed AEIOUY,
+47 teeth, 11 removable, 4-6 disabled, period 60*(47-k)).
+Purple's corpus and English trigram scorer are reused, not
+duplicated. Seeded wirings labelled reconstruction throughout;
+which three motion orders Coral/Jade used is unstated in the
+sources used, so cyclic orders are modelled and labelled;
+Red removable-tooth placement seeded. Jade kana are abstract
+symbols over a synthetic Markov stream -- no Japanese language
+model is claimed, so Jade plugboard recovery is out of scope
+and the attack is the documented Rattler scope instead.
+
+## D60 — Controlled fixed-sixes experiment
+
+Red-vs-Purple recovery lengths alone would confound two
+effects (fixed sixes AND a far weaker cipher element), so the
+headline comparison adds a controlled row: the Purple machine
+itself with sixes fixed to AEIOUY and known to the attacker.
+Seed-1931 schedule, 6 keys/length, one 12,000-iteration anneal
+(normal Purple also screens six candidates): Red exact 6/6 at
+500/1,000/2,000 chars; Purple-fixed-sixes 2/6, 4/6, 6/6;
+Purple 0/6, 2/6, 4/6. Moving the sixes roughly doubles the
+text needed; Red's own weakness explains the rest. Anchor
+asserts the 500-char 4-trial subset (4/4 vs 1/4 vs 0/4);
+full 6-trial numbers are CLI-measured and documented.
+Wrong-assumption control: Red pipeline on Purple ciphertext
+4.8% at 2,000 chars.
+
+## D61 — Attack scopes per variant, stated
+
+Wiring known throughout (analogue position). Red/Coral:
+indicator/setting known, plugboard ciphertext-only (Coral
+whole-plugboard anneal, sharp length threshold measured:
+exact at 2,000 single anneal, strands at 500; plus exhaustive
+46,875 setting search with sequence known). Jade: sequence
+known + six-symbol crib, exhaustive 29,296,875 setting search
+incl. hand-set banks, unique stop -- chunked by motion order
+in the browser. UI: variant selector + family table + attack/
+trials cards inside the existing Purple tab (renamed Purple /
+Red / Coral / Jade), no new tab. CLI: enigma red|coral|jade
+demo|attack|stats (red attack --trials N prints all three
+comparison rows).
+
+## D62 — Typex / SIGABA chosen; provenance split stated per machine
+
+Boyko picked Typex / Sigaba for v0.14.0 (the Allied side).
+Brief checked against sources: Typex stationary rotors are
+the RIGHTMOST two (entry side), stepping three on the left;
+notch counts 5/7/9 with one casing count per machine; five
+slugs from ten, slug reversible. Official Typex wiring still
+classified (Virtual Typex, Jan 2020), so slug/reflector/
+notch positions are seeded reconstructions, labelled.
+SIGABA: index wiring is the published table; bunching
+(1:B ... 9:A), magnet pairing INDEX_MAG and the control
+odometer (centre fast, carry on O, ends stationary) are
+documented (Pekelney/Pampanito, CSP 1100(C) as reported);
+26-contact wirings are seeded (no specimen preserved in
+sources used). "Never broken in service" is labelled
+narrative everywhere; the lab claims only measured
+resistance under stated attacks/budgets.
+
+## D63 — Enigma-compat anchor + manual stepping-check anchor
+
+Two external anchors pin the new machinery: Typex in
+Bletchley-style Enigma-compat configuration reproduces
+AAAAA -> BDZGO and the ADV/AEW/BFX double-step; SIGABA
+control bank reproduces the CSP 1100(C) stepping-check
+endpoints ONNNO (step 1) and OZYTO (step 10,000) from
+OOOOO. Both asserted in validate + tests. Conventions
+stated where sources leave freedom: SIGABA encipher
+left-to-right / decipher right-to-left, magnet numbering
+left-to-right, indicator setup press order, slug/rotor
+reversal = inverse wiring (+ reversed stepping direction
+for SIGABA).
+
+## D64 — Attack deliverable is measured failure, components exact
+
+Typex: component exhaustive searches exact (676 / 17,576),
+all-five-positions annealing measured failing (~5% at
+200-2,000 chars) -- no partial credit through the
+stationary pair, contrasted with Enigma plugboard
+hill-climbing at the same length. The 26^5 brute-force
+possibility is stated, not hidden. SIGABA: crib search
+exact/unique only with stepping sequence known; wrong
+stepping = 0 stops; 30^L mask-sequence count quantifies
+why Bombe menus fail; ciphertext-only annealing measured
+failing in both scopes. Known-plaintext depth/wiring
+attacks out of scope, stated in MODEL/UI/CLI.
+
+## D65 — One tab, variant selector; chunking by restart/position
+
+UI: single "Typex / SIGABA" tab after Enigma K, variant
+selector toggling panels (tab count discipline). Typex
+attack chunked as 2 exhaustive + 6 annealing-restart
+chunks; SIGABA crib search chunked by first cipher
+position (26 chunks, tested equal to full search),
+annealing by restart/scope; progress + cancel throughout.
+CLI: enigma typex|sigaba demo|encipher|attack|stats.
+English corpus/scorer reused from Purple, not duplicated.
+
+## D66 — Fialka chosen; brief corrected on card and reflector
+
+Boyko picked Fialka (Soviet M-125) for v0.15.0. Brief
+checked against sources (Crypto Museum Fialka pages /
+Reuvers & Simons Reference Manual; Antal & Zajac,
+Cryptologia 39(2) 2015): the punched card does NOT key the
+rotor cores -- it is a 30x30 commutator (Kc 30x30) between
+keyboard and entry disc, one hole per row/column, a full
+permutation of the 30 lines changed daily. Core
+assignment/orientation/flip, ring and pin-ring settings are
+daily-key-table items (PROTON-2 adjustable rotors, 1978;
+fixed rotors before). The reflector is not a plain
+involution: 13 pairs + isolated contact 13 (output
+overridden with the input letter, self-encipherment ~1/30)
++ magic-circuit 3-cycle, so coding/decoding are distinct
+modes. Variant modelled: M-125-3 class, adjustable mode
+default, fixed mode selectable.
+
+## D67 — Provenance: structure documented, wiring seeded
+
+Rotor wiring was country-specific by series (68/3K/4K/5K/
+6K) and several series are published by Crypto Museum --
+as table images/XML, not in a text form this lab could
+transcribe and check -- so rotor wirings, pin positions,
+reflector pairs/3-cycle and the card are seeded
+reconstructions, labelled everywhere. Documented and used:
+30-contact Cyrillic ring alphabet (Й last), pin counts
+7/11/13/17/19/23, two-chain blocking-pin stepping (slots 2
+and 9 always step, neighbours opposite directions; Antal &
+Zajac RotorClocking, consistent with Crypto Museum's
+published 20-step tables), reflector cycle structure,
+keying practice. Conventions stated where sources leave
+freedom: pin sensed at post-step window position (absorbed
+into seeded pins), core flip = inverse wiring, keyboard/
+entry fixed wiring folded into the card permutation.
+NumLock mode, printer/tape and indicator procedure not
+modelled. Russian corpus lab-composed, disclosed.
+
+## D68 — Attack deliverable is measured failure, components exact
+
+Wiring known scope. Component exhaustive (two starts, 900)
+exact; crib search over chain-head starts (30^4 = 810,000,
+rest known) unique truth at 10-char crib, wrong-card and
+wrong-pin-ring controls 0 stops. Annealing over ten starts
+measured failing at 600 chars in both scopes (card known /
+unknown) -- no partial credit ten rotors deep. Card
+accounted separately: 30! = log10 32.42, stealing it still
+leaves 30^10 starts (14.77). Keyspace nominal PROTON-2
+107.64 stated as accounting, effective 92.87 after the
+stated per-slot collapse. Never "unbreakable"; depth/
+wiring attacks out of scope.
+
+## D69 — Own tab; chunking by restart/chunk
+
+UI: new "Fialka M-125" tab after Typex/SIGABA (tab count
+accepted: the machine is a headline addition, not a
+variant). Ten wheel cards in contained horizontal scroll,
+30x30 card diagram in contained scroll, signal path
+contained; no page overflow at phone width. Attacks chunked
+(component + 4+4 annealing restarts; crib 30 chunks by
+slot-2 start, tested equal to full search; trials by
+length) with progress + cancel. CLI: enigma fialka
+demo|encipher|attack|stats [--fixed].
+
+## D70 -- CCM chosen; brief corrected in emphasis, not structure
+
+Boyko picked CCM (Combined Cipher Machine) for v0.16.0 from
+the menu. The brief's framing ("common stepping compromise,
+regularised vs native SIGABA") is made precise from sources:
+the basket is not a simplified SIGABA or Typex but a third
+machine both hosts were converted to -- five cam-stepped
+rotors, no reflector, no control/index banks. Sources: GCCS
+Tentative List of Enigma and Other Machine Usages (30 Mar
+1945), OP-20-G "The Period of the CCM" (17 Apr 1944),
+GCCS/SSA March 1945 correspondence (Erskine introduction),
+Crypto Museum CCM page, Triantafyllopoulos (2025). Mark
+I/II/III host designations as documented there.
+
+## D71 -- Stepping rule and period as the validation anchor
+
+Stepping implemented exactly as the GCCS list states it
+(centre steps always; 3L->2, 3R->4, 2L->1, 4R->5; even
+notch counts 8-16 per side; HERMES crossed 2->5, 4->1 as
+variant). Timing convention (step before signal, mask from
+pre-step positions) and signal direction (encipher 1->5)
+stated in module docs; sources used do not pin these down,
+and both hosts share the convention, which is what interop
+requires. The period claim is the anchor: over seeded keys
+the period is exactly 338 or 4,394 (the documented intended
+minimum and short cycle), nothing else, ~27% short. That
+the seeded-cam model reproduces the documented period pair
+exactly is the strongest available check that the stepping
+rule is right. HERMES crossing alone measured NOT to remove
+338 under seeded cams; docs say the historical fix was cams
++ rotors + procedure together, no stronger claim.
+
+## D72 -- Interop identity asserted, hosts not faked apart
+
+Both hosts drive the identical basket logic in core
+(run_host with Host::Typex / Host::Sigaba); the anchor
+asserts byte-identical ciphertext and exact cross-host
+decipherment both directions over seeded keys, standard and
+HERMES. No artificial host difference is invented: the
+historical adaptors existed precisely to erase the
+difference. Procedure difference is presentation only
+(indicator framing, simplified and labelled; full 1944
+two-indicator procedure described in MODEL.md, not claimed
+reproduced). Wiring/cams seeded reconstructions, labelled;
+no specimen in sources used.
+
+## D73 -- Attack deliverable: crib without stepping, depth leak
+
+Scope wiring + wheel order known. Three measured results:
+(1) crib search over 26^5 starts with no stepping sequence
+known stops on the truth (unique at 5 chars demo seed) --
+the direct SIGABA contrast, since CCM stepping is a
+function of the searched positions; wrong-order control
+0 stops. (2) Annealing over starts at 600 chars measured
+failing (4.2%), comparable to SIGABA's 5.5/3.3% -- CCM does
+not fall where SIGABA didn't; the interop cost is not here.
+(3) 338-period depth: column IoC 0.074 vs 0.040 control,
+23.8% recovery at 13,520 chars with no key knowledge beyond
+the period. Keyspace nominal log10 13.06 vs parents
+20.14/30.80 on v0.14 conventions. UI: third variant in the
+Typex/SIGABA tab (renamed Typex/SIGABA/CCM), two host panels
+side by side, attacks chunked (crib 26 chunks tested equal
+to full; annealing by restart; depth single chunk). CLI:
+enigma ccm demo|encipher|attack|stats [--hermes].
+
+## D74 -- Nema/KL-7 chosen; brief corrected (Nema wheel split)
+
+Boyko chose Nema / KL-7 from the ranked menu (2026-12-21).
+Brief said "5 cipher rotors interleaved with 5 drive
+wheels"; sources (Sullivan & Weierud, Cryptologia 23(4)
+1999; Crypto Museum) say ten wheels = 4 contact + moving
+UKW + 5 drive, no plugboard, no flipping. Model follows
+sources. Nema wiring and notch rings are published in
+checkable text and used as published (contrast Fialka,
+D66-D69, where series wiring was table images only), with
+documented 12-position window offset, lever offset 10,
+probing offset 9, blocking arms C2/C4. Validation anchor:
+published Fig. 7 stepping sequence reproduced exactly.
+War + training variants; FO machine unknown, omitted.
+
+## D75 -- Nema period/keyspace decoupling stated, not smoothed
+
+Period measured 17,576 on all 60 surveyed war keys while
+nominal keyspace is log10 19.26. Both numbers ship side by
+side in UI/CLI/docs; the small period is the documented
+design consequence (676 fast group x 26), not a model bug,
+and the Fig. 7 anchor pins the stepping rule that produces
+it. Attack scope: internal key known; crib over
+contact+UKW starts exact, annealing over ten positions
+measured failing 4.5%/3.6% at 600/2,000.
+
+## D76 -- KL-7 stepping modelled, chain variant measured and rejected
+
+KL-7 structure documented (8x36, static fourth, re-entry,
+8-from-12, ring offsets); wiring/cams/stepping classified
+or sanitised, so seeded/modelled and labelled everywhere.
+First stepping model (plain CCM-descendant cam chain)
+measured collapsing to periods 2,592..279,936 over seeded
+keys -- a CCM-style flaw with no evidence in the original --
+and was rejected. Shipped model: centre steps every letter,
+other movable slots governed by two crossed cam switches
+(AND/XOR, stated), matching the documented "controlled by
+several switches". Period survey then: min 5,832, 6/16
+repeat within 500,000 cap; periods remain 36-structured in
+the reconstruction and docs say so. Re-entry modelled as
+exact iteration on the 36-line stack permutation; pass
+statistics measured (mean 1.37).
+
+## D77 -- Post-war attack deliverable + packaging
+
+Same measured-resistance pattern as Typex/SIGABA/CCM:
+component/crib searches exact with wrong-order controls at
+0 stops, joint annealing measured failing at 600 and 2,000
+chars on both machines, never "unbreakable". Lineage table
+CCM -> HERMES -> KL-7 (+ Nema contrast) computed in core on
+stated conventions, consistent with v0.14/v0.16 rows. UI:
+new Nema/KL-7 tab with variant selector, wheel strips,
+step-through with moved highlighting, re-entry pass counts,
+chunked crib (26/36 chunks) + annealing restarts with
+cancel. CLI: enigma nema|kl7 demo|encipher|attack|stats.
+Version 0.17.0; checkpoint updated.
+
+## D78 -- Fialka published-series transcription chosen; acquisition outcome per series
+
+Boyko chose "Transcribe Fialka published wiring" from the
+ranked menu (2026-12-21). Acquisition, honestly per series:
+Polish 3K and Czechoslovak 6K wiring + blocking-pin
+positions obtained in checkable form and shipped as
+published; 68 (USSR) and 5K (Hungary) remain published only
+as Crypto Museum table images / XML simulator data that
+could not be obtained as checkable text, so no wiring is
+claimed for them and the seeded lab series stands in,
+labelled; 4K has no surviving rotors, 7K unknown. Route:
+normal tables via a secondary machine-readable
+transcription (keltia/old-crypto-rs, MIT, citing Hamer &
+Perera 2003 for 3K, Reuvers for 6K, Perera/Hamer/Reuvers
+pin tables), accepted only after two independent published
+cross-checks passed exactly -- flipped cores reproduce the
+Guerrero Romero & Perera 2005 reversed-maze tables on
+600/600 contacts, and the pins reproduce Crypto Museum's
+20-step tables for both machines row for row. Both checks
+are validation anchors, re-run every validate. Factual data
+values transcribed with attribution; no prose/images copied.
+
+## D79 -- Published conventions adopted for published series; lab series frozen
+
+Published series use the documented machine conventions,
+which differ from the v0.15 lab model: encipher first, step
+after; displacement window + ring - core; flipped core =
+mirrored inverse -W^-1(-x) (v0.15 plain inverse was wrong
+for a real flipped core); pin sensed pre-step at the drive
+cog (position 18 even / 21 odd at window A, ring A, plus
+window/ring/pin-ring phase); fixed keyboard + entry-disc
+wiring and published reflector pairs/magic cycle explicit
+instead of folded/seeded. The lab series keeps every v0.15
+convention byte-for-byte so earlier numbers remain
+reproducible; series is explicit in CLI/UI/protocol and
+default is 3K published. Card remains a seeded daily-key
+item in all series (it is key material, not series wiring).
+
+## D80 -- Numbers under published wiring (measured, seed 1956)
+
+Mean stepping 3K 3.49 / 6K 3.58 rotors per letter (lab
+4.12: published chain-head pin counts are denser);
+self-encipherment 0.0382 / 0.0318 (lab 0.0298, theory
+1/30); component exhaustive exact, crib unique at 6 chars
+(2 stops at 4), wrong-card 0 -- same shape as lab.
+Annealing 600 chars: 3K 4.5% card-known / 4.2%
+card-unknown, 6K 3.8% / 4.3% (lab 3.5% / 2.7%). Published
+wiring changes the numbers slightly, the conclusion not at
+all: measured limits under stated budgets, never
+"unbreakable". Keyspace accounting unchanged (series
+choice is not key material).
+
+## D81 -- Packaging v0.18.0
+
+Series selector in Fialka tab (3K default) with per-series
+provenance labels; signal-path stages include
+keyboard/entry for published series; CLI --series 3k|6k|lab
+plus `fialka steptable` printing the published-table check.
+Three new anchors (wiring/permutations/pin counts/
+reversed-maze; 20-step tables exact; published round-trip
++ attack numbers), five new tests. Version 0.18.0;
+checkpoint updated.
+
+## D82 -- Kryha + Hebern chosen; brief corrected from sources
+
+Boyko chose Kryha / Hebern from the menu (2026-12-21).
+Brief corrected: Kryha is not a wired rotor at all -- two
+sliding mixed alphabets (rearrangeable letter tabs), lever
+stepping from a toothed control wheel; standard wheel
+17 segments, total kick 111, period 442 (Callimahos;
+Marks, Cryptologia 35(2) 2011). Later adjustable 52-hole
+model described in MODEL.md, not modelled. Hebern five-
+rotor 1923 model: odometric stepping via two single-notch
+control wheels (NSA REF ID A273620): fast every letter,
+medium every 26, slow every 650 (not 676, deliberately),
+two static; slot assignment [medium, static, slow,
+static, fast] modelled from that description. Period
+exactly 16,900. Alphabets/kicks/wirings seeded labelled
+reconstructions; structure documented.
+
+## D83 -- Kryha attacks measured (seed 1924)
+
+Coincidence at shift 442 is 0.0807 (4,420 chars) vs
+0.0288 at 221 and 0.0319 at 1 (random ~0.0385): period
+depth leaks with no key knowledge. Exhaustive message
+start (442 candidates, alphabets+kicks known) exact at
+200 chars; wrong-alphabet control score far below.
+Alphabet annealing (kicks+start known, both alphabets
+unknown, 8 restarts x 30,000 iters) recovers 100%
+plaintext at 1,135 chars -- Friedman's 1933 test-message
+length, solved then in 2 h 41 min by four analysts
+(labelled narrative). Nominal alphabet keyspace
+log10 53.21 is the sales number; period 442 is the
+security number.
+
+## D84 -- Hebern attacks measured (seed 1923)
+
+Exhaustive moving starts (26^3 = 17,576; order/flip/
+static/control known) exact, 100% plaintext at 200
+chars. Crib search over moving starts: unique truth
+already at 4-6 chars, wrong rotor order 0 stops.
+All-starts annealing (static pair unknown too) measured
+failing: ~4% at 200/600/2,000 chars -- component search,
+not annealing, is the way in (Friedman's 1924 lesson).
+Nominal keyspace log10 10.66 vs Enigma I 23.33: five
+rotors without reflector/plugboard bought little once
+stepping is predictable.
+
+## D85 -- Packaging v0.19.0
+
+New Kryha / Hebern tab (variant selector, ring strips
+with alignment highlight / five-rotor strip, statistics
++ keyspace card, chunked attacks with progress/cancel);
+CLI enigma kryha|hebern demo|encipher|attack|stats;
+protocol kryha_*/hebern_* ops. Eight new anchors, nine
+new tests. Version 0.19.0; checkpoint updated.
+
+## D86 -- Origins depth chosen; Kryha adjustable structure (Boyko)
+
+Boyko chose "Add Kryha adjustable / Hebern single-rotor"
+from the v0.19 menu. Adjustable Kryha modelled per
+Marks (Cryptologia 35(2) 2011) later/1934 model: fixed
+52-segment basic pattern over a 179-tooth drive wheel,
+52 holes open/closed by grub screws (Liliput pins),
+open = stopping point, closed combines adjacent kicks,
+period exactly 26*s (s = open holes), 26..1,352,
+typical s 20..30. This CORRECTS the v0.19 doc line
+"period 26 x total kick" (NSA-summary phrasing): total
+kick is fixed at 179; s is the variable. Segment tooth
+counts, hole pattern, alphabets seeded labelled;
+52/179/26s documented. Demo seed 1924: s=26, period
+676, kicks sum 179 asserted.
+
+## D87 -- Kryha adjustable survey/leak/attacks measured
+
+Period survey 2,000 seeded patterns (hole open w.p.
+1/2): mean 674, min 364, max 962, period <=442
+fraction 0.006 vs exact binomial P(s<=17)=0.009,
+typical s=20..30 fraction 0.859. Contrast CCM: short
+period here is a lazy pattern choice, not structural.
+Coincidence at demo period 676 = 0.0773 vs shift 442
+0.0356 (8,000 chars); scan over 26*s candidates
+recovers s=26 exactly. Keyspace patterns 2^52 log10
+15.65, typical band 15.59. Exhaustive start exact at
+200 chars (676 candidates, wrong-key control far
+below); alphabet annealing 100% at 600/1,135 chars
+demo (standard 25.3% at 600 single-seed; same order,
+no structural saving claimed). Adjustability moves
+the leak; it does not remove it.
+
+## D88 -- Hebern single-rotor structure + attacks
+
+Electric Code machine per NSA equipment description
+(REF ID A27361B) and US patent 1,510,441 (filed 1921,
+granted 1924): one 26-contact rotor, complementary-
+pair reciprocal wiring (decipher = identical process,
+no switch), regular one-step stepping, period 26.
+Wiring seeded reciprocal pairing labelled. Asserted:
+involution, no fixed points, self-encipherment
+0/5,200, round trip exact. Keyspace pairings
+26!/(13! 2^13) log10 12.90, nominal 14.31 -- above
+Hebern-5 nominal 10.66, headline example that nominal
+keyspace misleads. Depth: coincidence shift 26
+0.0733, column IoC 0.0745. Attacks: exhaustive start
+exact (26, wrong-wiring control far below), known
+plaintext 200 chars = 13/13 pairs, ciphertext-only
+pairing annealing (partner swaps, start included)
+100% plaintext at 200 chars (start up to wiring-shift
+equivalence).
+
+## D89 -- Packaging v0.20.0
+
+Kryha/Hebern tab extended to four variants (standard,
+adjustable with 52-cell pin-disc diagram, 5-rotor,
+single-rotor with pairing display); stats card adds
+period survey histogram, coincidence scan, Hebern-1
+depth, origins contrast table, four keyspace tables;
+chunked attacks per variant. CLI: kryha --adjustable,
+hebern --single. Protocol kryha_adj_*/hebern1_* ops.
+Seven new anchors (150 with --hill, 147 without), six
+new tests. Version 0.20.0; checkpoint updated.
+
+## D90 -- Kryha Diplomat chosen; evidence status
+
+Boyko chose "Add Kryha Diplomat autokey" from the
+v0.20 menu (2026-12-21). Sources: Marks, "Operational
+Use and Cryptanalysis of the Kryha Cipher Machine",
+Cryptologia 35(2) 2011; CryptoCellar Kryha patents
+page. Documented: 1926 marketing Typ Diplomat, two
+motors, two independent control wheels, both rings
+move, plaintext-dependent stepping ("period to
+infinity"); German patent 519925 (filed 12 Feb 1931),
+believed to correspond, two buttons (inner only /
+both disks), window three letters wide, button pressed
+AFTER the letter, hit = plaintext letter in window.
+Marks found no evidence of operational use, no
+historical attacks, no surviving example; may never
+have been manufactured. Labelled MODELLED
+INTERPRETATION prominently in UI, CLI and MODEL.md;
+no historical traffic or attack claimed.
+
+## D91 -- Diplomat modelled rule
+
+State (inner segment, outer segment, outer phase a,
+relative offset s); plaintext column (pinv[p]+a) mod
+26, window columns 0..2; c = C[(pinv[p]+s) mod 26];
+inner always steps by its kick, outer steps only on a
+hit, opposite direction (Marks's stated assumption),
+a -= kick_out, s += kick_out. Segment counts 17+17
+(identical-size wheels per patent geometry), inner
+kick total 111, outer 127, patterns/alphabets seeded.
+Plaintext autokey in stepping only. Keyspace nominal
+log10 58.50 (alphabets 53.21 + starts 195,364);
+kick patterns not counted.
+
+## D92 -- Diplomat measured consequences + attacks
+
+Seed 1924: hit rate 0.0729 (naive 3/26 = 0.1154;
+low-frequency window trapping, longest outer gap 173
+letters -- Marks n.22 behaviour reproduced);
+coincidence scan max 0.0466 over shifts 1..1,500,
+0.0447 at multiples of 17, vs standard leak 0.0807 /
+adjustable 0.0773. Single cipher error: 73.7% garble
+exactly 1 letter, mean garble 37.3, 94.7% resync
+within 500, match after 92.9%; dropped letter match
+3.9% (sync destroyed). Depth offset agreement 0.068
+(standard 1.000); shared-prefix divergence at 102.
+Attacks: exhaustive start exact (195,364, alphabets+
+kicks known, wrong-key control far below);
+known-plaintext hit sequence exact given alphabets;
+alphabet annealing (kicks+starts known, sequential
+autokey scoring) 5.5% at 600 chars under the budget
+that breaks adjustable Kryha at 100%, ~4-5% at
+1,135/2,000 with up to 800k evals -- measured failure
+is the result; autokey stepping removes the slope.
+
+## D93 -- Packaging v0.21.0
+
+Kryha/Hebern tab extended to five variants (Diplomat
+with two-control-wheel diagram, window rings,
+interactive error-propagation demo); stats card adds
+Diplomat hit/coincidence/error/depth panel + keyspace
+table; chunked attacks (17 exhaustive chunks + 8
+annealing restarts). CLI: kryha --diplomat. Protocol
+kryha_diplomat_* ops. Five new anchors (155 with
+--hill, 152 without), six new tests. Version 0.21.0;
+checkpoint updated.
+
+## D94 -- Electronic transition chosen; documented vs representative
+
+Boyko chose "Build electronic transition KL-51" from
+the v0.21.0 menu. Research (Crypto Museum RACE/KL-51
+and Aroflex; Weierud history; Wikipedia KL-51):
+KL-51 = Norwegian STK RACE, development from 1973,
+deliveries 1978, NATO CEROFF 1974 KL-7 replacement,
+Aroflex algorithm as EPSOM program 1, interoperable
+with Aroflex, US TSEC/KL-51 from early 1980s, >5,000
+sold, phased out from 2006, some service to 2010;
+microprocessor-based (MIPROC, then Intel 8080),
+possibly first software cipher algorithm; key by
+keyboard or 8-level tape. Algorithm internals and key
+format/length are NOT public. Decision: model a
+REPRESENTATIVE electronic keystream generator of the
+generation and label it exactly that in UI, CLI and
+MODEL.md; never present invented KL-51 internals as
+historical. Brief corrected accordingly: KL-51 is a
+1970s microprocessor machine, not a 1950s shift-
+register box; the shift-register mathematics is the
+open-literature model of its generation.
+
+## D95 -- Representative generator design
+
+Three LFSRs R1 23 / R2 17 / R3 29 bits, polynomials
+x^23+x^5+1, x^17+x^3+1, x^29+x^2+1, all primitive
+verified in core (order of x mod poly = 2^n-1).
+Key = initial states, 69 bits, log10 20.77. Two
+clocking variants: Geffe combiner (regular clocking,
+z = x2 if x1 else x3) and alternating-step (x1 selects
+which data register clocks, z = x2 XOR x3). ITA2 XOR
+encipherment reusing Lorenz conventions. Lengths
+chosen so R2 correlation search (131,071 candidates)
+is chunkable in-browser and Geffe LC (1087) is
+BM-recoverable at demo scale; R3 exhaustive stated
+out of scope.
+
+## D96 -- Electronic measured results + attacks
+
+Seed 1978: Geffe period exactly
+590,291,235,291,367,866,367 (lcm, computed); bias
+200,000 bits x1 0.4994 / x2 0.7517 / x3 0.7481
+(theory 0.50/0.75/0.75), delta agreement 0.5002;
+alt-step bias all ~0.50. LC profile Geffe plateaus
+1087 = 23*17+23*29+29 by 4,000 bits; alt-step ~N/2
+(8000->4001). BM known-plaintext: Geffe 2,200 train
+bits predict 100.0% of next 1,000; alt-step 4,000
+train predict 50.1%. Correlation divide-and-conquer
+(bit-sliced, 64 candidates/word): R2 exact at 300
+bits, agreement 0.730, wrong state 0.503; success
+curve 10 trials/length 70:1/10 100:5/10 140:9/10
+200:10/10 300:10/10. Depth P(c1=c2) 0.1210 vs random
+0.0312; wrong-key score far below true.
+
+## D97 -- Packaging v0.22.0
+
+New "Electronic / KL-51" tab (register diagram with
+taps, step-through, bias/LC/contrast stats, attacks
+chunked finely per v0.21 lesson: 68 chunks = 2 BM +
+16 correlation ranges + 50 curve trials, progress +
+cancel, verified complete in-page). CLI: electronic
+demo|encipher|attack|stats (alias kl51), --mode
+geffe|altstep. Protocol elec_info/enc/stats/attack.
+Six new anchors (161 with --hill, 158 without), nine
+new tests. Version 0.22.0; checkpoint updated.
+
+## D98 -- Mass-market choice + provenance (Boyko chose A5/1 + E0)
+
+Boyko picked A5/1 GSM + E0 Bluetooth from the v0.22.0
+menu (electronic tab extension, not a sibling tab:
+same shift-register story, documented algorithms this
+time). Provenance rule: both implemented exactly as
+documented/leaked and anchored to published vectors
+reproduced bit for bit -- BGW A5/1 vector (key
+1223456789abcdef, frame 0x134, stages + both bursts;
+authors state verified against official vectors) and
+Bluetooth specification sample data set 4 (registers
+after 39/139/239, Z octets, loaded registers, keystream
+94996fe0...), plus the specification L=1 session-key
+example. E0 conventions follow the specification as
+transcribed in a guide checked against all four sample
+sets; octet/bit order stated in MODEL.md. A5/2 and
+COMP128 weakening documented as history, not modelled
+as machines. Literature attack costs cited with scope;
+full production key recovery not claimed.
+
+## D99 -- A5/1 model + measured results
+
+src/massmarket.rs: 19/22/23 LFSRs, majority clocking,
+key+frame loading, 100 warm-up, 228 bits/frame;
+primitive polys verified in core (poly_order_deg
+generalised from electronic.rs). Seed 1987: clock rates
+0.7514/0.7488/0.7506 (theory 0.75), all-three 0.2508,
+weight 0.4988, LC ~N/2 (8000->4001, no Geffe plateau),
+wrong-key match 51.3%. Attacks scoped: R3 component
+(R1+R2 given) over full 2^23 at 228 bits leaves exactly
+2 survivors incl. truth -- equivalent states merging to
+identical future keystream (verified 512 bits), recovery
+exact up to equivalence; TMTO demo at labelled
+2^17 scale (131,072 entries, 0 collisions, hit exact,
+miss outside) vs BSW 2000 / Nohl 2009 production scale.
+
+## D100 -- E0 model + measured results
+
+Four LFSRs 25/31/33/39 + summation combiner (blend
+registers, T1 identity/T2 as specified), 208-bit input
+arrangement, switch closing, 200-bit run, parallel
+load; effective key length via g1/g2 (identity at 16,
+x^128 special-cased). Seed 1998: combiner agreement
+all ~0.50 (no Geffe 0.75), XOR agreement 0.4996, LC
+~N/2 (8000->4003), register period lcm exact
+48,611,765,225,863,470,181,778,248,640,138,800,567,
+wrong-key 50.9%. Attacks scoped: KNOB enumeration exact
+unique at 1 byte (256) and 2 bytes (65,536) given
+public address/clock + 64 keystream bits; LFSR1
+component (rest given) unique over full 2^25 at 64
+bits. Conditional-correlation literature attack cited,
+not claimed. Mass-market contrast table in core.
+
+## D101 -- Packaging v0.23.0
+
+Electronic tab extended with A5/1 + E0 cards (register
+diagrams, demo/encipher, statistics + contrast,
+attacks chunked finely: A5/1 17 chunks = 16 R3 ranges
++ TMTO; E0 65 chunks = KNOB 1-byte + 32 KNOB 2-byte
+ranges + 32 LFSR1 ranges; progress + cancel). CLI:
+a51|e0 demo|encipher|attack|stats. Protocol
+a51_info/enc/stats/attack, e0_info/enc/stats/attack.
+Seven new anchors (168 with --hill, 165 without),
+twelve new tests. Version 0.23.0; checkpoint updated.
+
+## D102 -- Kryha Liliput chosen; interop clarification (Boyko)
+
+Boyko chose "Kryha Liliput" from the v0.23.0 menu
+(2026-12-21), completing the Kryha family as produced.
+Sources: Marks, "Operational Use and Cryptanalysis of
+the Kryha Cipher Machine", Cryptologia 35(2) 2011
+(verified from the paper); Schmeh 2010; Bonhams/museum
+pages secondary. Documented: pocket-sized mechanical
+version of the LATER (1934) Kryha, interoperable with
+the later desktop (adjustable) model; pins moved with
+a steel stylus instead of grub screws; same 52-segment
+wheel over 179-tooth drive, sliding mixed alphabets
+on spring clips, rings removable/interchangeable
+(Bonhams: four rings, 7 cm, pocket-watch form);
+~90 letters/min slowest model (Bonhams, secondary);
+~16 survivors of ~40 Kryha; 1,600 DM vs Standard
+2,000 DM; never mass production. Clarification
+recorded: some sources loosely say "compatible with
+the Standard" -- Marks is precise, interop is with
+the adjustable desktop model only; the lab claims
+exactly that, in UI, CLI and MODEL.md, never
+standard-model interop.
+
+## D103 -- Historical 1943 preset + provenance boundary
+
+Default demo = documented preset (Marks): SD "Red"
+network Buenos Aires-Berlin Jan-Dec 1943; 28 Feb 1943
+key all even numbers closed (s=26, period 676),
+starting position 1, A opposite A, outer scale as in
+"Bolivar", complete key except components; published
+recovered components plain ESPFITVONALDCHRBGJKMQUWXYZ
+/ cipher SVGDWMQCJAHTEXRPNFIKUBZLYO; step before
+enciphering the first letter (inferred historically
+from a flat first attempt). Model stores the
+documented setting and applies the step, so the
+effective first-letter state is hole 3 / offset 6
+under the seeded teeth. Boundary: segment tooth
+counts remain a seeded reconstruction (basic pattern
+not published checkably), so demo ciphertext is not
+claimed as historical traffic; seeded variant also
+available, labelled. Liliput key wraps the adjustable
+core unchanged -- interop asserted exact both
+directions with the same effective key.
+
+## D104 -- Liliput measured results + attacks
+
+Historical preset: coincidence leak 0.0769 at 676
+(8,000 chars; standard 0.0807, adjustable 0.0773,
+Diplomat scan max 0.0466). Depth attack Coast Guard
+scope (8 messages, exactly 2,300 lab letters, pattern
++start known, components unknown): secondary-alphabet
+labelling 26 groups 49..118 letters, mean IoC 0.0745;
+annealing refinement (8x30,000, modern reconstruction
+under documented knowns) 100.0% plaintext, components
+26/26+26/26 up to rotation. Single-message annealing
+100.0% at 600 chars (components 23/26+26/26) vs
+adjustable 100% at 600 / standard 100% at 1,135.
+Exhaustive start exact (676, wrong-key control far
+below). Slip/wear modelled from documented wear: one
+skipped stopping point -> unaware decipherment 0.0%
+match over 500 letters (36 trials; offset difference
+always a kick, never 0 mod 26 -- desync persists, no
+resync by construction). Closing extra holes: +2/+4/
++6 -> s=24/22/20, period 624/572/520, updated round
+trip exact, stale receiver ~4% match. Family table
+from core: Standard/Adjustable/Liliput produced all
+leak at period; Diplomat unbuilt/modelled is the only
+member without a fixed-period leak.
+
+## D105 -- Packaging v0.24.0
+
+Kryha/Hebern tab extended to six variants (Liliput
+pin-disc diagram, 1943 preset panel, interop demo,
+family table; stats card adds Liliput section +
+keyspace; attacks chunked exhaustive + 8 depth + 8
+single restarts, progress + cancel). CLI: kryha
+--liliput [--seeded] demo|encipher|attack|stats.
+Protocol kryha_liliput_info/enc/stats/attack. Five
+new anchors (173 with --hill, 170 without), six new
+tests (198 total). Version 0.24.0; checkpoint updated.

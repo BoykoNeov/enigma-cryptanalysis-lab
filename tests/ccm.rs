@@ -1,0 +1,140 @@
+use enigma::ccm as cc;
+
+#[test]
+fn cross_host_interop_both_directions() {
+    for seed in [1943u64, 1944, 1952] {
+        for hermes in [false, true] {
+            let d = cc::demo(seed, 600, hermes);
+            let cipher_t = cc::run_host(cc::Host::Typex, &d.wiring, &d.key, &d.plain, false).0;
+            let cipher_s = cc::run_host(cc::Host::Sigaba, &d.wiring, &d.key, &d.plain, false).0;
+            assert_eq!(cipher_t, cipher_s, "seed {seed} hermes {hermes}");
+            assert_eq!(cipher_t, d.cipher);
+            let back_s = cc::run_host(cc::Host::Sigaba, &d.wiring, &d.key, &cipher_t, true).0;
+            let back_t = cc::run_host(cc::Host::Typex, &d.wiring, &d.key, &cipher_s, true).0;
+            assert_eq!(back_s, d.plain);
+            assert_eq!(back_t, d.plain);
+            // Non-reciprocal: encipher mode on cipher is not deciphering.
+            let enc_again = cc::run_host(cc::Host::Sigaba, &d.wiring, &d.key, &d.cipher, false).0;
+            assert_ne!(enc_again, d.plain);
+        }
+    }
+}
+
+#[test]
+fn indicator_recovers_message_start() {
+    let d = cc::demo(1943, 100, false);
+    let recovered = cc::run_at(&d.wiring, &d.key, d.daily_alignment, &d.indicator, true).0;
+    assert_eq!(recovered, d.key.start.to_vec());
+}
+
+#[test]
+fn notch_counts_even_8_to_16() {
+    let w = cc::generate_wiring(1943);
+    for rotor in &w.rotors {
+        for set in [&rotor.notch_left, &rotor.notch_right] {
+            let k = set.iter().filter(|&&b| b).count();
+            assert!(cc::NOTCH_COUNTS.contains(&k), "notch count {k}");
+        }
+    }
+}
+
+#[test]
+fn centre_wheel_always_steps() {
+    let d = cc::demo(1943, 8, false);
+    let mut pos = d.key.start;
+    for _ in 0..5000 {
+        let moved = cc::step(&d.wiring, &d.key, &mut pos);
+        assert!(moved[2], "centre wheel must step every letter");
+    }
+}
+
+#[test]
+fn period_only_338_or_4394() {
+    for hermes in [false, true] {
+        let survey = cc::period_survey(1943, 200, hermes);
+        assert_eq!(survey.other, 0, "hermes {hermes}");
+        assert_eq!(survey.short_338 + survey.intended_4394, 200);
+        // The short cycle is structural, not rare.
+        assert!(
+            (20..=80).contains(&survey.short_338),
+            "hermes {hermes} short {}",
+            survey.short_338
+        );
+    }
+}
+
+#[test]
+fn stepping_frequencies_near_cam_density() {
+    let d = cc::demo(1943, 8, false);
+    let st = cc::stepping_stats(&d.wiring, &d.key, 200_000);
+    assert_eq!(st.freq[2], 1.0);
+    assert_eq!(st.dist[0], 0.0);
+    for s in 0..5 {
+        assert!(
+            (st.freq[s] - st.theory[s]).abs() < 0.01,
+            "wheel {} measured {} theory {}",
+            s + 1,
+            st.freq[s],
+            st.theory[s]
+        );
+    }
+}
+
+#[test]
+fn keyspace_arithmetic() {
+    let rows = cc::keyspace_rows();
+    assert_eq!(rows[0].total, 967_680);
+    assert!((rows[2].log10 - 13.06).abs() < 0.01, "nominal {}", rows[2].log10);
+    assert_eq!(rows[3].total, 59_535_360);
+    assert!((rows[4].log10 - 20.14).abs() < 0.01);
+    assert!((rows[5].log10 - 30.80).abs() < 0.01);
+}
+
+#[test]
+fn crib_search_stops_and_control() {
+    let d = cc::demo(1943, 600, false);
+    let crib10 = cc::crib_search(&d.wiring, &d.key, &d.cipher, &d.plain[..10], None);
+    assert_eq!(crib10.candidates, 11_881_376);
+    assert_eq!(crib10.stops, vec![d.key.start]);
+    // Chunked search equals full search.
+    let mut chunked = Vec::new();
+    let mut candidates = 0u64;
+    for chunk in 0..26u8 {
+        let r = cc::crib_search(&d.wiring, &d.key, &d.cipher, &d.plain[..10], Some(chunk));
+        chunked.extend(r.stops);
+        candidates += r.candidates;
+    }
+    assert_eq!(candidates, 11_881_376);
+    assert_eq!(chunked, crib10.stops);
+    // Wrong wheel order: no stops.
+    let mut wk = d.key.clone();
+    wk.order.swap(0, 1);
+    assert!(cc::crib_search(&d.wiring, &wk, &d.cipher, &d.plain[..10], None)
+        .stops
+        .is_empty());
+}
+
+#[test]
+fn annealing_measured_limit_600() {
+    let d = cc::demo(1943, 600, false);
+    let atk = cc::attack_anneal(&d.wiring, &d.key, &d.cipher, 1943, 6, 12_000);
+    assert!(cc::match_pct(&atk.plain, &d.plain) < 25.0);
+}
+
+#[test]
+fn short_period_depth_leak() {
+    let (short, _tried) = cc::demo_short_period(1943, 13_520, false);
+    assert_eq!(short.period, 338);
+    let dep = cc::depth_attack(&short.cipher, 338);
+    assert!(dep.column_ioc > 0.06, "IoC {}", dep.column_ioc);
+    assert!(
+        cc::match_pct(&dep.plain, &short.plain) > 15.0,
+        "recovery {:.1}%",
+        cc::match_pct(&dep.plain, &short.plain)
+    );
+    // Control: intended-period key, same column spacing.
+    let dn = cc::demo(1944, 13_520, false);
+    assert_eq!(dn.period, 4_394);
+    let depn = cc::depth_attack(&dn.cipher, 338);
+    assert!(depn.column_ioc < 0.05, "control IoC {}", depn.column_ioc);
+}
