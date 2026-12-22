@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.29.0
+# Enigma + Cryptanalysis Lab v0.30.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -128,7 +128,17 @@ and forging a third tag,
 AEAD nonce reuse as a compound keystream+MAC-key
 break with a forged message accepted, Bernstein
 forgery bound 8*ceil(L/16)/2^106 with truncated-tag
-guessing measured) -- construction traces are
+guessing measured), and XSalsa20-Poly1305
+secretbox measured from the reuse-forgery angle
+only (HSalsa20 subkey derivation, 192-bit nonce;
+published NaCl secretbox vector exact, cross-checked
+PyNaCl/libsodium; nonce reuse recovering the other
+plaintext and (r, s) straight from the ciphertexts
+with a forged third message accepted, fresh-nonce
+control 0 survivors; random-nonce birthday bound
+core-computed: at 2^32 messages collision 0.3935
+for Salsa20's 64-bit nonce vs ~2^-129 for XSalsa20's
+192-bit -- why HSalsa20 exists) -- construction traces are
 deliberately not duplicated here: that is
 [Boyko's Cryptographer repo](https://github.com/BoykoNeov/Cryptographer),
 the modern-crypto trace explorer this lab cross-links
@@ -305,6 +315,17 @@ enigma poly1305 demo|encipher|attack|stats
                                Cantor-Zassenhaus), nonce-
                                reuse compound break, forgery
                                bound + guessing measured.
+                               Construction trace: Boyko's
+                               Cryptographer repo (not here)
+enigma xsalsa demo|encipher|attack|stats
+    [--seed N --text TEXT]   (alias secretbox)
+                               XSalsa20-Poly1305 secretbox
+                               REUSE-FORGERY angle: HSalsa20
+                               subkey, 192-bit nonce, tag
+                               over ciphertext; nonce reuse
+                               = plaintext + (r,s) recovery
+                               + forged message accepted;
+                               birthday bound 64/96/192.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
 enigma fialka demo|encipher|attack|stats|steptable
@@ -558,6 +579,20 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   guessing, MAC-vs-stream contrast table).
   Construction trace deliberately absent: see
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
+- `src/xsalsa.rs` -- XSalsa20-Poly1305 secretbox
+  reuse-forgery angle only (Bernstein XSalsa20 paper
+  + Cryptography in NaCl implemented from spec,
+  published NaCl secretbox vector exact and PyNaCl/
+  libsodium cross-checked, subkey/keystream
+  cross-checked by composition and labelled; HSalsa20
+  subkey, tag over ciphertext only, tag||ciphertext
+  framing with padded-API mapping stated; nonce-reuse
+  plaintext + (r, s) recovery via the general root
+  finder + forged message accepted, fresh-nonce
+  control, birthday bound 64/96/192-bit, HSalsa20
+  avalanche, AEAD contrast table). Construction trace
+  deliberately absent: see
+  [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -587,14 +622,16 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
   hinge, birthday and enumeration attacks, ChaCha
   avalanche/bias charts + reuse demo, Salsa-vs-ChaCha
   comparison card (100 chunks, both ciphers), Poly1305/AEAD
   seal + bound/contrast panels, chunked key-reuse /
-  compound-break / tag-guessing attacks, cross-link
+  compound-break / tag-guessing attacks, secretbox
+  seal + birthday/AEAD-contrast panels, 30-chunk
+  reuse-forgery attack, cross-link
   to Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
@@ -602,7 +639,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 199/199 anchors (196/196 without), including the published vector
+`enigma validate --hill`: 205/205 anchors (202/202 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1005,6 +1042,30 @@ third-tag forgery accepted at each length
 (public standard); Boyko chose this to complete the
 AEAD attack story, construction trace stays in his
 Cryptographer repo -- cross-linked instead.
+XSalsa20 secretbox anchors (v0.30.0, reuse-forgery
+angle only): published NaCl secretbox vector exact
+(131-byte plaintext, boxed tag||ciphertext 147
+bytes, tag f3ffc770...05d9; cross-checked PyNaCl/
+libsodium identical, seeded demo too), HSalsa20
+subkey dc908dda...56ce4 and XSalsa20 keystream
+prefix cross-checked by composition (PyCryptodome
+Salsa20 under the subkey) and labelled, all-zero
+HSalsa20/XSalsa20 cross-checked likewise;
+round-trip exact incl. empty plaintext, tamper
+ciphertext/tag and wrong key/nonce rejected;
+nonce reuse at 48 bytes (degree 3): known P1
+recovers P2 exact, general root finder on the
+ciphertexts 10 roots/10 unique/4 reproducing both/
+1 clamped survivor = true (r, s), forged third
+message accepted by the real opener, fresh-nonce
+control 12 roots/0 survivors/forgery rejected;
+birthday at 2^32 random nonces core-computed:
+64-bit 0.3935, 96-bit 1.164e-10 (~2^-33), 192-bit
+1.469e-39 (~2^-129); HSalsa20 avalanche 512 trials
+key bit 128.2/256, input bit 128.4/256. Provenance:
+implemented from Bernstein's XSalsa20 paper +
+Cryptography in NaCl; construction trace stays in
+Boyko's Cryptographer repo -- cross-linked instead.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.

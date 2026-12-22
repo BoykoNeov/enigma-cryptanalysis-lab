@@ -2303,8 +2303,8 @@ initial state, 64 keystream bytes per block.
 Reduced-round SalsaR (R = 1..20) counts rounds
 exactly as ChaChaR (odd R ends on a column round), so
 Salsa20/8 and Salsa20/12 keep their literature
-meanings. The 128-bit-key variant and XSalsa20 are
-not modelled.
+meanings. The 128-bit-key variant is not modelled;
+XSalsa20 is v0.30.0 below.
 
 TEST VECTORS (anchors): eSTREAM/ECRYPT verified test
 vectors, Salsa20/20 256-bit set 1 vector 0 (key
@@ -2613,6 +2613,107 @@ list longer. Root count ~ degree requires a
 constructed polynomial (degree-16 anchor above).
 Fresh-key AEAD control unchanged from v0.27.0
 (fresh nonce: 0 survivors, forgery rejected).
+
+## XSalsa20-Poly1305 secretbox, reuse-forgery angle (v0.30.0)
+
+Boyko chose the XSalsa20-Poly1305 secretbox reuse
+forgery angle. Division of labour as before:
+construction traces of modern primitives are his
+Cryptographer repo's topic and are not duplicated
+here (CRYPTOGRAPHER-OVERLAP.md checked);
+Cryptographer is credited and cross-linked in
+UI/CLI/README, no code copied. Implemented in
+`src/xsalsa.rs` from Bernstein, "Extending the
+Salsa20 nonce" (XSalsa20 paper, 2008) and Bernstein
+et al., "Cryptography in NaCl" (2009) sections 7-9,
+reusing the shared Salsa rounds (`salsa::core_rounds`,
+no second round implementation) and the v0.28.0
+general Poly1305 root finder.
+
+Construction, exactly. HSalsa20(key, input16):
+Salsa20 state, constants on the diagonal (words
+0,5,10,15), key in words 1-4/11-14, the 16-byte
+input in words 6,7,8,9; 20 rounds; NO feed-forward
+addition; subkey = words 0,5,10,15,6,7,8,9
+little-endian in that order. XSalsa20(key, nonce24):
+subkey = HSalsa20(key, nonce[0..16]), then plain
+Salsa20 under the subkey with nonce[16..24] as its
+64-bit nonce, 64-bit counter from 0. Secretbox
+(crypto_secretbox_xsalsa20poly1305): first 32
+keystream bytes are the one-time Poly1305 key,
+encryption XORs from keystream offset 32, tag =
+Poly1305 over the ciphertext ONLY (no AAD, no length
+block). Clean framing here is tag||ciphertext
+(libsodium crypto_secretbox_easy layout). Mapping to
+the padded C API: it takes a message buffer whose
+first ZEROBYTES=32 bytes are zero -- exactly what
+sets keystream bytes 0..32 aside as the Poly1305 key
+and starts encryption at offset 32 -- and produces
+BOXZEROBYTES=16 leading zero bytes followed by the
+same tag||ciphertext; stripping those 16 zeros gives
+the framing here, bytes otherwise identical. Open
+verifies before decrypting.
+
+Vectors: the published NaCl secretbox test vector
+(tests/secretbox.c / secretbox.out; 131-byte
+plaintext, boxed 147 bytes, tag f3ffc770...05d9) is
+exact and was cross-checked against PyNaCl 1.6.2 /
+libsodium (crypto_secretbox and SecretBox) with
+identical output; the seeded demo boxed output also
+matches libsodium byte-for-byte. The HSalsa20
+subkey (dc908dda...56ce4) and XSalsa20 keystream
+prefix for that key/nonce, and the all-zero
+HSalsa20/XSalsa20 values, are labelled CROSS-CHECKED
+by composition (PyNaCl secretbox exact +
+PyCryptodome Salsa20 under the derived subkey
+reproducing the ciphertext body), not claimed as
+published vectors. Tools installed only for the
+cross-checks, not dependencies.
+
+Measured reuse (seed 2008, two 48-byte messages,
+same key+24-byte nonce): known P1 recovers P2
+byte-exact (keystream reuse); the tag-over-
+ciphertext framing means the general root finder
+runs on C1/C2 directly (degree 3): 10 roots over
+delta -4..4, 10 unique, 4 reproducing both tags, 1
+clamped, 1 survivor = true r (04b48600...9080b),
+s exact, 57,727 field muls; chosen third message
+"OPEN THE GATE AT ONCE AND LET THE CONVOY THROUGH"
+forged (keystream from known P1/C1, tag from
+recovered (r, s)) and accepted by the real opener.
+Fresh-nonce control (second message under nonce+1):
+known-P1 recovery fails, 12 roots, 0 clamped
+survivors, forgery rejected. Round-trip exact incl.
+empty plaintext (boxed = bare 16-byte tag); tamper
+ciphertext/tag, wrong key and wrong nonce all
+reject. Scope: reuse is a protocol failure, not a
+break of XSalsa20, Salsa20 or Poly1305 with fresh
+nonces; clamp/forgery-bound accounting is v0.27.0's.
+
+Why 192 bits, core-computed: random-nonce collision
+probability 1-exp(-n(n-1)/2^(b+1)). At 2^32
+messages: Salsa20 64-bit 0.3935 (reuse likely, not
+freak), ChaCha20 96-bit 1.164e-10 (~2^-33),
+XSalsa20 192-bit 1.469e-39 (~2^-129). At 2^48:
+64-bit ~1, 96-bit 0.3935, 192-bit 6.311e-30. At
+2^20: 2.980e-8 / 6.939e-18 / 8.758e-47. That gap --
+nonces safe to pick at random -- is what HSalsa20
+buys; it is not a cipher-strength claim. HSalsa20
+subkey avalanche spot check (512 seeded trials):
+one key bit flips mean 128.2/256 subkey bits, one
+input bit 128.4/256 (ideal 128).
+
+AEAD contrast in the lab: ChaCha20-Poly1305 (RFC
+8439) 96-bit nonce, Poly1305 key = ChaCha block
+counter 0 first 32 bytes, encryption counter 1+,
+MAC over AAD||pad||ct||pad||lengths, tag appended;
+XSalsa20-Poly1305 secretbox 192-bit nonce, Poly1305
+key = keystream bytes 0..32, encryption from offset
+32, MAC over ciphertext only, tag prepended. Both
+256-bit key, 128-bit tag, compound reuse failure;
+secretbox recovery needs nothing beyond the two
+ciphertexts (AEAD recovery needs known MAC inputs).
+No constant-time claim for the arithmetic.
 
 ## Puzzle game
 

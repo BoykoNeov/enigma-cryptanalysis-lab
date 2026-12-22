@@ -151,6 +151,19 @@ fn round(s: &mut [u32; 16], r: usize) {
     }
 }
 
+/// The 20-round Salsa core WITHOUT feed-forward,
+/// exposed for HSalsa20 (src/xsalsa.rs), which runs the
+/// same rounds on a differently laid-out state and
+/// outputs selected words with no addition. This is the
+/// one shared round implementation; HSalsa20 must not
+/// grow a second copy that could drift.
+pub fn core_rounds(mut state: [u32; 16], rounds: usize) -> [u32; 16] {
+    for r in 0..rounds {
+        round(&mut state, r);
+    }
+    state
+}
+
 /// Block function with a round parameter: `rounds`
 /// rounds (1..=20 in the lab; 0 is the feed-forward
 /// alone, kept as the avalanche baseline), then add the

@@ -26,6 +26,7 @@ pub mod purple;
 pub mod sigaba;
 pub mod t52;
 pub mod typex;
+pub mod xsalsa;
 pub mod turingery;
 pub mod zygalski;
 #[cfg(target_arch = "wasm32")]
@@ -4525,6 +4526,141 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && ru.drag_recovered == ru.drag_true_fragment
                 && ru.known_plain_recovery_pct == 100.0
                 && ru.control_best_score < ru.drag_score,
+        );
+    }
+
+    // XSalsa20-Poly1305 secretbox anchors (v0.30.0).
+    // Boyko chose the reuse-forgery angle; construction
+    // traces stay in his Cryptographer repo
+    // (CRYPTOGRAPHER-OVERLAP.md). Implemented from
+    // Bernstein's XSalsa20 paper + Cryptography in NaCl;
+    // NaCl secretbox vector published, subkey/keystream
+    // cross-checked PyNaCl/libsodium + PyCryptodome.
+    {
+        use xsalsa as xs;
+        let sealed = xs::nacl_vector();
+        push(
+            "XSalsa20 secretbox NaCl test vector exact (HSalsa20 subkey, keystream)",
+            format!(
+                "boxed tag||ct {}... ({} bytes, plaintext 131); subkey {}; keystream0..32 {}...",
+                &xs::hex(&sealed.boxed)[..32],
+                sealed.boxed.len(),
+                xs::hex(&sealed.subkey),
+                &xs::hex(&sealed.poly_key)[..32]
+            ),
+            "NaCl tests/secretbox vector exact (tag f3ffc770...05d9, cross-checked PyNaCl/libsodium); HSalsa20 subkey + XSalsa20 keystream prefix cross-checked by composition, labelled",
+            xs::hex(&sealed.boxed) == xs::NACL_BOXED_HEX.replace('\n', "")
+                && xs::hex(&sealed.subkey) == xs::NACL_SUBKEY_HEX
+                && xs::hex(&xs::hsalsa20(&[0u8; 32], &[0u8; 16])) == xs::ZERO_HSALSA_HEX
+                && xs::hex(&xs::keystream(&[0u8; 32], &[0u8; 24], 64))
+                    == xs::ZERO_XSALSA_KS_HEX.replace('\n', ""),
+        );
+        let d = xs::demo(2008, "HELLO SECRETBOX THIS MESSAGE USES A FRESH NONCE");
+        let empty = xs::demo(2008, "");
+        push(
+            "Secretbox round-trip; tamper ct/tag/nonce/key reject",
+            format!(
+                "opened exact {}, boxed {} bytes (plain {} + tag 16); empty-plaintext boxed {} opened {}; tamper-ct {} tamper-tag {} wrong-key {} wrong-nonce {} (rejected = true)",
+                d.opened_ok,
+                d.sealed.boxed.len(),
+                d.plain.len(),
+                empty.sealed.boxed.len(),
+                empty.opened_ok,
+                d.tamper_ct_rejected,
+                d.tamper_tag_rejected,
+                d.wrong_key_rejected,
+                d.wrong_nonce_rejected
+            ),
+            "verify-before-decrypt: round-trip exact incl. empty message; every tamper/wrong-key/wrong-nonce control rejects",
+            d.opened_ok
+                && empty.opened_ok
+                && empty.sealed.boxed.len() == 16
+                && d.tamper_ct_rejected
+                && d.tamper_tag_rejected
+                && d.wrong_key_rejected
+                && d.wrong_nonce_rejected,
+        );
+        let ru = xs::reuse_demo(2008);
+        push(
+            "Secretbox nonce reuse: plaintext + (r, s) recovery, forgery accepted",
+            format!(
+                "48-byte messages, ciphertext degree {}; known P1 recovers P2 exact {}; {} roots over delta -4..4, {} unique, {} reproducing both, {} clamped, {} survivor; r match {} s match {}; forged {:?} accepted {} opened {:?}; field muls {}",
+                ru.recovery.degree,
+                ru.case.plain2_recovery_exact,
+                ru.recovery.roots_found,
+                ru.assessment.unique_roots,
+                ru.assessment.reproducing_both,
+                ru.assessment.clamped_candidates,
+                ru.assessment.survivors,
+                ru.assessment.r_matches,
+                ru.assessment.s_matches,
+                String::from_utf8_lossy(&ru.case.plain3_forged),
+                ru.assessment.forgery_accepted,
+                ru.assessment
+                    .forged_opened_plain
+                    .as_ref()
+                    .map(|v| String::from_utf8_lossy(v).into_owned())
+                    .unwrap_or_default(),
+                ru.recovery.work.fe_muls
+            ),
+            "compound reuse (keystream + Poly1305 key from keystream bytes 0..32): general root finder on the ciphertexts recovers the one clamped survivor = true (r, s); chosen third message forged and accepted by the real opener",
+            ru.case.plain2_recovery_exact
+                && ru.assessment.survivors == 1
+                && ru.assessment.r_matches
+                && ru.assessment.s_matches
+                && ru.assessment.forgery_accepted,
+        );
+        push(
+            "Secretbox fresh-nonce control: no survivor, no forgery",
+            format!(
+                "second message under nonce+1: known-P1 recovery exact {}; {} roots, {} unique, {} clamped, {} survivors; forgery accepted {}",
+                ru.control_case.plain2_recovery_exact,
+                ru.control_recovery.roots_found,
+                ru.control_assessment.unique_roots,
+                ru.control_assessment.clamped_candidates,
+                ru.control_assessment.survivors,
+                ru.control_assessment.forgery_accepted
+            ),
+            "fresh nonce breaks neither confidentiality nor integrity: 0 clamped survivors, forgery rejected (reuse is the protocol failure, not the cipher)",
+            !ru.control_case.plain2_recovery_exact
+                && ru.control_assessment.survivors == 0
+                && !ru.control_assessment.forgery_accepted,
+        );
+        let (p64, _) = xs::collision_prob(64, 32.0);
+        let (p96, _) = xs::collision_prob(96, 32.0);
+        let (p192, _) = xs::collision_prob(192, 32.0);
+        let (p64_48, _) = xs::collision_prob(64, 48.0);
+        let (p192_48, _) = xs::collision_prob(192, 48.0);
+        push(
+            "Random-nonce birthday bound: 64 vs 96 vs 192 bits",
+            format!(
+                "at 2^32 messages collision prob: Salsa20 64-bit {:.4}, ChaCha20 96-bit {:.3e} (2^{:.1}), XSalsa20 192-bit {:.3e} (2^{:.1}); at 2^48: 64-bit {:.6}, 192-bit {:.3e}",
+                p64,
+                p96,
+                p96.log2(),
+                p192,
+                p192.log2(),
+                p64_48,
+                p192_48
+            ),
+            "1-exp(-n(n-1)/2^(b+1)) core-computed: 64-bit random nonces collide ~39% by 2^32 messages (reuse likely), 192-bit ~2^-129 (safe to pick at random) -- why HSalsa20/XSalsa20 exists",
+            p64 > 0.38
+                && p64 < 0.40
+                && (p96.log2() + 33.0).abs() < 0.1
+                && (p192.log2() + 129.0).abs() < 0.1
+                && p64_48 > 0.999
+                && p192_48 < 1e-28,
+        );
+        let st = xs::stats(2008);
+        push(
+            "HSalsa20 subkey avalanche spot check (512 trials)",
+            format!(
+                "one key bit flipped: mean {:.1}/256 subkey bits; one input bit flipped: mean {:.1}/256 (ideal 128)",
+                st.hsalsa_key_mean_bits, st.hsalsa_input_mean_bits
+            ),
+            "subkey avalanche at the ideal 128/256 for both key and nonce-input bits (spot check, seeded)",
+            (st.hsalsa_key_mean_bits - 128.0).abs() < 8.0
+                && (st.hsalsa_input_mean_bits - 128.0).abs() < 8.0,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -10297,6 +10433,186 @@ pub fn call(input: &str) -> String {
                         (8 * len.div_ceil(16)).to_string(),
                     ),
                 ])
+            }
+        }
+
+        "xsalsa_info" | "xsalsa_enc" | "secretbox_info" | "secretbox_enc" => {
+            use xsalsa as xs;
+            let seed: u64 = get("seed").parse().unwrap_or(xs::DEFAULT_SEED);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO SECRETBOX THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else {
+                text
+            };
+            let d = xs::demo(seed, &text);
+            let (r, sv) = poly1305::split_key(&d.sealed.poly_key);
+            let nacl = xs::nacl_vector();
+            let mut lines = vec![
+                format!("key={}", xs::hex(&d.key)),
+                format!("nonce={}", xs::hex(&d.nonce)),
+                format!("subkey={}", xs::hex(&d.sealed.subkey)),
+                format!("poly_key={}", xs::hex(&d.sealed.poly_key)),
+                format!("r={}", poly1305::fe_hex(&r)),
+                format!("s={}", xs::hex(&sv)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", xs::hex(&d.sealed.ciphertext)),
+                format!("tag={}", xs::hex(&d.sealed.tag)),
+                format!("boxed_hex={}", xs::hex(&d.sealed.boxed)),
+                format!("opened_ok={}", d.opened_ok),
+                format!(
+                    "controls=tamper-ct {} tamper-tag {} wrong-key {} wrong-nonce {} (all rejected = true)",
+                    d.tamper_ct_rejected, d.tamper_tag_rejected,
+                    d.wrong_key_rejected, d.wrong_nonce_rejected
+                ),
+                format!(
+                    "vector=NaCl secretbox boxed {}... ({} bytes, exact in anchors; subkey {} cross-checked)",
+                    &xs::hex(&nacl.boxed)[..32],
+                    nacl.boxed.len(),
+                    xs::hex(&nacl.subkey)
+                ),
+            ];
+            for row in xs::aead_contrast_rows() {
+                lines.push(format!(
+                    "aeadcontrast={}|{}|{}|{}|{}|{}|{}",
+                    row.name, row.nonce, row.key, row.tag,
+                    row.poly_key_derivation, row.mac_input, row.reuse
+                ));
+            }
+            for row in xs::xsalsa_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", row.name, row.total, row.log10, row.note));
+            }
+            lines.join("\n")
+        }
+        "xsalsa_stats" | "secretbox_stats" => {
+            use xsalsa as xs;
+            let seed: u64 = get("seed").parse().unwrap_or(xs::DEFAULT_SEED);
+            let st = xs::stats(seed);
+            let mut lines = vec![format!(
+                "xsalsastats={},{:.1},{:.1}",
+                st.avalanche_trials, st.hsalsa_key_mean_bits, st.hsalsa_input_mean_bits
+            )];
+            for row in &st.birthday {
+                lines.push(format!(
+                    "birthday={}|{}|{:.0}|{:.6e}|{:.2}",
+                    row.name, row.nonce_bits, row.messages_log2, row.prob, row.log10_prob
+                ));
+            }
+            for row in xs::aead_contrast_rows() {
+                lines.push(format!(
+                    "aeadcontrast={}|{}|{}|{}|{}|{}|{}",
+                    row.name, row.nonce, row.key, row.tag,
+                    row.poly_key_derivation, row.mac_input, row.reuse
+                ));
+            }
+            for row in xs::xsalsa_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", row.name, row.total, row.log10, row.note));
+            }
+            lines.join("\n")
+        }
+        "xsalsa_attack" | "secretbox_attack" => {
+            // Chunked: 0 reuse summary (known-P1 recovery);
+            // 1..=9 delta -4..=4 root finding on the two
+            // ciphertexts; 10 assessment + forgery from
+            // collected root hexes; 11..=19 fresh-nonce
+            // control deltas; 20 control assessment;
+            // 21..=28 HSalsa20 avalanche ranges (64 trials
+            // each, 512 total); 29 birthday rows.
+            use xsalsa as xs;
+            let seed: u64 = get("seed").parse().unwrap_or(xs::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk == 0 {
+                let case = xs::reuse_case(seed, false);
+                out_fields(vec![
+                    ("chunk_label".into(), "secretbox nonce-reuse summary".into()),
+                    ("plain1".into(), String::from_utf8_lossy(&case.plain1).into_owned()),
+                    ("plain2".into(), String::from_utf8_lossy(&case.plain2).into_owned()),
+                    ("recovered_plain2".into(), String::from_utf8_lossy(&case.recovered_plain2).into_owned()),
+                    ("plain2_exact".into(), case.plain2_recovery_exact.to_string()),
+                    ("cipher1_hex".into(), xs::hex(&case.cipher1)),
+                    ("cipher2_hex".into(), xs::hex(&case.cipher2)),
+                    ("tag1".into(), xs::hex(&case.tag1)),
+                    ("tag2".into(), xs::hex(&case.tag2)),
+                    ("true_r".into(), poly1305::fe_hex(&case.true_r)),
+                ])
+            } else if (1..=9).contains(&chunk) || (11..=19).contains(&chunk) {
+                let control = chunk >= 11;
+                let delta = if control { chunk as i32 - 15 } else { chunk as i32 - 5 };
+                let case = xs::reuse_case(seed, control);
+                let dr = poly1305::recover_general_delta(
+                    &case.cipher1, &case.tag1, &case.cipher2, &case.tag2, delta, seed,
+                );
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("{}delta {:+} root finding", if control { "control " } else { "" }, delta),
+                    ),
+                    ("control".into(), control.to_string()),
+                    ("delta".into(), delta.to_string()),
+                    ("degree".into(), dr.degree.to_string()),
+                    ("roots".into(), dr.candidates.len().to_string()),
+                    (
+                        "root_hexes".into(),
+                        dr.candidates.iter().map(|c| poly1305::fe_hex(&c.r)).collect::<Vec<_>>().join(","),
+                    ),
+                    ("fe_muls".into(), dr.work.fe_muls.to_string()),
+                ])
+            } else if chunk == 10 || chunk == 20 {
+                let control = chunk == 20;
+                let case = xs::reuse_case(seed, control);
+                let hexes: Vec<String> = get("roots").split(',').filter(|h| !h.is_empty()).map(|h| h.to_string()).collect();
+                let a = xs::assess_root_hexes(&case, &hexes);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("{}assessment + forgery", if control { "control " } else { "" }),
+                    ),
+                    ("control".into(), control.to_string()),
+                    ("unique_roots".into(), a.unique_roots.to_string()),
+                    ("reproducing_both".into(), a.reproducing_both.to_string()),
+                    ("clamped".into(), a.clamped_candidates.to_string()),
+                    ("survivors".into(), a.survivors.to_string()),
+                    (
+                        "recovered_r".into(),
+                        a.recovered_r.map(|r| poly1305::fe_hex(&r)).unwrap_or_default(),
+                    ),
+                    ("true_r".into(), poly1305::fe_hex(&case.true_r)),
+                    ("r_matches".into(), a.r_matches.to_string()),
+                    ("s_matches".into(), a.s_matches.to_string()),
+                    ("forged_plain3".into(), String::from_utf8_lossy(&case.plain3_forged).into_owned()),
+                    ("forged_cipher3_hex".into(), xs::hex(&a.forged_cipher3)),
+                    (
+                        "forged_tag3".into(),
+                        a.forged_tag3.map(|t| xs::hex(&t)).unwrap_or_default(),
+                    ),
+                    ("forgery_accepted".into(), a.forgery_accepted.to_string()),
+                    (
+                        "forged_opened".into(),
+                        a.forged_opened_plain.as_ref().map(|v| String::from_utf8_lossy(v).into_owned()).unwrap_or_default(),
+                    ),
+                ])
+            } else if (21..=28).contains(&chunk) {
+                let start = (chunk - 21) * 64;
+                let (key_sum, input_sum) = xs::hsalsa_avalanche_partial(seed, start, 64);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("HSalsa20 avalanche trials {}/8", chunk - 20)),
+                    ("trials".into(), "64".into()),
+                    ("key_sum".into(), key_sum.to_string()),
+                    ("input_sum".into(), input_sum.to_string()),
+                ])
+            } else {
+                let mut fields = vec![("chunk_label".into(), "random-nonce birthday bound".into())];
+                for row in xs::birthday_rows() {
+                    fields.push((
+                        "birthday".into(),
+                        format!("{}|{}|{:.0}|{:.6e}|{:.2}", row.name, row.nonce_bits, row.messages_log2, row.prob, row.log10_prob),
+                    ));
+                }
+                // out_fields keeps one value per key; pack
+                // rows into one field for this chunk.
+                let packed = fields.drain(1..).map(|(_, v)| v).collect::<Vec<_>>().join(";");
+                fields.push(("birthday_rows".into(), packed));
+                out_fields(fields)
             }
         }
         _ => "error=unknown op".into(),

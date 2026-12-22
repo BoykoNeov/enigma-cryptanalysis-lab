@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD &middot; XSalsa20 secretbox reuse forgery &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1462,6 +1462,26 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="polyLongBar"></div></div>
 <div class="status" id="polyLongStatus">Seeded messages under one reused (r, s) per length; third-message forgery verified in the core.</div>
 <div id="polyLongOut"></div>
+</div>
+
+<div class="card"><h2>XSalsa20-Poly1305 secretbox &mdash; reuse-forgery angle only</h2>
+<p><b>Division of labour, stated plainly:</b> construction traces of modern primitives live in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and are deliberately <b>not duplicated here</b>; this card is the lab's forgery/measurement angle. Implemented from Bernstein, <i>Extending the Salsa20 nonce</i> (2008) and <i>Cryptography in NaCl</i> (2009): <b>HSalsa20</b> runs the 20 Salsa rounds on a state with the key in words 1&ndash;4/11&ndash;14 and the first 16 nonce bytes in words 6&ndash;9, with <b>no feed-forward addition</b>, and outputs words 0,5,10,15,6,7,8,9 as a 256-bit subkey; <b>XSalsa20</b> is then plain Salsa20 under that subkey with the last 8 nonce bytes &mdash; a <b>192-bit nonce</b>. <b>Secretbox</b> (<span class="mono">crypto_secretbox_xsalsa20poly1305</span>): the first 32 keystream bytes are the one-time Poly1305 key, encryption starts at keystream offset 32, and the tag is Poly1305 over the <b>ciphertext only</b> (no AAD, no length block &mdash; unlike RFC 8439 AEAD above). Framing here is <span class="mono">tag || ciphertext</span> (<span class="mono">crypto_secretbox_easy</span> layout); the padded C API takes 32 leading zero plaintext bytes (ZEROBYTES, exactly what puts keystream bytes 0..32 aside as the Poly1305 key) and returns 16 leading zero bytes (BOXZEROBYTES) before the same tag||ciphertext. Anchored to the published <b>NaCl secretbox test vector</b> (131-byte plaintext, tag <span class="mono">f3ffc770&hellip;05d9</span> &mdash; exact in the validation suite, cross-checked PyNaCl/libsodium; subkey/keystream cross-checked by composition, labelled).</p>
+<div class="row">
+<div><label>Seed (key+nonce)</label><input type="number" id="xsalsaSeed" value="2008" style="width:90px"></div>
+<div><label>Message</label><input type="text" id="xsalsaText" value="HELLO SECRETBOX THIS MESSAGE USES A FRESH NONCE" style="width:300px"></div>
+<button class="act" id="xsalsaEncBtn">Seal (secretbox)</button>
+<button class="ghost" id="xsalsaStatsBtn">Birthday + AEAD contrast</button></div>
+<div class="status" id="xsalsaStatus">Seal a message (fresh 192-bit nonce: tamper controls must all reject), or load the random-nonce birthday bound and the ChaCha-vs-XSalsa AEAD contrast. For construction traces, see Cryptographer.</div>
+<div id="xsalsaInfo"></div>
+<div id="xsalsaStatsOut"></div>
+<h3>Nonce-reuse forgery + why 192 bits (chunked)</h3>
+<p>Scope, stated plainly. Reusing one (key, nonce) pair reuses <b>both</b> the XSalsa20 keystream and the Poly1305 one-time key (keystream bytes 0..32) &mdash; the compound failure again, but cleaner than AEAD: the tag covers the ciphertext itself, so the general root finder (v0.28.0) recovers <span class="mono">r</span> straight from the two 48-byte ciphertexts (degree 3), <span class="mono">s</span> follows, and a chosen third message is forged and handed to the real opener. A fresh-nonce control must give 0 survivors. Then the reason XSalsa20 exists: collision probability for random nonces at 2<sup>32</sup> messages, core-computed &mdash; 64-bit (Salsa20) ~0.39, 96-bit (ChaCha20) ~2<sup>&minus;33</sup>, 192-bit (XSalsa20) ~2<sup>&minus;129</sup> &mdash; plus an HSalsa20 subkey avalanche spot check (512 trials, ideal 128/256). Reuse is a protocol failure, not a break of XSalsa20/Salsa20/Poly1305 with fresh nonces. Chunked with progress and cancel throughout (wide tables scroll inside the card).</p>
+<div class="row">
+<button class="act" id="xsalsaAttackBtn">Run secretbox reuse forgery</button>
+<button class="ghost" id="xsalsaAttackCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="xsalsaAttackBar"></div></div>
+<div class="status" id="xsalsaAttackStatus">30 chunks: reuse summary + 9 delta root findings + assessment/forgery + fresh-nonce control (9 + assessment) + 8 HSalsa20 avalanche ranges + birthday bound.</div>
+<div id="xsalsaAttackOut"></div>
 </div>
 </section>
 <section class="tab" id="tab-history">
@@ -5377,7 +5397,7 @@ elRenderRegs(null,null,null);
 // Mass-market A5/1 + E0 (v0.23.0): documented/leaked
 // algorithms, published vectors; all numbers from the
 // core via a51_*/e0_* ops, attacks chunked finely.
-let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false};
+let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false,xsalsacancel:false};
 function mmRegCells(state,n,taps,mark){
   let cells="";
   for(let b=0;b<n;b++){
@@ -6121,6 +6141,125 @@ $("polyLongBtn").onclick=async()=>{
   $("polyLongBar").style.width=mm.polylongcancel?"0%":"100%";
   $("polyLongStatus").textContent=mm.polylongcancel?"General-length recovery cancelled (partial table above).":"General-length recovery complete.";
   $("polyLongBtn").disabled=false; $("polyLongCancel").disabled=true;
+};
+
+
+// XSalsa20-Poly1305 secretbox (v0.30.0): reuse-forgery
+// angle only; construction trace lives in Boyko's
+// Cryptographer repo, not here. All numbers from the
+// core via xsalsa_* ops; JS transports root hexes only.
+function xsalsaContrastKs(r){
+  let html="<h3>AEAD variants in this lab</h3><div class='gscroll'><table><tr><th>Construction</th><th>Nonce</th><th>Key</th><th>Tag</th><th>Poly1305 key derivation</th><th>MAC input</th><th>Reuse</th></tr>";
+  for(const row of lzMulti(r,"aeadcontrast")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='small'>"+q[1]+"</td><td class='small'>"+q[2]+"</td><td class='small'>"+q[3]+"</td><td class='small'>"+q[4]+"</td><td class='small'>"+q[5]+"</td><td class='small'>"+q[6]+"</td></tr>";
+  }
+  html+="</table></div><h3>Keyspace</h3><div class='gscroll'><table><tr><th>Component</th><th>Total</th><th>log10</th><th>Note</th></tr>";
+  for(const row of lzMulti(r,"ks")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='mono small'>"+q[1]+"</td><td>"+q[2]+"</td><td class='small'>"+q[3]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+function xsalsaBirthdayTable(rows){
+  let html="<h3>Random-nonce collision probability 1-exp(-n(n-1)/2<sup>b+1</sup>) (core-computed)</h3><div class='gscroll'><table><tr><th>Nonce</th><th>Bits</th><th>Messages</th><th>Collision prob.</th><th>log10</th></tr>";
+  for(const row of rows){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td>2<sup>"+q[2]+"</sup></td><td class='mono small'>"+q[3]+"</td><td>"+q[4]+"</td></tr>";
+  }
+  return html+"</table></div><p class='small muted'>At 2<sup>32</sup> messages a random 64-bit Salsa20 nonce has already collided with probability ~0.39 -- reuse is likely, not freak. The 192-bit XSalsa20 nonce stays ~2<sup>-129</sup>: safe to pick at random, which is the whole point of HSalsa20. ChaCha20's 96-bit nonce sits between: fine with care, not careless-random at scale.</p>";
+}
+$("xsalsaEncBtn").onclick=async()=>{
+  const r=await core({op:"xsalsa_enc",seed:+$("xsalsaSeed").value||2008,text:$("xsalsaText").value});
+  $("xsalsaInfo").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Key (256-bit)</td><td class='mono small'>"+r.key+"</td></tr>"+
+    "<tr><td>Nonce (192-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>HSalsa20 subkey</td><td class='mono small'>"+r.subkey+"</td></tr>"+
+    "<tr><td>Poly1305 one-time key (keystream 0..32)</td><td class='mono small'>"+r.poly_key+"<br>r "+r.r+" / s "+r.s+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Ciphertext (from keystream offset 32)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>Tag (over ciphertext only)</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
+    "<tr><td>Boxed (tag||ciphertext)</td><td class='mono small'>"+r.boxed_hex+"</td></tr>"+
+    "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
+    "<tr><td>Controls</td><td class='small'>"+r.controls+"</td></tr>"+
+    "<tr><td>NaCl vector</td><td class='mono small'>"+r.vector+"</td></tr></table></div>"+
+    "<p class='small muted'>Verify-before-decrypt: every tamper control rejects. Construction trace in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>";
+  $("xsalsaStatus").textContent="Sealed and opened in the core; NaCl vector above is exact in the validation anchors.";
+};
+$("xsalsaStatsBtn").onclick=async()=>{
+  $("xsalsaStatus").textContent="Computing HSalsa20 avalanche, birthday bound and AEAD contrast in the core…";
+  const r=await core({op:"xsalsa_stats",seed:+$("xsalsaSeed").value||2008});
+  const q=r.xsalsastats.split(",");
+  $("xsalsaStatsOut").innerHTML="<h3>HSalsa20 subkey avalanche spot check</h3><div class='gscroll'><table><tr><th>Trials</th><th>One key bit: mean flipped /256</th><th>One input bit: mean flipped /256</th><th>Ideal</th></tr>"+
+    "<tr><td>"+q[0]+"</td><td><b>"+q[1]+"</b></td><td><b>"+q[2]+"</b></td><td>128</td></tr></table></div>"+
+    xsalsaBirthdayTable(lzMulti(r,"birthday"))+xsalsaContrastKs(r);
+  $("xsalsaStatus").textContent="Birthday bound and contrast loaded from the core.";
+};
+$("xsalsaAttackCancel").onclick=()=>{mm.xsalsacancel=true;};
+$("xsalsaAttackBtn").onclick=async()=>{
+  mm.xsalsacancel=false;
+  $("xsalsaAttackBtn").disabled=true; $("xsalsaAttackCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const totalChunks=30; let done=0;
+  const progress=label=>{
+    done++;
+    $("xsalsaAttackBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("xsalsaAttackStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  const seed=+$("xsalsaSeed").value||2008;
+  let html="";
+  if(!mm.xsalsacancel){
+    const r=await core({op:"xsalsa_attack",seed:seed,chunk:0});
+    progress("secretbox nonce-reuse summary");
+    html+="<h3>Nonce reuse: keystream + Poly1305 key, both reused</h3><div class='gscroll'><table>"+
+      "<tr><td>P1 / P2 (same key+nonce, 48 bytes)</td><td class='mono small'>"+r.plain1+"<br>"+r.plain2+"</td></tr>"+
+      "<tr><td>Keystream reuse</td><td>known P1 recovers P2 <b class='mono'>"+r.recovered_plain2+"</b> exact <b>"+r.plain2_exact+"</b></td></tr>"+
+      "<tr><td>Ciphertexts + tags (tag over ciphertext)</td><td class='mono small'>C1 "+r.cipher1_hex+"<br>tag1 "+r.tag1+"<br>C2 "+r.cipher2_hex+"<br>tag2 "+r.tag2+"</td></tr></table></div>";
+    await tick();
+  }
+  for(const control of [0,1]){
+    if(mm.xsalsacancel) break;
+    let hexes=[], rootsFound=0, feMuls=0;
+    const first=control?11:1;
+    for(let chunk=first;chunk<first+9&&!mm.xsalsacancel;chunk++){
+      const r=await core({op:"xsalsa_attack",seed:seed,chunk:chunk});
+      rootsFound+=+r.roots; feMuls+=+r.fe_muls;
+      if(r.root_hexes) hexes=hexes.concat(r.root_hexes.split(",").filter(x=>x));
+      progress((control?"control ":"")+"delta "+r.delta+" root finding");
+      await tick();
+    }
+    if(mm.xsalsacancel) break;
+    const a=await core({op:"xsalsa_attack",seed:seed,chunk:control?20:10,roots:hexes.join(",")});
+    progress((control?"control ":"")+"assessment + forgery");
+    html+="<h3>"+(control?"Fresh-nonce control":"Poly1305 key reuse: recover (r, s), forge a third message")+"</h3><div class='gscroll'><table>"+
+      "<tr><td>Root finding on C1/C2 (degree 3)</td><td>"+rootsFound+" roots over delta -4..4, "+a.unique_roots+" unique ("+a.reproducing_both+" reproducing both), "+a.clamped+" clamped, <b>"+a.survivors+" survivor(s)</b>; "+feMuls.toLocaleString()+" field muls (core-counted)</td></tr>"+
+      "<tr><td>Recovered r</td><td class='mono small'>"+(a.recovered_r||"(none)")+"<br>true r "+a.true_r+" &mdash; match <b>"+a.r_matches+"</b>, s match <b>"+a.s_matches+"</b></td></tr>"+
+      "<tr><td>Forged third message</td><td class='mono small'>"+a.forged_plain3+"<br>cipher "+a.forged_cipher3_hex+"<br>tag "+(a.forged_tag3||"(none)")+"</td></tr>"+
+      "<tr><td>Real opener</td><td>accepted <b>"+a.forgery_accepted+"</b>"+(a.forged_opened?", opened <b class='mono'>"+a.forged_opened+"</b>":"")+"</td></tr></table></div>"+
+      (control?"<p class='small muted'>Fresh nonce: roots of the difference equation exist, but none is a clamped survivor -- no forgery. Reuse is the protocol failure, not the cipher.</p>":"<p class='small muted'>One nonce repeat breaks confidentiality and integrity together; the tag-over-ciphertext framing means the attacker needs nothing beyond the two boxed messages and one known plaintext.</p>");
+    $("xsalsaAttackOut").innerHTML=html;
+    await tick();
+  }
+  let avTrials=0, avKey=0, avInput=0;
+  for(let chunk=21;chunk<=28&&!mm.xsalsacancel;chunk++){
+    const r=await core({op:"xsalsa_attack",seed:seed,chunk:chunk});
+    avTrials+=+r.trials; avKey+=+r.key_sum; avInput+=+r.input_sum;
+    progress("HSalsa20 avalanche trials "+(chunk-20)+"/8");
+    await tick();
+  }
+  if(avTrials){
+    html+="<h3>HSalsa20 subkey avalanche ("+avTrials+" trials, ideal 128/256)</h3><div class='gscroll'><table><tr><th>One key bit flipped</th><th>One input bit flipped</th></tr>"+
+      "<tr><td><b>"+(avKey/avTrials).toFixed(1)+"</b> mean subkey bits</td><td><b>"+(avInput/avTrials).toFixed(1)+"</b> mean subkey bits</td></tr></table></div>";
+  }
+  if(!mm.xsalsacancel){
+    const r=await core({op:"xsalsa_attack",seed:seed,chunk:29});
+    progress("random-nonce birthday bound");
+    html+=xsalsaBirthdayTable((r.birthday_rows||"").split(";").filter(x=>x));
+  }
+  $("xsalsaAttackBar").style.width=mm.xsalsacancel?"0%":"100%";
+  $("xsalsaAttackOut").innerHTML=html;
+  $("xsalsaAttackStatus").textContent=mm.xsalsacancel?"Measurements cancelled (partial results above).":"Secretbox reuse forgery complete: forgery accepted, control rejected.";
+  $("xsalsaAttackBtn").disabled=false; $("xsalsaAttackCancel").disabled=true;
 };
 
 // boot

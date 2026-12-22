@@ -1648,3 +1648,71 @@ demo|encipher|attack|stats|compare, enigma chacha
 compare alias. Five new anchors (199 with --hill,
 196 without), eight new tests (236 total). Version
 0.29.0; checkpoint updated.
+
+## D125 -- Boyko's choice: XSalsa20 secretbox reuse forgery
+
+Boyko chose "XSalsa20-Poly1305 secretbox reuse
+forgery angle" 2026-12-22. Overlap rule checked
+(CRYPTOGRAPHER-OVERLAP.md): construction traces
+stay in his Cryptographer repo; lab measurement/
+forgery only, implemented from Bernstein's XSalsa20
+paper (2008) + Cryptography in NaCl (2009),
+Cryptographer credited and cross-linked in
+UI/CLI/README, no code copied. This closes the
+64-bit-nonce caveat left open in v0.29.0/D123.
+
+## D126 -- HSalsa20/XSalsa20/secretbox model + provenance
+
+`src/xsalsa.rs`: HSalsa20 exact per spec (constants
+diagonal, key 1-4/11-14, input words 6-9, 20 shared
+Salsa rounds via salsa::core_rounds, no feed-forward,
+output words 0,5,10,15,6,7,8,9); XSalsa20 subkey
+from nonce[0..16], Salsa20 nonce[16..24]; secretbox
+Poly1305 key = keystream bytes 0..32, encryption
+from offset 32, tag over ciphertext only, framing
+tag||ciphertext with the ZEROBYTES=32 /
+BOXZEROBYTES=16 padded-API mapping stated precisely
+in module docs/MODEL/UI. Published NaCl secretbox
+vector exact (131-byte plaintext, boxed 147 bytes),
+cross-checked PyNaCl 1.6.2/libsodium identical
+(seeded demo too); HSalsa20 subkey, XSalsa20
+keystream prefix and all-zero values labelled
+cross-checked by composition (PyNaCl + PyCryptodome
+Salsa20 under the subkey), not published. Verify
+before decrypt; empty message, short boxed input
+handled.
+
+## D127 -- Reuse forgery + birthday headline
+
+Seed 2008, 48-byte messages (degree 3, general
+solver not the quadratic special case): known P1
+recovers P2 exact; root finder on C1/C2 directly
+(tag over ciphertext): 10 roots/10 unique/4
+reproducing both/1 clamped/1 survivor = true (r, s),
+57,727 field muls; forged third message accepted by
+the real opener. Fresh-nonce control: 12 roots, 0
+survivors, forgery rejected, known-P1 fails.
+Birthday core-computed 1-exp(-n(n-1)/2^(b+1)): at
+2^32 messages 64-bit 0.3935, 96-bit 1.164e-10
+(~2^-33), 192-bit 1.469e-39 (~2^-129); at 2^48
+64-bit ~1, 192-bit 6.311e-30. HSalsa20 avalanche
+512 trials: key bit 128.2/256, input bit 128.4/256.
+AEAD contrast table (ChaCha20-Poly1305 vs
+XSalsa20-Poly1305 nonce/key/tag/Poly1305-key
+derivation/MAC input) from core. Scope stated:
+protocol failure under reuse, no break with fresh
+nonces.
+
+## D128 -- Packaging v0.30.0
+
+UI: secretbox card in Electronic tab next to
+Salsa/ChaCha/Poly1305 cards (seal + birthday/AEAD
+contrast + 30-chunk reuse-forgery attack with
+progress/cancel, per-delta root finding + control +
+avalanche ranges + birthday; JS transports root
+hexes only, tables scroll inside card, Cryptographer
+cross-link). CLI: enigma xsalsa
+demo|encipher|attack|stats, alias secretbox. Six
+new anchors (205 with --hill, 202 without), eight
+new tests (244 total). Version 0.30.0; checkpoint
+updated.

@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.29.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.30.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -163,6 +163,17 @@ fn usage() {
                                     `enigma chacha compare` is\n  \
                                     the same comparison.\n  \
                                     Construction traces: Boyko's\n  \
+                                    Cryptographer repo (not here)\n  \
+         enigma xsalsa demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]   (alias secretbox)\n  \
+                                    XSalsa20-Poly1305 secretbox\n  \
+                                    REUSE-FORGERY angle: HSalsa20\n  \
+                                    subkey, 192-bit nonce, tag\n  \
+                                    over ciphertext; nonce reuse\n  \
+                                    = plaintext + (r,s) recovery\n  \
+                                    + forged message accepted;\n  \
+                                    birthday bound 64/96/192.\n  \
+                                    Construction trace: Boyko's\n  \
                                     Cryptographer repo (not here)\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
@@ -4308,6 +4319,84 @@ fn main() {
                         ss::hex(&ss::zero_vector())
                     );
                     println!("run `enigma salsa attack` / `stats` / `compare`");
+                }
+            }
+        }
+
+        "xsalsa" | "secretbox" => {
+            use enigma::xsalsa as xs;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map
+                .get("seed")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(xs::DEFAULT_SEED);
+            let head = "XSalsa20-Poly1305 secretbox, reuse-forgery angle (Bernstein XSalsa20 paper 2008; Cryptography in NaCl 2009; construction traces are Boyko's Cryptographer repo -- not duplicated here)";
+            match sub {
+                "encipher" => {
+                    let text = map
+                        .get("text")
+                        .cloned()
+                        .or_else(|| pos.get(1).cloned())
+                        .unwrap_or_else(|| {
+                            "HELLO SECRETBOX THIS MESSAGE USES A FRESH NONCE".to_string()
+                        });
+                    let d = xs::demo(seed, &text);
+                    println!("{head}");
+                    println!("key {} nonce {} (192-bit, seed {seed})", xs::hex(&d.key), xs::hex(&d.nonce));
+                    println!("HSalsa20 subkey {}", xs::hex(&d.sealed.subkey));
+                    println!("Poly1305 one-time key (keystream bytes 0..32) {}", xs::hex(&d.sealed.poly_key));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", xs::hex(&d.sealed.ciphertext));
+                    println!("tag     {} (Poly1305 over ciphertext only)", xs::hex(&d.sealed.tag));
+                    println!("boxed   {} (tag||ciphertext; padded C API prepends 16 zero bytes)", xs::hex(&d.sealed.boxed));
+                    println!("opened exact: {}; tamper-ct rejected {}, tamper-tag {}, wrong-key {}, wrong-nonce {}", d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected, d.wrong_key_rejected, d.wrong_nonce_rejected);
+                }
+                "stats" => {
+                    println!("{head}");
+                    let st = xs::stats(seed);
+                    println!("HSalsa20 avalanche ({} trials, ideal 128/256): one key bit mean {:.1}, one input bit mean {:.1}", st.avalanche_trials, st.hsalsa_key_mean_bits, st.hsalsa_input_mean_bits);
+                    println!("random-nonce collision probability 1-exp(-n(n-1)/2^(b+1)), core-computed:");
+                    for row in &st.birthday {
+                        println!("  {:<28} {:>3}-bit nonce, 2^{:.0} messages: {:.6e} (log10 {:.2})", row.name, row.nonce_bits, row.messages_log2, row.prob, row.log10_prob);
+                    }
+                    println!("AEAD contrast in this lab:");
+                    for row in xs::aead_contrast_rows() {
+                        println!("  {}\n    nonce {}; key {}; tag {}\n    Poly1305 key: {}; MAC input: {}\n    reuse: {}", row.name, row.nonce, row.key, row.tag, row.poly_key_derivation, row.mac_input, row.reuse);
+                    }
+                    println!("keyspace (conventions stated)");
+                    for r in xs::xsalsa_keyspace_rows() {
+                        println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    println!("nonce reuse (same key+24-byte nonce): keystream AND Poly1305 key (keystream bytes 0..32) both reused...");
+                    let t0 = Instant::now();
+                    let ru = xs::reuse_demo(seed);
+                    println!("  P1 {}", String::from_utf8_lossy(&ru.case.plain1));
+                    println!("  P2 {}", String::from_utf8_lossy(&ru.case.plain2));
+                    println!("  known P1 recovers P2 exact: {} ({:?})", ru.case.plain2_recovery_exact, String::from_utf8_lossy(&ru.case.recovered_plain2));
+                    println!("  tag over ciphertext, so general root finder (v0.28.0) runs on C1/C2 directly: degree {}, {} roots over delta -4..4, {} unique, {} reproducing both, {} clamped, {} survivor ({} field muls)", ru.recovery.degree, ru.recovery.roots_found, ru.assessment.unique_roots, ru.assessment.reproducing_both, ru.assessment.clamped_candidates, ru.assessment.survivors, ru.recovery.work.fe_muls);
+                    println!("  recovered r {} (true {}, match {}), s match {}", ru.assessment.recovered_r.map(|r| enigma::poly1305::fe_hex(&r)).unwrap_or_default(), enigma::poly1305::fe_hex(&ru.case.true_r), ru.assessment.r_matches, ru.assessment.s_matches);
+                    println!("  forged {:?}: cipher {} tag {}", String::from_utf8_lossy(&ru.case.plain3_forged), xs::hex(&ru.assessment.forged_cipher3), ru.assessment.forged_tag3.map(|t| xs::hex(&t)).unwrap_or_default());
+                    println!("  real opener accepted: {}, opened {:?}", ru.assessment.forgery_accepted, ru.assessment.forged_opened_plain.as_ref().map(|v| String::from_utf8_lossy(v).into_owned()).unwrap_or_default());
+                    println!("  fresh-nonce control: known-P1 exact {}, {} roots, {} survivors, forgery accepted {} ({:.2}s)", ru.control_case.plain2_recovery_exact, ru.control_recovery.roots_found, ru.control_assessment.survivors, ru.control_assessment.forgery_accepted, t0.elapsed().as_secs_f64());
+                    let st = xs::stats(seed);
+                    println!("HSalsa20 avalanche spot check ({} trials): key bit {:.1}/256, input bit {:.1}/256 (ideal 128)", st.avalanche_trials, st.hsalsa_key_mean_bits, st.hsalsa_input_mean_bits);
+                    for row in st.birthday.iter().filter(|r| r.messages_log2 == 32.0) {
+                        println!("birthday at 2^32 random nonces: {} ({}-bit) collision {:.6e}", row.name, row.nonce_bits, row.prob);
+                    }
+                }
+                _ => {
+                    let d = xs::demo(seed, "HELLO SECRETBOX THIS MESSAGE USES A FRESH NONCE");
+                    let nacl = xs::nacl_vector();
+                    println!("{head}");
+                    println!("key {} nonce {} (192-bit, seed {seed})", xs::hex(&d.key), xs::hex(&d.nonce));
+                    println!("HSalsa20 subkey {} (key + nonce[0..16], no feed-forward, words 0,5,10,15,6,7,8,9)", xs::hex(&d.sealed.subkey));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("boxed   {} (tag||ciphertext)", xs::hex(&d.sealed.boxed));
+                    println!("test vector (exact, anchors): NaCl secretbox boxed {}... ({} bytes); subkey {} (cross-checked PyNaCl/libsodium + PyCryptodome)", &xs::hex(&nacl.boxed)[..64], nacl.boxed.len(), xs::hex(&nacl.subkey));
+                    println!("run `enigma xsalsa attack` / `stats` (alias secretbox)");
                 }
             }
         }
