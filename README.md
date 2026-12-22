@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.32.0
+# Enigma + Cryptanalysis Lab v0.33.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -157,7 +157,20 @@ message accepted under the same AAD, fresh-nonce
 and partial-reuse controls 0 survivors, XSalsa20
 and XChaCha20 birthday rows identical at 192 bits
 -- the pair differs in core diffusion, not nonce
-arithmetic) -- construction traces are
+arithmetic), and the nonce-misuse-resistant AEAD
+contrast (v0.33.0): AES-SIV (RFC 5297, S2V/CMAC
+synthetic IV + CTR, deterministic and nonce-based)
+and AES-128-GCM-SIV (RFC 8452, per-nonce record
+keys, POLYVAL over the plaintext, synthetic tag)
+measured under the same nonce reuse that destroyed
+the ChaCha/Salsa AEADs above -- equality leak only
+(same nonce+plaintext+AAD seals identically),
+ciphertext-XOR agreement 0.4987 / 0.5007 (no
+two-time pad), IV/tag avalanche ~64/128, forgery
+attempts (transplant, XOR-delta) rejected 8/8 both;
+RFC 8452 section 9 bounds shrink with repeat count,
+stated honestly. AES-128 implemented from FIPS 197
+as a primitive only -- construction traces are
 deliberately not duplicated here: that is
 [Boyko's Cryptographer repo](https://github.com/BoykoNeov/Cryptographer),
 the modern-crypto trace explorer this lab cross-links
@@ -180,7 +193,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (199 with --hill, 196 without)
+enigma validate [--hill]     validation anchors (219 with --hill, 216 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -363,6 +376,24 @@ enigma xchacha demo|encipher|attack|stats
                                avalanche. Construction
                                trace: Boyko's Cryptographer
                                repo (not here)
+enigma siv demo|encipher|attack|stats
+    [--seed N --text TEXT]   (alias aes-siv)
+                               AES-SIV (RFC 5297) NONCE-
+                               MISUSE-RESISTANT contrast:
+                               S2V/CMAC synthetic IV + CTR;
+                               reuse = equality leak only,
+                               no two-time pad, forgery
+                               attempts rejected. AES
+                               trace: Boyko's Cryptographer
+                               repo (not here)
+enigma gcmsiv demo|encipher|attack|stats
+    [--seed N --text TEXT]   (aliases aes-gcm-siv, gcm-siv)
+                               AES-128-GCM-SIV (RFC 8452):
+                               per-nonce record keys,
+                               POLYVAL over plaintext,
+                               synthetic tag; reuse =
+                               equality leak within
+                               section 9 bounds (measured)
 enigma fialka demo|encipher|attack|stats|steptable
     [--seed N --len N --text TEXT --fixed
      --series 3k|6k|lab
@@ -649,6 +680,24 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   four-variant contrast table). Construction trace
   deliberately absent: see
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
+- `src/aes_siv.rs` -- nonce-misuse-resistant AEAD
+  contrast (v0.33.0): AES-128 primitive from FIPS 197
+  (computed S-box, inverse checked; AES-192/256 out
+  of scope, stated), AES-CMAC (RFC 4493), AES-SIV
+  (RFC 5297 S2V + CTR, deterministic + nonce-based,
+  Appendix A vectors exact, cross-checked OpenSSL
+  EVP AES-128-SIV identical), POLYVAL + GHASH
+  relation (RFC 8452 Appendix A both directions,
+  mulX_POLYVAL erratum corrected), AES-128-GCM-SIV
+  (RFC 8452 per-nonce record keys, POLYVAL over
+  plaintext, Appendix C.1 vectors exact; no local
+  GCM-SIV cross-check exists, stated). Seeded misuse
+  measurement both schemes: equality leak asserted,
+  XOR agreement ~0.5, avalanche ~64/128, counted
+  forgery attempts rejected, contrast + section 9
+  bounds tables. AES construction trace deliberately
+  absent: see
+  [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -678,7 +727,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / AES-SIV / AES-GCM-SIV tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
   hinge, birthday and enumeration attacks, ChaCha
@@ -692,7 +741,10 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   reuse-forgery attack, XChaCha20 seal +
   birthday-pair/four-variant panels, 34-chunk
   reuse-forgery attack with partial-reuse
-  controls, cross-link
+  controls, AES-SIV + AES-GCM-SIV seal panels,
+  19-chunk nonce-reuse measurement (equality +
+  forgery attempts + 512 trials per scheme +
+  contrast/bounds), cross-link
   to Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
@@ -700,7 +752,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 213/213 anchors (210/210 without), including the published vector
+`enigma validate --hill`: 219/219 anchors (216/216 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1179,6 +1231,34 @@ method, no impossibility claim for lattice methods
 not modelled). Provenance: Boyko chose this angle;
 construction trace stays in his Cryptographer
 repo -- cross-linked instead.
+Nonce-misuse-resistant AEAD anchors (v0.33.0):
+FIPS 197 AES-128 vector + inverse + zero vector and
+RFC 4493 CMAC subkeys/examples exact (0+16 B
+cross-checked OpenSSL CMAC); RFC 5297 Appendix A.1
+deterministic (IV 85632d07...0a2ecc93, C
+40c02b96...fe5c) and A.2 nonce-based (IV
+7bdb6e3b...ff2fbd0f) exact, cross-checked OpenSSL
+EVP AES-128-SIV identical; RFC 8452 section 7 field
+examples, section 8 worked example (tag
+4fbcdeb7...00af1), Appendix A POLYVAL/GHASH
+relation both directions (mulX_POLYVAL printed
+example is a known erratum: ...a5f2 for ...a572,
+asserted corrected), Appendix C.1 eight AES-128
+cases exact (no local GCM-SIV cross-check exists --
+OpenSSL 3.0.13 has none -- stated); round-trip +
+tamper rejection both schemes incl. empty; nonce
+reuse measured 512 trials/scheme, 48-byte messages:
+equality leak asserted both (deterministic SIV
+too), IV/tag differs 512/512 both, ciphertext-XOR
+vs plaintext-XOR agreement AES-SIV 0.4987 /
+AES-GCM-SIV 0.5007 (ideal 0.5; stream reuse 1.0000),
+avalanche 1-bit plain/AAD/nonce 63.6/64.2/64.1 and
+64.2/63.8/63.8 of 128 (ideal 64), forgery attempts
+rejected 8/8 both (transplant, swap, XOR-delta,
+bit flips, wrong AAD/nonce/key). Provenance:
+implemented from FIPS 197 + RFC 4493/5297/8452;
+AES construction trace stays in Boyko's
+Cryptographer repo -- cross-linked instead.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.

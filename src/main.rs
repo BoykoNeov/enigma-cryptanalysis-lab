@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.32.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.33.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -188,6 +188,23 @@ fn usage() {
                                     avalanche. Construction\n  \
                                     trace: Boyko's Cryptographer\n  \
                                     repo (not here)\n  \
+         enigma siv demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]   (alias aes-siv)\n  \
+                                    AES-SIV (RFC 5297) NONCE-\n  \
+                                    MISUSE-RESISTANT contrast:\n  \
+                                    S2V/CMAC synthetic IV + CTR;\n  \
+                                    reuse = equality leak only,\n  \
+                                    no two-time pad, forgery\n  \
+                                    attempts rejected. AES trace:\n  \
+                                    Boyko's Cryptographer repo\n  \
+         enigma gcmsiv demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]   (aliases aes-gcm-siv, gcm-siv)\n  \
+                                    AES-128-GCM-SIV (RFC 8452):\n  \
+                                    per-nonce record keys,\n  \
+                                    POLYVAL over plaintext,\n  \
+                                    synthetic tag; reuse =\n  \
+                                    equality leak within\n  \
+                                    section 9 bounds (measured)\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
             --restarts N --iters N --trials N]\n  \
@@ -4581,6 +4598,119 @@ fn main() {
                     println!("sealed  {} (ciphertext||tag)", xc::hex(&d.sealed.sealed));
                     println!("draft vectors (exact, anchors): HChaCha20 2.2.1 subkey {}; AEAD Appendix A.1 ct {}... tag {} (cross-checked PyNaCl/libsodium _ietf identical)", xc::hex(&xc::draft_hchacha_vector()), &xc::hex(&aead.ciphertext)[..64], xc::hex(&aead.tag));
                     println!("run `enigma xchacha attack` / `stats`");
+                }
+            }
+        }
+
+        "siv" | "aes-siv" | "gcmsiv" | "aes-gcm-siv" | "gcm-siv" => {
+            use enigma::aes_siv as ms;
+            let scheme = if cmd.contains("gcm") {
+                ms::Scheme::GcmSiv
+            } else {
+                ms::Scheme::Siv
+            };
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map
+                .get("seed")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(ms::DEFAULT_SEED);
+            let head = "Nonce-misuse-resistant AEAD contrast (AES-SIV RFC 5297 + AES-128-GCM-SIV RFC 8452; measurement only -- AES construction trace is Boyko's Cryptographer repo, not duplicated here)";
+            match sub {
+                "encipher" => {
+                    println!("{head}");
+                    match scheme {
+                        ms::Scheme::Siv => {
+                            let text = map.get("text").cloned().or_else(|| pos.get(1).cloned())
+                                .unwrap_or_else(|| "HELLO SIV THIS MESSAGE USES A FRESH NONCE".to_string());
+                            let d = ms::siv_demo(seed, &text);
+                            println!("key {} (K1 S2V || K2 CTR, seed {seed}) nonce {} (128-bit, last AD component) AAD {:?}", ms::hex(&d.key), ms::hex(&d.nonce), String::from_utf8_lossy(&d.aad));
+                            println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                            println!("synthetic IV {} (S2V over AAD, nonce, plaintext)", ms::hex(&d.sealed.iv));
+                            println!("cipher  {}", ms::hex(&d.sealed.ciphertext));
+                            println!("sealed  {} (V||C)", ms::hex(&d.sealed.sealed));
+                            println!("deterministic (no nonce) sealed {}", ms::hex(&d.deterministic.sealed));
+                            println!("opened exact: {}; tamper-ct rejected {}, tamper-IV {}, tamper-AAD {}, wrong-nonce {}, wrong-key {}", d.opened_ok, d.tamper_ct_rejected, d.tamper_iv_rejected, d.tamper_aad_rejected, d.wrong_nonce_rejected, d.wrong_key_rejected);
+                        }
+                        ms::Scheme::GcmSiv => {
+                            let text = map.get("text").cloned().or_else(|| pos.get(1).cloned())
+                                .unwrap_or_else(|| "HELLO GCM-SIV THIS MESSAGE USES A FRESH NONCE".to_string());
+                            let d = ms::gcmsiv_demo(seed, &text);
+                            println!("key {} (key-generating, seed {seed}) nonce {} (96-bit) AAD {:?}", ms::hex(&d.key), ms::hex(&d.nonce), String::from_utf8_lossy(&d.aad));
+                            println!("record auth key {} record enc key {} (per-nonce derivation, counters 0-3)", ms::hex(&d.sealed.auth_key), ms::hex(&d.sealed.enc_key));
+                            println!("POLYVAL result {} (over padded AAD || padded plaintext || length block)", ms::hex(&d.sealed.polyval_result));
+                            println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                            println!("cipher  {}", ms::hex(&d.sealed.ciphertext));
+                            println!("tag     {} (AES over POLYVAL xor nonce, MSB cleared)", ms::hex(&d.sealed.tag));
+                            println!("sealed  {} (ciphertext||tag)", ms::hex(&d.sealed.sealed));
+                            println!("opened exact: {}; tamper-ct rejected {}, tamper-tag {}, tamper-AAD {}, wrong-nonce {}, wrong-key {}", d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected, d.wrong_nonce_rejected, d.wrong_key_rejected);
+                        }
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    println!("nonce reuse attack attempt on {} (same key+nonce, seeded): the attacks that broke ChaCha/XChaCha-Poly1305, measured here", scheme.name());
+                    let t0 = Instant::now();
+                    let m = ms::misuse(seed, scheme);
+                    println!("  equality leak (same nonce+plaintext+AAD seals identically): {}", m.equality_leak);
+                    if scheme == ms::Scheme::Siv {
+                        println!("  deterministic SIV (no nonce) equality: {}", m.deterministic_equality);
+                    }
+                    println!("  different plaintexts, same nonce ({} trials, 48-byte messages): {} differs {}/{}", m.trials, scheme.tag_name(), m.tag_differs, m.trials);
+                    println!("  ciphertext-XOR vs plaintext-XOR bit agreement {:.4} (ideal 0.5; ChaCha/Salsa reuse = 1.0000, known P1 recovers P2 exact -- here known P1 recovers ~half the bits = nothing)", m.xor_agreement);
+                    println!("  {} avalanche, 1-bit flip mean of 128 (ideal 64): plaintext {:.1}, AAD {:.1}, nonce {:.1}", scheme.tag_name(), m.aval_plain, m.aval_aad, m.aval_nonce);
+                    println!("  forgery attempts rejected {}/{}: {}", m.forgery.rejected, m.forgery.attempts, m.forgery.names.join("; "));
+                    println!("  Poly1305 root finder inapplicable: no reused polynomial MAC key and no equation in one unknown -- the {} is an AES output over a plaintext-dependent synthetic IV, so two tags give no solvable system ({:.2}s)", scheme.tag_name(), t0.elapsed().as_secs_f64());
+                    if scheme == ms::Scheme::GcmSiv {
+                        println!("  honest bounds (RFC 8452 section 9): only equality leaks, but quantitative usage bounds shrink with repeat count; fixed nonce NOT recommended");
+                        for row in ms::gcmsiv_bound_rows() {
+                            println!("    {}: {}", row.regime, row.limit);
+                        }
+                    } else {
+                        println!("  honest bounds (RFC 5297 sections 1.3.2/7): authenticity retained on reuse; confidentiality reduced only to revealing same (plaintext, AD, nonce, key)");
+                    }
+                }
+                "stats" => {
+                    println!("{head}");
+                    for v in [ms::aes_vector(), ms::cmac_vectors(), ms::siv_vectors(), ms::polyval_ghash_vectors(), ms::gcmsiv_vectors()] {
+                        println!("{}: ok {} -- {}", v.name, v.ok, v.detail);
+                    }
+                    for sc in [ms::Scheme::Siv, ms::Scheme::GcmSiv] {
+                        let m = ms::misuse(seed, sc);
+                        println!("{} misuse ({} trials): equality {}, {} differs {}/{}, XOR agreement {:.4}, avalanche plain/AAD/nonce {:.1}/{:.1}/{:.1} of 128, forgery rejected {}/{}", sc.name(), m.trials, m.equality_leak, sc.tag_name(), m.tag_differs, m.trials, m.xor_agreement, m.aval_plain, m.aval_aad, m.aval_nonce, m.forgery.rejected, m.forgery.attempts);
+                    }
+                    println!("reuse contrast (prior outcomes core-referenced from v0.27.0-v0.32.0):");
+                    for row in ms::contrast_rows() {
+                        println!("  {} [{}]: {}", row.name, row.nonce, row.reuse);
+                    }
+                    println!("RFC 8452 section 9 bounds:");
+                    for row in ms::gcmsiv_bound_rows() {
+                        println!("  {}: {}", row.regime, row.limit);
+                    }
+                    println!("keyspace (conventions stated)");
+                    for r in ms::keyspace_rows() {
+                        println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
+                    }
+                }
+                _ => {
+                    println!("{head}");
+                    match scheme {
+                        ms::Scheme::Siv => {
+                            let d = ms::siv_demo(seed, "HELLO SIV THIS MESSAGE USES A FRESH NONCE");
+                            println!("key {} nonce {} (seed {seed})", ms::hex(&d.key), ms::hex(&d.nonce));
+                            println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                            println!("sealed  {} (V||C)", ms::hex(&d.sealed.sealed));
+                            println!("vectors (exact, anchors): {}", ms::siv_vectors().detail);
+                            println!("run `enigma siv attack` / `stats` (alias aes-siv)");
+                        }
+                        ms::Scheme::GcmSiv => {
+                            let d = ms::gcmsiv_demo(seed, "HELLO GCM-SIV THIS MESSAGE USES A FRESH NONCE");
+                            println!("key {} nonce {} (seed {seed})", ms::hex(&d.key), ms::hex(&d.nonce));
+                            println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                            println!("sealed  {} (ciphertext||tag)", ms::hex(&d.sealed.sealed));
+                            println!("vectors (exact, anchors): {}", ms::gcmsiv_vectors().detail);
+                            println!("run `enigma gcmsiv attack` / `stats` (aliases aes-gcm-siv, gcm-siv)");
+                        }
+                    }
                 }
             }
         }

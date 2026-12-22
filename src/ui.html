@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; AES-SIV / AES-GCM-SIV misuse resistance &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / AES-SIV / AES-GCM-SIV</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1510,6 +1510,27 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="xchachaAttackBar"></div></div>
 <div class="status" id="xchachaAttackStatus">34 chunks: reuse summary + 9 delta root findings + assessment/forgery + fresh-nonce control (9 + assessment) + 8 HChaCha20 avalanche ranges + birthday bound + prefix/tail partial-reuse controls + subkey-prefix collision + four-variant contrast.</div>
 <div id="xchachaAttackOut"></div>
+</div>
+
+<div class="card"><h2>Nonce-misuse-resistant AEAD &mdash; AES-SIV (RFC 5297) + AES-128-GCM-SIV (RFC 8452)</h2>
+<p><b>Division of labour, stated plainly:</b> the AES construction trace lives in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and is deliberately <b>not duplicated here</b>; this card implements AES-128 from FIPS 197 only as far as the two AEADs need it, then <b>measures what nonce reuse does to them</b> &mdash; the failure that destroyed ChaCha20-Poly1305 / secretbox / XChaCha20-Poly1305 above (plaintext + (r, s) recovered, forgery accepted). <b>AES-SIV</b>: two AES-128 keys, K1 for S2V (AES-CMAC chain over the AD vector + plaintext) producing a <b>synthetic IV</b>, K2 for CTR from that IV (bits 63/31 cleared), output <span class="mono">V || C</span>; the nonce is just the last AD component, or omitted entirely (deterministic key-wrap mode). <b>AES-128-GCM-SIV</b>: per-nonce record keys derived from the key-generating key, <b>POLYVAL over the padded AAD + plaintext + length block</b> (plaintext, not ciphertext &mdash; unlike AES-GCM), tag = AES over POLYVAL xor nonce, CTR from the tag, output <span class="mono">C || tag</span>. Anchored exact: FIPS 197 vector, RFC 4493 CMAC examples, RFC 5297 Appendix A.1/A.2 (cross-checked OpenSSL EVP AES-128-SIV identical), RFC 8452 &sect;7/&sect;8 + Appendix A POLYVAL/GHASH relation (its mulX_POLYVAL example has a known erratum, corrected here) + Appendix C.1 eight cases. No local GCM-SIV cross-check exists (OpenSSL 3.0.13 has none) &mdash; the RFC vectors are the anchor, stated plainly. AES-192/256 variants are out of scope.</p>
+<div class="row">
+<div><label>Seed (keys+nonces)</label><input type="number" id="misuseSeed" value="2019" style="width:90px"></div>
+<div><label>Message</label><input type="text" id="misuseText" value="HELLO MISUSE RESISTANCE THIS USES A FRESH NONCE" style="width:300px"></div>
+<button class="act" id="sivEncBtn">Seal AES-SIV</button>
+<button class="act" id="gcmsivEncBtn">Seal AES-GCM-SIV</button>
+<button class="ghost" id="misuseStatsBtn">Contrast + bounds</button></div>
+<div class="status" id="misuseStatus">Seal a message under either scheme (fresh nonce: tamper controls must all reject), load the reuse contrast + RFC 8452 bounds, or run the reuse measurement below. For the AES construction trace, see Cryptographer.</div>
+<div id="misuseInfo"></div>
+<div id="misuseStatsOut"></div>
+<h3>Nonce reuse, measured: equality leak only (chunked)</h3>
+<p>Scope, stated plainly. Same key + nonce + plaintext + AAD seals <b>byte-identically</b> under both schemes &mdash; that equality leak is real and is the one leak both RFCs promise. The question is whether anything else leaks: 512 seeded trials per scheme, same nonce, two different 48-byte plaintexts &mdash; synthetic IV/tag must differ every time, ciphertext-XOR vs plaintext-XOR bit agreement must sit at ~1/2 (ChaCha/Salsa reuse gives exactly 1: known P1 recovers P2; here it recovers ~half the bits, i.e. nothing), and 1-bit plaintext/AAD/nonce flips must flip ~64/128 IV/tag bits. Then counted forgery attempts against the real opener, including the two tricks that worked above: transplanting the other message's tag/IV and the XOR-delta chosen-message forgery. The Poly1305 root finder is <b>inapplicable by construction</b>: there is no reused polynomial MAC key and no equation in one unknown &mdash; the tag is an AES output over a plaintext-dependent synthetic IV, so two tags give no solvable system. Honest fine print: RFC 8452 &sect;9 says equality is the only security loss on repeat, <b>but</b> the quantitative usage bounds shrink as repeats grow (256 repeats: 2<sup>29</sup> 1-GiB messages at advantage &le;2<sup>&minus;32</sup>; random nonces: 2<sup>32</sup> 8-GiB) and a fixed nonce is explicitly not recommended; AES-SIV (RFC 5297) retains authenticity and leaks only that the same (plaintext, AD, nonce, key) was reused. Misuse-<i>resistant</i> is not misuse-<i>proof</i>, and neither scheme is a licence to reuse nonces on purpose. Chunked with progress and cancel (wide tables scroll inside the card).</p>
+<div class="row">
+<button class="act" id="misuseAttackBtn">Run nonce-reuse measurement (both schemes)</button>
+<button class="ghost" id="misuseAttackCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="misuseAttackBar"></div></div>
+<div class="status" id="misuseAttackStatus">19 chunks: equality + forgery attempts (2) + 512 reuse trials per scheme in 64-trial ranges (16) + reuse contrast and RFC 8452 bounds.</div>
+<div id="misuseAttackOut"></div>
 </div>
 </section>
 <section class="tab" id="tab-history">
@@ -5425,7 +5446,7 @@ elRenderRegs(null,null,null);
 // Mass-market A5/1 + E0 (v0.23.0): documented/leaked
 // algorithms, published vectors; all numbers from the
 // core via a51_*/e0_* ops, attacks chunked finely.
-let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false,xsalsacancel:false,xchachacancel:false};
+let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false,xsalsacancel:false,xchachacancel:false,misusecancel:false};
 function mmRegCells(state,n,taps,mark){
   let cells="";
   for(let b=0;b<n;b++){
@@ -6535,6 +6556,139 @@ $("xchachaAttackBtn").onclick=async()=>{
   $("xchachaAttackOut").innerHTML=html;
   $("xchachaAttackStatus").textContent=mm.xchachacancel?"Measurements cancelled (partial results above).":"XChaCha20 reuse forgery complete: forgery accepted, fresh-nonce and partial-reuse controls rejected.";
   $("xchachaAttackBtn").disabled=false; $("xchachaAttackCancel").disabled=true;
+};
+
+
+// Nonce-misuse-resistant AEAD (v0.33.0): AES-SIV +
+// AES-128-GCM-SIV measurement only; AES trace lives in
+// Boyko's Cryptographer repo, not here. All numbers
+// from the core via siv_*/gcmsiv_*/misuse_* ops; JS
+// only sums chunk partials for display.
+function misuseContrastTable(rows){
+  let html="<h3>Nonce reuse across this lab</h3><div class='gscroll'><table><tr><th>Construction</th><th>Nonce</th><th>Reuse outcome</th></tr>";
+  for(const row of rows){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='small'>"+q[1]+"</td><td class='small'>"+q[2]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+function misuseBoundsTable(rows){
+  let html="<h3>RFC 8452 section 9 usage bounds (advantage &le; 2<sup>-32</sup>, short AAD)</h3><div class='gscroll'><table><tr><th>Regime</th><th>Limit</th></tr>";
+  for(const row of rows){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='small'>"+q[1]+"</td></tr>";
+  }
+  return html+"</table></div><p class='small muted'>Equality is the only leak on repeat, but the quantitative bounds shrink as repeats grow -- misuse-resistant is not misuse-proof, and a fixed nonce is explicitly not recommended.</p>";
+}
+function misuseKsTable(r){
+  let html="<h3>Keyspace</h3><div class='gscroll'><table><tr><th>Component</th><th>Total</th><th>log10</th><th>Note</th></tr>";
+  for(const row of lzMulti(r,"ks")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='mono small'>"+q[1]+"</td><td>"+q[2]+"</td><td class='small'>"+q[3]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+$("sivEncBtn").onclick=async()=>{
+  const r=await core({op:"siv_enc",seed:+$("misuseSeed").value||2019,text:$("misuseText").value});
+  $("misuseInfo").innerHTML="<h3>AES-SIV seal (RFC 5297, nonce as last AD component)</h3><div class='gscroll'><table>"+
+    "<tr><td>Key (K1 S2V || K2 CTR)</td><td class='mono small'>"+r.key+"</td></tr>"+
+    "<tr><td>Nonce (128-bit AD component)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Synthetic IV (S2V over AAD, nonce, plaintext)</td><td class='mono small'><b>"+r.iv+"</b></td></tr>"+
+    "<tr><td>Ciphertext (CTR from IV, bits 63/31 cleared)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>Sealed (V||C)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
+    "<tr><td>Deterministic seal (no nonce component)</td><td class='mono small'>"+r.deterministic_sealed+"</td></tr>"+
+    "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
+    "<tr><td>Controls</td><td class='small'>"+r.controls+"</td></tr>"+
+    "<tr><td>RFC 5297 vectors</td><td class='mono small'>"+r.vector+"</td></tr></table></div>"+
+    misuseContrastTable(lzMulti(r,"contrast"))+misuseKsTable(r)+
+    "<p class='small muted'>Verify-before-release: every tamper control rejects. AES construction trace in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>";
+  $("misuseStatus").textContent="AES-SIV sealed and opened in the core; RFC 5297 Appendix A vectors exact in the validation anchors.";
+};
+$("gcmsivEncBtn").onclick=async()=>{
+  const r=await core({op:"gcmsiv_enc",seed:+$("misuseSeed").value||2019,text:$("misuseText").value});
+  $("misuseInfo").innerHTML="<h3>AES-128-GCM-SIV seal (RFC 8452)</h3><div class='gscroll'><table>"+
+    "<tr><td>Key-generating key</td><td class='mono small'>"+r.key+"</td></tr>"+
+    "<tr><td>Nonce (96-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
+    "<tr><td>Record auth key (per-nonce)</td><td class='mono small'>"+r.auth_key+"</td></tr>"+
+    "<tr><td>Record enc key (per-nonce)</td><td class='mono small'>"+r.enc_key+"</td></tr>"+
+    "<tr><td>POLYVAL result (AAD || plaintext || lengths)</td><td class='mono small'>"+r.polyval_result+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Ciphertext (CTR from tag)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>Tag (AES over POLYVAL xor nonce)</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
+    "<tr><td>Sealed (ciphertext||tag)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
+    "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
+    "<tr><td>Controls</td><td class='small'>"+r.controls+"</td></tr>"+
+    "<tr><td>RFC 8452 vectors</td><td class='mono small'>"+r.vector+"</td></tr>"+
+    "<tr><td>POLYVAL/GHASH</td><td class='mono small'>"+r.polyval_vector+"</td></tr></table></div>"+
+    misuseContrastTable(lzMulti(r,"contrast"))+misuseBoundsTable(lzMulti(r,"bound"))+misuseKsTable(r)+
+    "<p class='small muted'>Unauthenticated plaintext is never released: the tag is recomputed and compared first. AES construction trace in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>";
+  $("misuseStatus").textContent="AES-GCM-SIV sealed and opened in the core; RFC 8452 vectors exact in the validation anchors.";
+};
+$("misuseStatsBtn").onclick=async()=>{
+  $("misuseStatus").textContent="Computing misuse statistics, contrast and bounds in the core\u2026";
+  const r=await core({op:"misuse_stats",seed:+$("misuseSeed").value||2019});
+  let html="<h3>Nonce reuse measured (512 trials per scheme, 48-byte messages)</h3><div class='gscroll'><table><tr><th>Scheme</th><th>Equality leak</th><th>IV/tag differs</th><th>XOR agreement (ideal 0.5)</th><th>Avalanche plain/AAD/nonce (ideal 64/128)</th><th>Forgery rejected</th></tr>";
+  for(const row of lzMulti(r,"misuse")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td><b>"+q[1]+"</b></td><td>"+q[2]+"/"+q[3]+"</td><td><b>"+q[4]+"</b></td><td>"+q[5]+" / "+q[6]+" / "+q[7]+"</td><td><b>"+q[8]+"</b></td></tr>";
+  }
+  html+="</table></div>";
+  $("misuseStatsOut").innerHTML=html+misuseContrastTable(lzMulti(r,"contrast"))+misuseBoundsTable(lzMulti(r,"bound"))+misuseKsTable(r);
+  $("misuseStatus").textContent="Misuse statistics, contrast and bounds loaded from the core.";
+};
+$("misuseAttackCancel").onclick=()=>{mm.misusecancel=true;};
+$("misuseAttackBtn").onclick=async()=>{
+  mm.misusecancel=false;
+  $("misuseAttackBtn").disabled=true; $("misuseAttackCancel").disabled=false;
+  const totalChunks=19; let done=0;
+  const progress=(label)=>{
+    done++;
+    $("misuseAttackBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("misuseAttackStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  const seed=+$("misuseSeed").value||2019;
+  let html="";
+  for(let chunk=0;chunk<=1&&!mm.misusecancel;chunk++){
+    const r=await core({op:"misuse_attack",seed:seed,chunk:chunk});
+    progress(r.chunk_label);
+    html+="<h3>"+r.scheme+": equality leak + forgery attempts</h3><div class='gscroll'><table>"+
+      "<tr><td>Same nonce+plaintext+AAD seals identically (equality leak)</td><td><b>"+r.equality_leak+"</b></td></tr>"+
+      "<tr><td>Deterministic equality (SIV no-nonce; GCM-SIV same-nonce)</td><td><b>"+r.deterministic_equality+"</b></td></tr>"+
+      "<tr><td>Forgery attempts rejected</td><td><b>"+r.forgery_rejected+"/"+r.forgery_attempts+"</b></td></tr>"+
+      "<tr><td>Attempts</td><td class='small'>"+r.forgery_names+"</td></tr></table></div>";
+    $("misuseAttackOut").innerHTML=html;
+  }
+  const agg={};
+  for(let chunk=2;chunk<=17&&!mm.misusecancel;chunk++){
+    const r=await core({op:"misuse_attack",seed:seed,chunk:chunk});
+    progress(r.chunk_label);
+    const a=agg[r.scheme]||(agg[r.scheme]={trials:0,differs:0,agree:0,total:0,ap:0,aa:0,an:0});
+    a.trials+=+r.trials; a.differs+=+r.tag_differs; a.agree+=+r.xor_agree_bits;
+    a.total+=+r.xor_total_bits; a.ap+=+r.aval_plain_sum; a.aa+=+r.aval_aad_sum; a.an+=+r.aval_nonce_sum;
+  }
+  if(!mm.misusecancel){
+    html+="<h3>Same nonce, different plaintexts (512 trials each)</h3><div class='gscroll'><table><tr><th>Scheme</th><th>IV/tag differs</th><th>Ciphertext-XOR vs plaintext-XOR agreement</th><th>Avalanche plain/AAD/nonce (mean of 128)</th></tr>";
+    for(const name of Object.keys(agg)){
+      const a=agg[name];
+      html+="<tr><td>"+name+"</td><td><b>"+a.differs+"/"+a.trials+"</b></td><td><b>"+(a.agree/a.total).toFixed(4)+"</b> (ideal 0.5; stream reuse = 1.0000)</td><td>"+(a.ap/a.trials).toFixed(1)+" / "+(a.aa/a.trials).toFixed(1)+" / "+(a.an/a.trials).toFixed(1)+" (ideal 64)</td></tr>";
+    }
+    html+="</table></div><p class='small muted'>Known P1 recovers ~half the bits of P2 -- nothing -- where ChaCha/Salsa reuse recovered it byte-exact. The Poly1305 root finder is inapplicable: no reused polynomial MAC key, no equation in one unknown.</p>";
+    $("misuseAttackOut").innerHTML=html;
+  }
+  if(!mm.misusecancel){
+    const r=await core({op:"misuse_attack",seed:seed,chunk:18});
+    progress(r.chunk_label);
+    html+=misuseContrastTable((r.contrast_rows||"").split("\u001e").filter(x=>x))+
+      misuseBoundsTable((r.bound_rows||"").split("\u001e").filter(x=>x));
+    $("misuseAttackOut").innerHTML=html;
+  }
+  $("misuseAttackBar").style.width=mm.misusecancel?"0%":"100%";
+  $("misuseAttackOut").innerHTML=html;
+  $("misuseAttackStatus").textContent=mm.misusecancel?"Measurements cancelled (partial results above).":"Nonce-reuse measurement complete: equality leak only, no two-time pad, forgery attempts rejected both schemes.";
+  $("misuseAttackBtn").disabled=false; $("misuseAttackCancel").disabled=true;
 };
 
 // boot

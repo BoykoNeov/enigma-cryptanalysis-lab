@@ -1866,3 +1866,71 @@ stats extension (demo|encipher|attack unchanged).
 Three new anchors (213 with --hill, 210 without),
 four new tests (258 total). Version 0.32.0;
 checkpoint updated.
+
+## D137 -- Misuse-resistant contrast chosen; AES scope
+
+Boyko chose the nonce-misuse-resistant AEAD
+contrast from the v0.32.0 menu (item 1). Overlap
+rechecked (CRYPTOGRAPHER-OVERLAP.md): AES
+construction trace is Cryptographer's; lab
+implements AES-128 from FIPS 197 as a primitive
+only (computed S-box, inverse checked) plus
+AES-CMAC (RFC 4493), AES-SIV (RFC 5297) and
+AES-128-GCM-SIV (RFC 8452), measurement angle only,
+cross-linked UI/CLI/README/module header, no copied
+code. Both schemes built (feasible as briefed);
+AES-192/256 variants out of scope and stated --
+both AEADs here run AES-128
+(AEAD_AES_SIV_CMAC_256, AEAD_AES_128_GCM_SIV).
+
+## D138 -- Vectors and cross-checks, erratum stated
+
+FIPS 197 + RFC 4493 + RFC 5297 Appendix A.1/A.2 +
+RFC 8452 sections 7/8, Appendix A relation both
+directions, Appendix C.1 eight cases: all exact in
+anchors/tests. Cross-checks labelled by what was
+actually run: CMAC 0/16 B vs OpenSSL 3.0.13 mac;
+both SIV examples vs OpenSSL EVP AES-128-SIV
+(ctypes; enc refuses AEAD); GCM-SIV has no local
+implementation to cross-check (OpenSSL 3.0.13 has
+none, python cryptography absent) -- RFC vectors
+are the anchor, stated wherever claimed.
+RFC 8452 Appendix A mulX_POLYVAL example is a known
+erratum (prints ...a5f2, correct ...a572, author-
+confirmed 2019): asserted as corrected and
+documented, not silently matched. The A.2 vector
+caught a real bug during development (bit-31 clear
+is byte 12, not 11) -- vectors earn their keep.
+
+## D139 -- Misuse protocol and honest bounds
+
+Identical seeded protocol both schemes (seed 2019,
+512 trials, 48-byte messages, same key+nonce):
+equality leak asserted (deterministic SIV too),
+IV/tag differs 512/512 both, XOR agreement
+0.4987/0.5007 vs stream-reuse 1.0000, avalanche
+63.6-64.2/128, forgery attempts 8/8 rejected both
+(transplant + XOR-delta included -- the tricks that
+forged accepted messages in v0.27.0-v0.31.0). Root
+finder inapplicability explained, not faked as a
+failed run. Bounds stated with the headline:
+RFC 8452 section 9 equality-only loss but
+quantitative bounds shrink with repeats (256:
+2^29 1-GiB; 1,024: 2^25; random: 2^32 8-GiB at
+advantage <= 2^-32), fixed nonce not recommended;
+RFC 5297 authenticity retained, equality of
+(plaintext, AD, nonce, key) revealed. No plaintext-
+recovery claim beyond the RFCs. Prior reuse
+outcomes in the contrast table are core-referenced
+from v0.27.0-v0.32.0, not re-measured.
+
+## D140 -- Packaging v0.33.0
+
+UI Electronic tab: misuse-resistant card (SIV +
+GCM-SIV seal panels, contrast/bounds/stats, 19-chunk
+reuse measurement progress/cancel, tables scroll in
+card, JS sums chunk partials only). CLI enigma
+siv|gcmsiv demo|encipher|attack|stats (aliases
+aes-siv, aes-gcm-siv, gcm-siv). Six new anchors
+(219 with --hill, 216 without), nine new tests
+(267 total). Version 0.33.0; checkpoint updated.

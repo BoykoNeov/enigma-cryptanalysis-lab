@@ -2991,6 +2991,158 @@ with fresh keys nothing here applies, and truncated
 tags with fresh keys still guess at 2^-t. No
 constant-time claim.
 
+## Nonce-misuse-resistant AEAD contrast (v0.33.0)
+
+Boyko chose the contrast that closes the reuse arc:
+every AEAD measured since v0.27.0 (ChaCha20-Poly1305,
+XSalsa20 secretbox, XChaCha20-Poly1305) fails
+catastrophically on nonce reuse -- known P1 recovers
+P2 byte-exact, the Poly1305 one-time key (r, s) is
+recovered by root finding, a chosen forgery is
+accepted. AES-SIV (RFC 5297) and AES-128-GCM-SIV
+(RFC 8452) are built so that reuse degrades
+gracefully. Overlap: the AES construction trace is
+Boyko's Cryptographer repo; the lab implements
+AES-128 from FIPS 197 as a primitive only (computed
+S-box from GF(2^8) inverse + affine transform, key
+expansion, inverse cipher for the decrypt-direction
+check; AES-192/256 variants out of scope, stated --
+both AEADs here run AES-128) and measures misuse.
+No code copied; Cryptographer cross-linked in
+UI/CLI/README/module header.
+
+Constructions, exactly as specified. AES-CMAC
+(RFC 4493): subkeys L = AES_K(0), K1 = dbl(L),
+K2 = dbl(K1) with Rb = 0x87; K1 for a complete final
+block, K2 + 10* padding otherwise. AES-SIV
+(AEAD_AES_SIV_CMAC_256): key split K1 || K2;
+V = S2V(K1, AD_1..AD_n, plaintext) -- D starts at
+CMAC(zero), each AD component dbl/xor-CMAC chained,
+final step xorend (plaintext >= 16 B) or
+dbl + pad (shorter); CTR under K2 starting at V with
+bits 63 and 31 cleared, full 128-bit big-endian
+increment; output V || C. Nonce-based use puts the
+nonce last in the AD vector (RFC 5297 section 3,
+random nonce at least 128 bits); deterministic use
+omits it (section 4, key wrapping). Open CTR-
+decrypts, recomputes V, releases only on exact
+match. POLYVAL (RFC 8452 section 3): GF(2^128),
+x^128 + x^127 + x^126 + x^121 + 1, little-endian bit
+convention, S_j = dot(S_{j-1} + X_j, H) with
+dot(a, b) = a*b*x^-128. The Appendix A GHASH
+relation is implemented (GHASH multiplication per
+SP 800-38D) and asserted on the RFC worked example
+in both directions; its mulX_POLYVAL example prints
+...a5f2 where the correct value is ...a572 -- a
+known erratum confirmed by the author (CFRG list,
+2019), asserted here as corrected, not silently
+"fixed" to match. AES-128-GCM-SIV (sections 4-6):
+per-nonce record keys AES(key, LE32(counter) ||
+nonce)[:8] for counters 0..3 (auth 0,1; encryption
+2,3); POLYVAL over padded AAD || padded PLAINTEXT
+|| LE64 length block (plaintext, not ciphertext --
+the SIV idea: the tag commits to the plaintext
+before encryption); tag = AES_enc(POLYVAL xor nonce,
+MSB of last byte cleared); CTR initial counter =
+tag with that bit set, incrementing the first 32
+bits little-endian; output C || tag. Open derives
+the unauthenticated plaintext, recomputes the tag,
+releases only on exact match (section 9 MUST NOT
+release early -- honoured).
+
+Vectors, all exact in anchors/tests: FIPS 197
+AES-128 (69c4e0d8..c55a, inverse, zero vector
+66e94bd4..2b2e, S-box(0x53) = ed); RFC 4493 CMAC
+subkeys + 0/16/40/64-byte examples (0 and 16 bytes
+cross-checked identical with OpenSSL 3.0.13
+`openssl mac CMAC`); RFC 5297 Appendix A.1
+deterministic (CMAC(zero) 0e04dfaf.., V
+85632d07c6e8f37f950acd320a2ecc93, C
+40c02b9690c4dc04daef7f6afe5c) and A.2 nonce-based
+(AD1 + AD2 + nonce, V 7bdb6e3b432667eb06f4d14b
+ff2fbd0f, full V||C) -- both cross-checked
+identical against OpenSSL 3.0.13 AES-128-SIV via
+EVP (ctypes; `openssl enc` refuses AEAD ciphers, so
+the EVP route is the one that was run, labelled);
+RFC 8452 section 7 field examples, section 8 worked
+example (derived keys, POLYVAL ad7fcf0b.., tag
+4fbcdeb7e4793f4a1d7e4faa70100af1, sealed
+5d349ead..00af1), Appendix A relation, Appendix
+C.1 eight AES-128 cases (0/8/12/16/32 B empty AAD,
+8/16/32 B with 1-byte AAD; record keys
+d9b36027../4004a0dc..). No local GCM-SIV
+implementation was available to cross-check
+(OpenSSL 3.0.13 has no AES-GCM-SIV cipher, python
+cryptography not installed) -- stated plainly; the
+RFC vectors are the anchor. Round-trip exact incl.
+empty plaintext both schemes; tamper ciphertext /
+tag-or-IV / AAD and wrong nonce/key all reject.
+
+Misuse measurement (seed 2019, identical protocol
+both schemes, 512 trials, 48-byte messages, same
+key + nonce): equality leak asserted -- same
+nonce + plaintext + AAD seals byte-identically
+under both, and deterministic SIV (no nonce) does
+the same by design; that is the leak both RFCs
+promise. Different plaintexts under the reused
+nonce: synthetic IV/tag differs 512/512 both
+schemes; ciphertext-XOR vs plaintext-XOR bit
+agreement AES-SIV 0.4987, AES-GCM-SIV 0.5007
+(ideal 0.5; ChaCha/Salsa reuse is exactly 1.0000 --
+known P1 recovers P2 byte-exact there, ~half the
+bits here, i.e. nothing); 1-bit avalanche of the
+IV/tag, mean of 128 (ideal 64): AES-SIV plaintext
+63.6 / AAD 64.2 / nonce 64.1, AES-GCM-SIV 64.2 /
+63.8 / 63.8. Forgery attempts counted against the
+real opener, 8 per scheme, 8/8 rejected both:
+transplanted tag/IV from the other same-nonce
+message, swapped ciphertext, XOR-delta
+chosen-message forgery (C3 = C1 xor P1 xor P3 with
+tag 1 -- the stream-cipher trick), ciphertext and
+tag/IV bit flips, wrong AAD/nonce/key. The Poly1305
+root finder is inapplicable by construction, and
+the lab says so rather than faking a failed run:
+there is no reused polynomial MAC key and no
+equation in one unknown; the IV/tag is an AES
+output over a plaintext-dependent synthetic IV, so
+two tags give no solvable system. Contrast table
+(core): ChaCha20-Poly1305 / XSalsa20 secretbox /
+XChaCha20-Poly1305 reuse = plaintext + (r, s)
+recovery + forgery accepted (v0.27.0-v0.32.0
+measured, core-referenced) vs AES-SIV /
+AES-GCM-SIV reuse = equality leak only (measured
+here).
+
+Honest bounds, same message as the headline.
+RFC 8452 section 9: "if a nonce repeats, then the
+only security loss is that identical plaintexts
+will produce identical ciphertexts" -- but the
+quantitative usage bounds at advantage <= 2^-32
+(short AAD) shrink with repeat count: random nonces
+2^32 messages of 8 GiB (2^48 of 32 MiB, 2^64 of
+128 KiB); up to 256 repeats of one nonce 2^29 of
+1 GiB; up to 1,024 repeats 2^25 of 1 GiB; and a
+fixed nonce as policy is explicitly NOT
+recommended, because equality itself is revealed.
+So "only equality leaks" is the qualitative
+statement; it is not "reuse is free", and this lab
+does not claim plaintext recovery bounds beyond
+what the RFC states -- there are none in section 9
+beyond the advantage bounds above. AES-SIV's
+statement (RFC 5297 sections 1.3.2 and 7):
+authenticity is retained on reuse and
+confidentiality is reduced only to revealing that
+the same plaintext and AD were protected under the
+same nonce and key; deterministic mode is for
+unpredictable plaintexts (key wrapping), where
+equality of outputs reveals equality of keys.
+Scope: misuse resistance is a safety net for
+accidents (bad RNG, VM rollback, multi-encryptor
+keys), not a design licence; fresh nonces remain
+the requirement both RFCs recommend. No
+constant-time claim (S-box table lookups, tag
+comparison by equality).
+
 ## Puzzle game
 
 Seeded generator; difficulty 1: known rotors/rings/start, unknown

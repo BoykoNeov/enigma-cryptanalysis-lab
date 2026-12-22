@@ -3,6 +3,7 @@
 //! (via WASM exports calling the same `call` protocol). No parallel
 //! JavaScript Enigma exists anywhere in this project.
 
+pub mod aes_siv;
 pub mod analysis;
 pub mod attacks;
 pub mod bomba;
@@ -4926,6 +4927,90 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && (st.hchacha_input_mean_bits - 128.0).abs() < 8.0
                 && st.collision.full_subkeys_differ
                 && (st.collision.trials as f64) < 20.0 * st.collision.expected_trials,
+        );
+    }
+
+    // Nonce-misuse-resistant AEAD anchors (v0.33.0).
+    // Boyko chose the contrast: AES-SIV (RFC 5297) +
+    // AES-128-GCM-SIV (RFC 8452) measurement only; AES
+    // construction trace stays in his Cryptographer
+    // repo (CRYPTOGRAPHER-OVERLAP.md).
+    {
+        use aes_siv as ms;
+        let aes = ms::aes_vector();
+        let cmac = ms::cmac_vectors();
+        push(
+            "AES-128 (FIPS 197) + AES-CMAC (RFC 4493) vectors exact",
+            format!("{}; {}", aes.detail, cmac.detail),
+            "FIPS 197 vector + inverse + zero vector; RFC 4493 subkeys and 0/16/40/64-byte examples (0+16 cross-checked OpenSSL CMAC)",
+            aes.ok && cmac.ok,
+        );
+        let siv = ms::siv_vectors();
+        push(
+            "AES-SIV RFC 5297 Appendix A vectors exact (deterministic + nonce-based)",
+            siv.detail.clone(),
+            "A.1 deterministic and A.2 nonce-based CMAC(zero)/V/ciphertext/V||C exact; cross-checked OpenSSL EVP AES-128-SIV identical",
+            siv.ok,
+        );
+        let pv = ms::polyval_ghash_vectors();
+        let gcm = ms::gcmsiv_vectors();
+        push(
+            "AES-128-GCM-SIV RFC 8452 vectors + POLYVAL/GHASH relation exact",
+            format!("{}; {}", pv.detail, gcm.detail),
+            "section 7 field examples, section 8 worked example, Appendix A relation both directions (mulX_POLYVAL erratum corrected), Appendix C.1 eight cases exact; no local GCM-SIV cross-check exists (OpenSSL 3.0.13 has none)",
+            pv.ok && gcm.ok,
+        );
+        let d1 = ms::siv_demo(2019, "HELLO SIV THIS MESSAGE USES A FRESH NONCE");
+        let d2 = ms::gcmsiv_demo(2019, "HELLO GCM-SIV THIS MESSAGE USES A FRESH NONCE");
+        let e1 = ms::siv_demo(2019, "");
+        let e2 = ms::gcmsiv_demo(2019, "");
+        push(
+            "AES-SIV + AES-GCM-SIV round-trip; tamper ct/tag/AAD/nonce/key reject",
+            format!(
+                "SIV opened {}, empty {}, tamper-ct {} tamper-IV {} tamper-AAD {} wrong-nonce {} wrong-key {}; GCM-SIV opened {}, empty {}, tamper-ct {} tamper-tag {} tamper-AAD {} wrong-nonce {} wrong-key {} (rejected = true)",
+                d1.opened_ok, e1.opened_ok, d1.tamper_ct_rejected, d1.tamper_iv_rejected,
+                d1.tamper_aad_rejected, d1.wrong_nonce_rejected, d1.wrong_key_rejected,
+                d2.opened_ok, e2.opened_ok, d2.tamper_ct_rejected, d2.tamper_tag_rejected,
+                d2.tamper_aad_rejected, d2.wrong_nonce_rejected, d2.wrong_key_rejected
+            ),
+            "verify-before-release both schemes, incl. empty plaintext; every tamper control rejects",
+            d1.opened_ok && e1.opened_ok && d1.tamper_ct_rejected && d1.tamper_iv_rejected
+                && d1.tamper_aad_rejected && d1.wrong_nonce_rejected && d1.wrong_key_rejected
+                && d2.opened_ok && e2.opened_ok && d2.tamper_ct_rejected
+                && d2.tamper_tag_rejected && d2.tamper_aad_rejected
+                && d2.wrong_nonce_rejected && d2.wrong_key_rejected,
+        );
+        let m1 = ms::misuse(2019, ms::Scheme::Siv);
+        let m2 = ms::misuse(2019, ms::Scheme::GcmSiv);
+        push(
+            "Nonce reuse measured: equality leak only, no two-time pad (512 trials each)",
+            format!(
+                "AES-SIV equality {} deterministic equality {}, IV differs {}/{}, ciphertext-XOR vs plaintext-XOR agreement {:.4}, avalanche 1-bit plain/AAD/nonce {:.1}/{:.1}/{:.1} of 128; AES-GCM-SIV equality {}, tag differs {}/{}, XOR agreement {:.4}, avalanche {:.1}/{:.1}/{:.1} (ideal 0.5 and 64)",
+                m1.equality_leak, m1.deterministic_equality, m1.tag_differs, m1.trials,
+                m1.xor_agreement, m1.aval_plain, m1.aval_aad, m1.aval_nonce,
+                m2.equality_leak, m2.tag_differs, m2.trials, m2.xor_agreement,
+                m2.aval_plain, m2.aval_aad, m2.aval_nonce
+            ),
+            "same nonce + same plaintext + AAD seals identically (the promised leak); different plaintexts give unrelated IV/tag, XOR agreement ~1/2 (known-P1 recovery recovers ~half the bits = nothing, vs exact for ChaCha/Salsa), avalanche ~64/128",
+            m1.equality_leak && m1.deterministic_equality && m2.equality_leak
+                && m1.tag_differs == m1.trials && m2.tag_differs == m2.trials
+                && (m1.xor_agreement - 0.5).abs() < 0.02
+                && (m2.xor_agreement - 0.5).abs() < 0.02
+                && (m1.aval_plain - 64.0).abs() < 4.0 && (m1.aval_aad - 64.0).abs() < 4.0
+                && (m1.aval_nonce - 64.0).abs() < 4.0 && (m2.aval_plain - 64.0).abs() < 4.0
+                && (m2.aval_aad - 64.0).abs() < 4.0 && (m2.aval_nonce - 64.0).abs() < 4.0,
+        );
+        push(
+            "Forgery attempts rejected both schemes (transplant + XOR-delta counted)",
+            format!(
+                "AES-SIV {}/{} rejected; AES-GCM-SIV {}/{} rejected; attempts: {}",
+                m1.forgery.rejected, m1.forgery.attempts,
+                m2.forgery.rejected, m2.forgery.attempts,
+                m1.forgery.names.join("; ")
+            ),
+            "transplanted tag/IV, swapped ciphertext, XOR-delta chosen-message forgery and bit flips all reject -- the tricks that forged accepted messages under ChaCha/XChaCha-Poly1305 reuse; Poly1305 root finder inapplicable (no reused polynomial MAC key, tag is AES over a plaintext-dependent synthetic IV)",
+            m1.forgery.rejected == m1.forgery.attempts
+                && m2.forgery.rejected == m2.forgery.attempts,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -11318,6 +11403,158 @@ pub fn call(input: &str) -> String {
                 let packed = fields.drain(1..).map(|(_, v)| v).collect::<Vec<_>>().join(";");
                 fields.push(("birthday_rows".into(), packed));
                 out_fields(fields)
+            }
+        }
+
+        "siv_info" | "siv_enc" => {
+            use aes_siv as ms;
+            let seed: u64 = get("seed").parse().unwrap_or(ms::DEFAULT_SEED);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO SIV THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else { text };
+            let d = ms::siv_demo(seed, &text);
+            let mut lines = vec![
+                format!("key={}", ms::hex(&d.key)),
+                format!("nonce={}", ms::hex(&d.nonce)),
+                format!("aad={}", String::from_utf8_lossy(&d.aad)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("iv={}", ms::hex(&d.sealed.iv)),
+                format!("cipher_hex={}", ms::hex(&d.sealed.ciphertext)),
+                format!("sealed_hex={}", ms::hex(&d.sealed.sealed)),
+                format!("deterministic_sealed={}", ms::hex(&d.deterministic.sealed)),
+                format!("opened_ok={}", d.opened_ok),
+                format!(
+                    "controls=tamper-ct {} tamper-IV {} tamper-AAD {} wrong-nonce {} wrong-key {} (all rejected = true)",
+                    d.tamper_ct_rejected, d.tamper_iv_rejected, d.tamper_aad_rejected,
+                    d.wrong_nonce_rejected, d.wrong_key_rejected
+                ),
+                format!("vector={}", ms::siv_vectors().detail),
+            ];
+            for row in ms::contrast_rows() {
+                lines.push(format!("contrast={}|{}|{}", row.name, row.nonce, row.reuse));
+            }
+            for r in ms::keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "gcmsiv_info" | "gcmsiv_enc" => {
+            use aes_siv as ms;
+            let seed: u64 = get("seed").parse().unwrap_or(ms::DEFAULT_SEED);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO GCM-SIV THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else { text };
+            let d = ms::gcmsiv_demo(seed, &text);
+            let mut lines = vec![
+                format!("key={}", ms::hex(&d.key)),
+                format!("nonce={}", ms::hex(&d.nonce)),
+                format!("aad={}", String::from_utf8_lossy(&d.aad)),
+                format!("auth_key={}", ms::hex(&d.sealed.auth_key)),
+                format!("enc_key={}", ms::hex(&d.sealed.enc_key)),
+                format!("polyval_result={}", ms::hex(&d.sealed.polyval_result)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", ms::hex(&d.sealed.ciphertext)),
+                format!("tag={}", ms::hex(&d.sealed.tag)),
+                format!("sealed_hex={}", ms::hex(&d.sealed.sealed)),
+                format!("opened_ok={}", d.opened_ok),
+                format!(
+                    "controls=tamper-ct {} tamper-tag {} tamper-AAD {} wrong-nonce {} wrong-key {} (all rejected = true)",
+                    d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected,
+                    d.wrong_nonce_rejected, d.wrong_key_rejected
+                ),
+                format!("vector={}", ms::gcmsiv_vectors().detail),
+                format!("polyval_vector={}", ms::polyval_ghash_vectors().detail),
+            ];
+            for row in ms::contrast_rows() {
+                lines.push(format!("contrast={}|{}|{}", row.name, row.nonce, row.reuse));
+            }
+            for row in ms::gcmsiv_bound_rows() {
+                lines.push(format!("bound={}|{}", row.regime, row.limit));
+            }
+            for r in ms::keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "misuse_stats" => {
+            use aes_siv as ms;
+            let seed: u64 = get("seed").parse().unwrap_or(ms::DEFAULT_SEED);
+            let mut lines = Vec::new();
+            for scheme in [ms::Scheme::Siv, ms::Scheme::GcmSiv] {
+                let m = ms::misuse(seed, scheme);
+                lines.push(format!(
+                    "misuse={}|{}|{}|{}|{:.4}|{:.1}|{:.1}|{:.1}|{}/{}",
+                    scheme.name(), m.equality_leak, m.tag_differs, m.trials,
+                    m.xor_agreement, m.aval_plain, m.aval_aad, m.aval_nonce,
+                    m.forgery.rejected, m.forgery.attempts
+                ));
+            }
+            for row in ms::contrast_rows() {
+                lines.push(format!("contrast={}|{}|{}", row.name, row.nonce, row.reuse));
+            }
+            for row in ms::gcmsiv_bound_rows() {
+                lines.push(format!("bound={}|{}", row.regime, row.limit));
+            }
+            for r in ms::keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "misuse_attack" => {
+            // Chunked: 0 AES-SIV equality + forgery
+            // attempts; 1 AES-GCM-SIV equality + forgery;
+            // 2..=9 AES-SIV misuse trials (64 each);
+            // 10..=17 AES-GCM-SIV misuse trials (64 each);
+            // 18 contrast + RFC 8452 bounds.
+            use aes_siv as ms;
+            let seed: u64 = get("seed").parse().unwrap_or(ms::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 1 {
+                let scheme = if chunk == 0 { ms::Scheme::Siv } else { ms::Scheme::GcmSiv };
+                let (equality, deterministic, forgery) =
+                    ms::equality_and_forgery(seed, scheme);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("{} equality leak + forgery attempts", scheme.name())),
+                    ("scheme".into(), scheme.name().into()),
+                    ("equality_leak".into(), equality.to_string()),
+                    ("deterministic_equality".into(), deterministic.to_string()),
+                    ("forgery_rejected".into(), forgery.rejected.to_string()),
+                    ("forgery_attempts".into(), forgery.attempts.to_string()),
+                    ("forgery_names".into(), forgery.names.join("; ")),
+                ])
+            } else if chunk <= 17 {
+                let scheme = if chunk <= 9 { ms::Scheme::Siv } else { ms::Scheme::GcmSiv };
+                let start = ((chunk - 2) % 8) * 64;
+                let part = ms::misuse_partial(seed, scheme, start, 64);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("{} reuse trials {}-{}", scheme.name(), start + 1, start + 64)),
+                    ("scheme".into(), scheme.name().into()),
+                    ("trials".into(), part.trials.to_string()),
+                    ("tag_differs".into(), part.tag_differs.to_string()),
+                    ("xor_agree_bits".into(), part.xor_agree_bits.to_string()),
+                    ("xor_total_bits".into(), part.xor_total_bits.to_string()),
+                    ("aval_plain_sum".into(), part.aval_plain_sum.to_string()),
+                    ("aval_aad_sum".into(), part.aval_aad_sum.to_string()),
+                    ("aval_nonce_sum".into(), part.aval_nonce_sum.to_string()),
+                ])
+            } else {
+                let packed = ms::contrast_rows()
+                    .iter()
+                    .map(|r| format!("{}|{}|{}", r.name, r.nonce, r.reuse))
+                    .collect::<Vec<_>>()
+                    .join("\u{1e}");
+                let bounds = ms::gcmsiv_bound_rows()
+                    .iter()
+                    .map(|r| format!("{}|{}", r.regime, r.limit))
+                    .collect::<Vec<_>>()
+                    .join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "reuse contrast + RFC 8452 bounds".into()),
+                    ("contrast_rows".into(), packed),
+                    ("bound_rows".into(), bounds),
+                ])
             }
         }
         _ => "error=unknown op".into(),
