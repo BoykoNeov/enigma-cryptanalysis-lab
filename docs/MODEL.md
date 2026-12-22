@@ -2189,8 +2189,9 @@ alternate column/diagonal quarter-rounds; feed-forward
 addition of the initial state; 64 keystream bytes per
 block; encryption is keystream XOR, counter from 1
 (counter 0 is reserved for the Poly1305 one-time key
-in the AEAD framing; Poly1305 is not modelled here --
-it is Cryptographer's topic). Reduced-round ChaChaR
+in the AEAD framing; Poly1305 forgery angle added
+v0.27.0 below, construction trace still
+Cryptographer's). Reduced-round ChaChaR
 (R = 1..20) is the identical construction with R
 rounds, odd R ending on a column round, the
 convention behind the literature's "ChaCha7".
@@ -2271,6 +2272,130 @@ Measured (seed 2008):
   keyspace rows (key 2^256 log10 77.06, nonce 2^96,
   2^32 blocks per (key,nonce), reduced-round margin)
   computed in core.
+
+
+## Poly1305 + ChaCha20-Poly1305 AEAD, forgery angle only (v0.27.0)
+
+Boyko chose this expansion (2026-12-22) to complete
+the ChaCha20-Poly1305 AEAD attack story, under his
+overlap rule: construction/trace exploration of
+modern primitives is his Cryptographer repo
+(github.com/BoykoNeov/Cryptographer), this lab does
+measurement and forgery only, cross-linked in UI,
+CLI and README. Boyko is copyright holder of both
+repos and said the licence does not matter for his
+own repos; even so the module (`src/poly1305.rs`) is
+implemented here in zero-crate Rust from the public
+standard RFC 8439 (Nir & Langley 2018) sections
+2.5-2.8, and Cryptographer is credited. Poly1305:
+Bernstein, "The Poly1305-AES message-authentication
+code" (FSE 2005).
+
+Model, exactly as RFC 8439: one-time key (r, s),
+32 bytes. r is clamped (top four bits of bytes
+3/7/11/15 clear, bottom two bits of bytes 4/8/12
+clear): 22 of 128 bits forced zero, so r < 2^124
+with exactly 106 bits of entropy (2^106 clamped
+values -- counted in core; note the bound's
+denominator is this 2^106, not 2^128). Message in
+16-byte blocks c_i (block plus a 1 bit above its
+top byte, little-endian); acc = (acc + c_i) * r
+mod p, p = 2^130 - 5; tag = (acc + s) mod 2^128,
+little-endian. Field arithmetic is three u64 limbs
+with u128 products and the fold 2^130 = 5 (mod p);
+inverses by Fermat, square roots by a^(2^128 - 1)
+since p = 3 (mod 4) so (p+1)/4 = 2^128 - 1.
+AEAD (section 2.8): one-time key = first 32 bytes
+of the ChaCha20 block at counter 0, encryption from
+counter 1, tag over AAD || pad16(AAD) || ciphertext
+|| pad16(ciphertext) || len(AAD) || len(ciphertext)
+(lengths 64-bit little-endian). Open verifies the
+tag before decrypting. Teaching implementation: tag
+comparison folds all bytes, no constant-time claim
+for the limb arithmetic.
+
+TEST VECTORS (RFC 8439's own, anchors): section
+2.5.2 Poly1305, key 85d6be78...4149f51b, message
+"Cryptographic Forum Research Group" (34 bytes),
+tag a8061dc1305136c6c22b8baf0c0127a9, clamped
+r = 0806d5400e52447c036d555408bed685 -- exact, and
+cross-checked against OpenSSL 3.0.13
+(`openssl mac -macopt hexkey:... Poly1305`, same
+tag). Section 2.8.2 AEAD, key 808182...9f, nonce
+070000004041424344454647, AAD 50515253c0c1c2c3c4c5c6c7,
+114-byte sunscreen plaintext: one-time key
+7bac2b25...ed553ff, ciphertext d31a8d34...64b6116,
+tag 1ae10b594f09e26a7e902ecbd0600691, MAC input
+160 bytes -- exact, and cross-checked against
+OpenSSL 3.0.13 EVP_chacha20_poly1305 (identical
+ciphertext and tag).
+
+Measured (seed 2005):
+- Round-trip exact; tampered ciphertext, tampered
+  tag, tampered AAD, wrong key and wrong nonce all
+  rejected (anchors + tests, incl. empty and
+  1,000-byte messages).
+- Forgery bound (Bernstein): one forgery attempt
+  against messages of at most L bytes succeeds with
+  probability at most 8*ceil(L/16)/2^106 -- the
+  difference polynomial has at most ceil(L/16)
+  roots, tag truncation gives up to 8 target values,
+  and there are 2^106 clamped r. In log2: L=16 ->
+  -103, L=32 -> -102, L=114 -> -100, L=1024 -> -97,
+  L=16384 -> -93. Blind tag guessing is 2^-128;
+  the bound is the tighter changed-message
+  statement. Truncated-tag guessing measured at
+  small scale: 12-bit tag, 65,536 seeded guesses,
+  16 successes, exactly the expected 16.0 at
+  2^-12 per guess.
+- One-time-key reuse (the total break, protocol
+  failure not cipher failure): two 32-byte messages
+  ("TRANSFER 100 COINS TO ALICE NOW!" /
+  "TRANSFER 900 COINS TO MALLORY!! ") under the same
+  (r, s). Subtracting tags cancels s:
+  P1(r) - P2(r) = (t1 - t2) + delta*2^128 (mod p),
+  delta in -4..4 for the dropped top bits. Two
+  blocks make this a quadratic over GF(p), solved
+  exactly (roots via a^(2^128-1)): 10 roots over the
+  nine delta values, 6 reproducing both tags, only
+  1 clamped -- the true r
+  06d6ff280e0ea4a406d84f3c0778860f. s follows from
+  either tag; forged tag for a third message
+  ("TRANSFER 999 COINS TO ATTACKER! ") is
+  cc7a913bd75ed0821c1f29fbfec02bf7, identical to the
+  true tag, accepted. Different-key control: 12
+  roots, 0 clamped, 0 survivors, forgery rejected.
+  Scope, stated plainly: the exact solver here is
+  the two-block (17..32-byte message) case. Longer
+  messages give a higher-degree polynomial; its
+  roots are found by general finite-field root
+  finding (gcd with x^((p-1)/2) - 1 plus splitting)
+  and the candidate count grows with degree --
+  cited, not implemented.
+- AEAD nonce reuse, compound failure: same key +
+  same nonce, empty AAD, 16-byte messages
+  ("SAIL AT DAWN!!!!" / "WEATHER IS BAD!!") reuse
+  BOTH the ChaCha20 keystream and the Poly1305
+  one-time key. Known P1 recovers P2 exactly
+  (v0.26.0 two-time pad); the known MAC inputs are
+  32 bytes (ciphertext block + length block), so the
+  quadratic recovery applies: 10 roots, 1 clamped,
+  1 survivor, r matches. Forged third message
+  "OPEN THE GATE!!!" (chosen plaintext encrypted
+  with the recovered keystream, tag forged with
+  recovered (r, s)) is accepted by the real opener
+  and opens to the chosen plaintext. Fresh-nonce
+  control: 12 roots, 0 clamped, 0 survivors,
+  forgery rejected. Empty AAD / short messages keep
+  the MAC input in the exact two-block scope; the
+  compound point -- one nonce repeat breaks
+  confidentiality and integrity together -- is the
+  general lesson.
+- MAC-vs-stream contrast table (ChaCha20 stream /
+  Poly1305 MAC / AEAD / LFSR generations: object,
+  fresh-key behaviour, reuse failure, guessing
+  surface) and keyspace rows (r 2^106, s 2^128,
+  tag 2^128, nonce 2^96) computed in core.
 
 ## Puzzle game
 

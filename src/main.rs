@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.26.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.27.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -140,6 +140,16 @@ fn usage() {
                                     avalanche, reduced-round\n  \
                                     bias, BM/correlation failure,\n  \
                                     nonce-reuse two-time pad.\n  \
+                                    Construction trace: Boyko's\n  \
+                                    Cryptographer repo (not here)\n  \
+         enigma poly1305 demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]   (alias aead)\n  \
+                                    Poly1305 FORGERY angle +\n  \
+                                    ChaCha20-Poly1305 AEAD:\n  \
+                                    one-time-key reuse root\n  \
+                                    recovery, nonce-reuse\n  \
+                                    compound break, forgery\n  \
+                                    bound + guessing measured.\n  \
                                     Construction trace: Boyko's\n  \
                                     Cryptographer repo (not here)\n\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
@@ -3825,6 +3835,172 @@ fn main() {
                         &cc::hex(&cc::rfc_encryption_vector())[..64]
                     );
                     println!("run `enigma chacha attack` / `stats`");
+                }
+            }
+        }
+        "poly1305" | "aead" => {
+            use enigma::poly1305 as pp;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map
+                .get("seed")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(pp::DEFAULT_SEED);
+            let head = "Poly1305 forgery angle + ChaCha20-Poly1305 AEAD (Bernstein 2005; RFC 8439 2.5-2.8; construction trace is Boyko's Cryptographer repo -- not duplicated here)";
+            match sub {
+                "encipher" => {
+                    let text = map
+                        .get("text")
+                        .cloned()
+                        .or_else(|| pos.get(1).cloned())
+                        .unwrap_or_else(|| {
+                            "HELLO AEAD THIS MESSAGE USES A FRESH NONCE".to_string()
+                        });
+                    let d = pp::demo(seed, &text);
+                    let (r, s) = pp::split_key(&d.sealed.one_time_key);
+                    println!("{head}");
+                    println!(
+                        "key {} nonce {} (seed {seed})",
+                        pp::hex(&d.key),
+                        pp::hex(&d.nonce)
+                    );
+                    println!("aad     {}", String::from_utf8_lossy(&d.aad));
+                    println!(
+                        "one-time key (ChaCha counter 0) {}",
+                        pp::hex(&d.sealed.one_time_key)
+                    );
+                    println!("r (clamped) {}  s {}", pp::fe_hex(&r), pp::hex(&s));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", pp::hex(&d.sealed.ciphertext));
+                    println!(
+                        "tag     {}  (MAC input {} bytes: AAD||pad||ct||pad||lengths)",
+                        pp::hex(&d.sealed.tag),
+                        d.sealed.mac_input.len()
+                    );
+                    println!(
+                        "opened exact: {}; rejected: tamper-ct {} tamper-tag {} tamper-aad {} wrong-key {} wrong-nonce {}",
+                        d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected,
+                        d.tamper_aad_rejected, d.wrong_key_rejected, d.wrong_nonce_rejected
+                    );
+                }
+                "stats" => {
+                    println!("{head}");
+                    let st = pp::stats(seed);
+                    println!(
+                        "clamp clears {} bits: r < 2^124 with {} bits of entropy (2^106 clamped values)",
+                        st.clamp_bits_cleared, st.r_entropy_bits
+                    );
+                    println!("forgery bound, one attempt, messages <= L bytes: 8*ceil(L/16)/2^106 (Bernstein)");
+                    for (len, log2bound) in &st.bound_rows {
+                        println!("  L={len:>6} bytes: bound 2^{log2bound:.1}");
+                    }
+                    println!(
+                        "truncated-tag guessing measured: {}-bit tag, {} guesses, {} successes (expected {:.1} at 2^-{})",
+                        st.guess12.tag_bits, st.guess12.trials, st.guess12.successes,
+                        st.guess12.expected, st.guess12.tag_bits
+                    );
+                    println!(
+                        "controls rejected: wrong-key {} wrong-tag {} tamper {}",
+                        st.wrong_key_reject, st.wrong_tag_reject, st.tamper_reject
+                    );
+                    println!("keyspace (conventions stated)");
+                    for r in pp::poly_keyspace_rows() {
+                        println!(
+                            "  {:<52} {:>24} log10 {:>6.2}  {}",
+                            r.name, r.total, r.log10, r.note
+                        );
+                    }
+                    println!("MAC vs stream contrast (lab instruments)");
+                    for r in pp::mac_contrast_rows() {
+                        println!(
+                            "  {}\n    object: {}\n    fresh key: {}\n    reuse: {}\n    guessing: {}",
+                            r.name, r.object, r.fresh_key, r.reuse, r.guessing
+                        );
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    let t0 = Instant::now();
+                    let ru = pp::reuse_demo(seed);
+                    println!("one-time-key reuse: two 32-byte messages, same (r,s)");
+                    println!("  M1 {} tag {}", String::from_utf8_lossy(&ru.msg1), pp::hex(&ru.tag1));
+                    println!("  M2 {} tag {}", String::from_utf8_lossy(&ru.msg2), pp::hex(&ru.tag2));
+                    println!(
+                        "  quadratic roots mod 2^130-5 over delta -4..4: {} roots, {} clamped, {} survivor(s) reproducing both tags",
+                        ru.recovery.roots_found, ru.recovery.clamped_candidates, ru.survivors
+                    );
+                    println!(
+                        "  recovered r == true r: {} ({})",
+                        ru.recovered_r_matches,
+                        pp::fe_hex(&ru.true_r)
+                    );
+                    println!(
+                        "  forged M3 {:?} tag {} == true {} : accepted {}",
+                        String::from_utf8_lossy(&ru.msg3),
+                        ru.forged_tag3.map(|t| pp::hex(&t)).unwrap_or_default(),
+                        pp::hex(&ru.true_tag3),
+                        ru.forgery_accepted
+                    );
+                    println!(
+                        "  scope: exact solver is the two-block case; longer messages = higher-degree roots (general root finding cited, not implemented). Different-key control: {} survivor(s), accepted {}",
+                        ru.control_survivors, ru.control_forgery_accepted
+                    );
+                    let ae = pp::aead_reuse_demo(seed);
+                    println!("AEAD nonce reuse: same key+nonce, empty AAD, 16-byte messages (compound failure)");
+                    println!(
+                        "  P1 {:?} P2 {:?}; known P1 recovers P2 exact: {} ({:?})",
+                        String::from_utf8_lossy(&ae.plain1),
+                        String::from_utf8_lossy(&ae.plain2),
+                        ae.plain2_recovery_exact,
+                        String::from_utf8_lossy(&ae.recovered_plain2)
+                    );
+                    println!(
+                        "  Poly1305 key reuse on known MAC inputs: {} roots, {} clamped, {} survivor(s), r matches {}",
+                        ae.recovery.roots_found, ae.recovery.clamped_candidates,
+                        ae.survivors, ae.recovered_r_matches
+                    );
+                    println!(
+                        "  forged third message {:?} cipher {} tag {} accepted by real opener: {} (opened {:?})",
+                        String::from_utf8_lossy(&ae.plain3_forged),
+                        pp::hex(&ae.forged_cipher3),
+                        ae.forged_tag3.map(|t| pp::hex(&t)).unwrap_or_default(),
+                        ae.forgery_accepted,
+                        ae.forged_opened_plain
+                            .as_ref()
+                            .map(|v| String::from_utf8_lossy(v).into_owned())
+                            .unwrap_or_default()
+                    );
+                    println!(
+                        "  fresh-nonce control: {} survivor(s), forgery accepted {} ({:.2}s)",
+                        ae.control_survivors,
+                        ae.control_forgery_accepted,
+                        t0.elapsed().as_secs_f64()
+                    );
+                    let row = pp::guess_row(seed, 65_536, 12);
+                    println!(
+                        "truncated-tag guessing: {}-bit tag, {} guesses, {} successes (expected {:.1})",
+                        row.tag_bits, row.trials, row.successes, row.expected
+                    );
+                }
+                _ => {
+                    let d = pp::demo(seed, "HELLO AEAD THIS MESSAGE USES A FRESH NONCE");
+                    let (_, rfc_tag) = pp::rfc_poly_vector();
+                    let rfc_aead = pp::rfc_aead_vector();
+                    println!("{head}");
+                    println!(
+                        "key {} nonce {} (seed {seed})",
+                        pp::hex(&d.key),
+                        pp::hex(&d.nonce)
+                    );
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", pp::hex(&d.sealed.ciphertext));
+                    println!("tag     {}", pp::hex(&d.sealed.tag));
+                    println!(
+                        "RFC 8439 vectors (exact, anchors): 2.5.2 Poly1305 tag {}; 2.8.2 AEAD cipher {}... (114 bytes) tag {}",
+                        pp::hex(&rfc_tag),
+                        &pp::hex(&rfc_aead.ciphertext)[..64],
+                        pp::hex(&rfc_aead.tag)
+                    );
+                    println!("run `enigma poly1305 attack` / `stats`");
                 }
             }
         }

@@ -34,8 +34,9 @@
 //! 64 keystream bytes per block. Encryption XORs the
 //! keystream with the plaintext, counter starting at 1
 //! in the RFC's AEAD framing (counter 0 derives the
-//! Poly1305 one-time key; Poly1305 itself is
-//! Cryptographer's topic, not modelled here).
+//! Poly1305 one-time key; Poly1305 forgery angle is
+//! src/poly1305.rs since v0.27.0, construction trace
+//! still Cryptographer's).
 //! Reduced-round variants ChaChaR for R in 1..=20 use
 //! the identical construction with R rounds (odd R ends
 //! on a column round), which is the convention the

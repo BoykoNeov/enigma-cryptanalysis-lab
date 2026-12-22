@@ -19,6 +19,7 @@ pub mod massmarket;
 pub mod machine;
 pub mod naval;
 pub mod origins;
+pub mod poly1305;
 pub mod postwar;
 pub mod purple;
 pub mod sigaba;
@@ -4190,6 +4191,128 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && ru.drag_score > ru.drag_second_score
                 && ru.known_plain_recovery_pct == 100.0
                 && ru.control_best_score < ru.drag_score,
+        );
+    }
+    // Poly1305 forgery-angle anchors (v0.27.0). Boyko
+    // chose this to complete the ChaCha20-Poly1305 AEAD
+    // attack story; construction/trace stays in his
+    // Cryptographer repo, lab does measurement/forgery
+    // only (CRYPTOGRAPHER-OVERLAP.md). Implemented from
+    // RFC 8439 sections 2.5-2.8; vectors are the RFC's.
+    {
+        use poly1305 as pp;
+        let (poly_key, poly_tag) = pp::rfc_poly_vector();
+        let (pr, ps) = pp::split_key(&poly_key);
+        let aead = pp::rfc_aead_vector();
+        push(
+            "Poly1305 + AEAD RFC 8439 test vectors exact (2.5.2, 2.8.2)",
+            format!(
+                "Poly1305 tag {} (r {} s {}); AEAD one-time key {}... cipher {}... ({} bytes) tag {} mac-input {} bytes",
+                pp::hex(&poly_tag),
+                pp::fe_hex(&pr),
+                pp::hex(&ps),
+                &pp::hex(&aead.one_time_key)[..16],
+                &pp::hex(&aead.ciphertext)[..32],
+                aead.ciphertext.len(),
+                pp::hex(&aead.tag),
+                aead.mac_input.len()
+            ),
+            "RFC 8439: 2.5.2 tag a8061dc1...0127a9, 2.8.2 cipher d31a8d34...64b6116 (114 bytes) tag 1ae10b59...600691, all exact",
+            pp::hex(&poly_tag) == pp::RFC_POLY_TAG_HEX
+                && pp::fe_hex(&pr) == pp::RFC_POLY_R_HEX
+                && pp::hex(&ps) == pp::RFC_POLY_S_HEX
+                && pp::hex(&aead.one_time_key) == pp::RFC_AEAD_OTK_HEX
+                && pp::hex(&aead.ciphertext) == pp::RFC_AEAD_CIPHER_HEX.replace('\n', "")
+                && pp::hex(&aead.tag) == pp::RFC_AEAD_TAG_HEX
+                && aead.mac_input.len() == 160,
+        );
+        let d = pp::demo(pp::DEFAULT_SEED, "HELLO AEAD THIS MESSAGE USES A FRESH NONCE");
+        push(
+            "AEAD round-trip; tamper and wrong-key/nonce reject",
+            format!(
+                "opened exact {}; tampered ciphertext rejected {}; tampered tag rejected {}; tampered AAD rejected {}; wrong key rejected {}; wrong nonce rejected {}",
+                d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected,
+                d.tamper_aad_rejected, d.wrong_key_rejected, d.wrong_nonce_rejected
+            ),
+            "round-trip exact; every tamper/wrong-key/wrong-nonce control rejected (verify before decrypt)",
+            d.opened_ok
+                && d.tamper_ct_rejected
+                && d.tamper_tag_rejected
+                && d.tamper_aad_rejected
+                && d.wrong_key_rejected
+                && d.wrong_nonce_rejected,
+        );
+        push(
+            "Poly1305 clamp accounting + forgery bound",
+            format!(
+                "clamp clears {} bits, r entropy {} bits (r < 2^124, 2^106 clamped values); bound log2: L=16 {:.1}, L=114 {:.1}, L=16384 {:.1}",
+                pp::clamp_bits_cleared(),
+                pp::r_entropy_bits(),
+                pp::forgery_bound_log2(16),
+                pp::forgery_bound_log2(114),
+                pp::forgery_bound_log2(16_384)
+            ),
+            "22 bits cleared, 106-bit r; Bernstein bound 8*ceil(L/16)/2^106 (2^-103 one block, 2^-100 at 114 bytes)",
+            pp::clamp_bits_cleared() == 22
+                && pp::r_entropy_bits() == 106
+                && (pp::forgery_bound_log2(16) + 103.0).abs() < 1e-9
+                && (pp::forgery_bound_log2(114) + 100.0).abs() < 1e-9,
+        );
+        let ru = pp::reuse_demo(pp::DEFAULT_SEED);
+        push(
+            "Poly1305 one-time-key reuse: r recovery + third-message forgery",
+            format!(
+                "two 32-byte messages same (r,s): {} roots over delta -4..4, {} clamped, {} survivor(s), recovered r == true r {}; forged tag {} == true {}; forgery accepted {}; different-key control survivors {} accepted {}",
+                ru.recovery.roots_found,
+                ru.recovery.clamped_candidates,
+                ru.survivors,
+                ru.recovered_r_matches,
+                ru.forged_tag3.map(|t| pp::hex(&t)).unwrap_or_default(),
+                pp::hex(&ru.true_tag3),
+                ru.forgery_accepted,
+                ru.control_survivors,
+                ru.control_forgery_accepted
+            ),
+            "quadratic root finding mod 2^130-5 (two-block scope) + clamp filter leaves the true r; third tag forged exact; control fails",
+            ru.survivors == 1
+                && ru.recovered_r_matches
+                && ru.forged_tag3 == Some(ru.true_tag3)
+                && ru.forgery_accepted
+                && !ru.control_forgery_accepted,
+        );
+        let ae = pp::aead_reuse_demo(pp::DEFAULT_SEED);
+        push(
+            "AEAD nonce reuse compound failure (keystream + Poly1305 key)",
+            format!(
+                "same key+nonce, empty AAD, 16-byte messages: known P1 recovers P2 exact {}; MAC-input roots {}, clamped {}, survivor(s) {}, r matches {}; forged third message {:?} accepted by real opener {}; fresh-nonce control survivors {} accepted {}",
+                ae.plain2_recovery_exact,
+                ae.recovery.roots_found,
+                ae.recovery.clamped_candidates,
+                ae.survivors,
+                ae.recovered_r_matches,
+                String::from_utf8_lossy(&ae.plain3_forged),
+                ae.forgery_accepted,
+                ae.control_survivors,
+                ae.control_forgery_accepted
+            ),
+            "both reuses together = full break at stated short-message scope; forged AEAD message accepted; control fails",
+            ae.plain2_recovery_exact
+                && ae.survivors == 1
+                && ae.recovered_r_matches
+                && ae.forgery_accepted
+                && ae.forged_opened_plain.as_deref() == Some(ae.plain3_forged.as_slice())
+                && !ae.control_forgery_accepted,
+        );
+        let st = pp::stats(pp::DEFAULT_SEED);
+        push(
+            "Truncated-tag guessing measured vs 2^-t",
+            format!(
+                "{}-bit truncated tag, {} seeded guesses: {} successes, expected {:.1}, measured rate {:.6} vs theory {:.6}",
+                st.guess12.tag_bits, st.guess12.trials, st.guess12.successes,
+                st.guess12.expected, st.guess12.measured_rate, st.guess12.theory_rate
+            ),
+            "success count consistent with Poisson(16) at 2^-12 per guess (small-scale measurement of the guessing rate)",
+            st.guess12.successes >= 4 && st.guess12.successes <= 36,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -9551,6 +9674,188 @@ pub fn call(input: &str) -> String {
                         "lc8000".into(),
                         st.lc.last().map(|x| x.1.to_string()).unwrap_or_default(),
                     ),
+                ])
+            }
+        }
+        "poly_info" | "poly_enc" => {
+            use poly1305 as pp;
+            let seed: u64 = get("seed").parse().unwrap_or(pp::DEFAULT_SEED);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO AEAD THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else {
+                text
+            };
+            let d = pp::demo(seed, &text);
+            let (r, s) = pp::split_key(&d.sealed.one_time_key);
+            let (_, rfc_tag) = pp::rfc_poly_vector();
+            let rfc_aead = pp::rfc_aead_vector();
+            let mut lines = vec![
+                format!("key={}", pp::hex(&d.key)),
+                format!("nonce={}", pp::hex(&d.nonce)),
+                format!("aad={}", String::from_utf8_lossy(&d.aad)),
+                format!("one_time_key={}", pp::hex(&d.sealed.one_time_key)),
+                format!("r={}", pp::fe_hex(&r)),
+                format!("s={}", pp::hex(&s)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", pp::hex(&d.sealed.ciphertext)),
+                format!("tag={}", pp::hex(&d.sealed.tag)),
+                format!("mac_input_len={}", d.sealed.mac_input.len()),
+                format!("opened_ok={}", d.opened_ok),
+                format!(
+                    "controls=tamper-ct {} tamper-tag {} tamper-aad {} wrong-key {} wrong-nonce {} (all rejected = true)",
+                    d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected,
+                    d.wrong_key_rejected, d.wrong_nonce_rejected
+                ),
+                format!(
+                    "vector=RFC 8439 2.5.2 Poly1305 tag {}; 2.8.2 AEAD cipher {}... tag {} (exact in anchors)",
+                    pp::hex(&rfc_tag),
+                    &pp::hex(&rfc_aead.ciphertext)[..32],
+                    pp::hex(&rfc_aead.tag)
+                ),
+            ];
+            for row in pp::poly_keyspace_rows() {
+                lines.push(format!(
+                    "ks={}|{}|{:.2}|{}",
+                    row.name, row.total, row.log10, row.note
+                ));
+            }
+            lines.join("\n")
+        }
+        "poly_stats" => {
+            use poly1305 as pp;
+            let seed: u64 = get("seed").parse().unwrap_or(pp::DEFAULT_SEED);
+            let st = pp::stats(seed);
+            let mut lines = vec![format!(
+                "polystats={},{},{},{},{:.1},{},{},{}",
+                st.clamp_bits_cleared,
+                st.r_entropy_bits,
+                st.guess12.tag_bits,
+                st.guess12.trials,
+                st.guess12.expected,
+                st.guess12.successes,
+                st.wrong_key_reject,
+                st.tamper_reject
+            )];
+            for (len, log2bound) in &st.bound_rows {
+                lines.push(format!("bound={len},{log2bound:.2}"));
+            }
+            for row in pp::mac_contrast_rows() {
+                lines.push(format!(
+                    "maccontrast={}|{}|{}|{}|{}",
+                    row.name, row.object, row.fresh_key, row.reuse, row.guessing
+                ));
+            }
+            for row in pp::poly_keyspace_rows() {
+                lines.push(format!(
+                    "ks={}|{}|{:.2}|{}",
+                    row.name, row.total, row.log10, row.note
+                ));
+            }
+            lines.join("\n")
+        }
+        "poly_attack" => {
+            // Chunked: 0 one-time-key reuse recovery +
+            // forgery; 1 AEAD nonce-reuse compound break;
+            // 100..=115 truncated-tag guessing ranges
+            // (4,096 guesses each, 65,536 total, 12-bit).
+            use poly1305 as pp;
+            let seed: u64 = get("seed").parse().unwrap_or(pp::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk == 0 {
+                let ru = pp::reuse_demo(seed);
+                out_fields(vec![
+                    ("chunk_label".into(), "one-time-key reuse recovery".into()),
+                    ("msg1".into(), String::from_utf8_lossy(&ru.msg1).into_owned()),
+                    ("msg2".into(), String::from_utf8_lossy(&ru.msg2).into_owned()),
+                    ("msg3".into(), String::from_utf8_lossy(&ru.msg3).into_owned()),
+                    ("tag1".into(), pp::hex(&ru.tag1)),
+                    ("tag2".into(), pp::hex(&ru.tag2)),
+                    ("roots_found".into(), ru.recovery.roots_found.to_string()),
+                    (
+                        "clamped_candidates".into(),
+                        ru.recovery.clamped_candidates.to_string(),
+                    ),
+                    ("survivors".into(), ru.survivors.to_string()),
+                    ("true_r".into(), pp::fe_hex(&ru.true_r)),
+                    (
+                        "recovered_r".into(),
+                        ru.recovery
+                            .candidates
+                            .iter()
+                            .find(|c| c.clamped && c.reproduces_both)
+                            .map(|c| pp::fe_hex(&c.r))
+                            .unwrap_or_default(),
+                    ),
+                    ("r_matches".into(), ru.recovered_r_matches.to_string()),
+                    (
+                        "forged_tag3".into(),
+                        ru.forged_tag3.map(|t| pp::hex(&t)).unwrap_or_default(),
+                    ),
+                    ("true_tag3".into(), pp::hex(&ru.true_tag3)),
+                    ("forgery_accepted".into(), ru.forgery_accepted.to_string()),
+                    ("control_survivors".into(), ru.control_survivors.to_string()),
+                    (
+                        "control_accepted".into(),
+                        ru.control_forgery_accepted.to_string(),
+                    ),
+                ])
+            } else if chunk == 1 {
+                let ae = pp::aead_reuse_demo(seed);
+                out_fields(vec![
+                    ("chunk_label".into(), "AEAD nonce-reuse compound break".into()),
+                    ("plain1".into(), String::from_utf8_lossy(&ae.plain1).into_owned()),
+                    ("plain2".into(), String::from_utf8_lossy(&ae.plain2).into_owned()),
+                    (
+                        "recovered_plain2".into(),
+                        String::from_utf8_lossy(&ae.recovered_plain2).into_owned(),
+                    ),
+                    ("plain2_exact".into(), ae.plain2_recovery_exact.to_string()),
+                    ("cipher1_hex".into(), pp::hex(&ae.cipher1)),
+                    ("cipher2_hex".into(), pp::hex(&ae.cipher2)),
+                    ("tag1".into(), pp::hex(&ae.tag1)),
+                    ("tag2".into(), pp::hex(&ae.tag2)),
+                    ("roots_found".into(), ae.recovery.roots_found.to_string()),
+                    (
+                        "clamped_candidates".into(),
+                        ae.recovery.clamped_candidates.to_string(),
+                    ),
+                    ("survivors".into(), ae.survivors.to_string()),
+                    ("r_matches".into(), ae.recovered_r_matches.to_string()),
+                    (
+                        "forged_plain3".into(),
+                        String::from_utf8_lossy(&ae.plain3_forged).into_owned(),
+                    ),
+                    ("forged_cipher3_hex".into(), pp::hex(&ae.forged_cipher3)),
+                    (
+                        "forged_tag3".into(),
+                        ae.forged_tag3.map(|t| pp::hex(&t)).unwrap_or_default(),
+                    ),
+                    ("forgery_accepted".into(), ae.forgery_accepted.to_string()),
+                    (
+                        "forged_opened".into(),
+                        ae.forged_opened_plain
+                            .as_ref()
+                            .map(|v| String::from_utf8_lossy(v).into_owned())
+                            .unwrap_or_default(),
+                    ),
+                    ("control_survivors".into(), ae.control_survivors.to_string()),
+                    (
+                        "control_accepted".into(),
+                        ae.control_forgery_accepted.to_string(),
+                    ),
+                ])
+            } else {
+                let idx = chunk.saturating_sub(100).min(15);
+                let successes = pp::guess_partial(seed, idx * 4096, 4096, 12);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("truncated-tag guesses {}/16", idx + 1),
+                    ),
+                    ("trials".into(), "4096".into()),
+                    ("successes".into(), successes.to_string()),
+                    ("tag_bits".into(), "12".into()),
                 ])
             }
         }

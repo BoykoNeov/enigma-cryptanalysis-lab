@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Poly1305 forgery / AEAD &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Poly1305</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1403,6 +1403,28 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="chachaAttackBar"></div></div>
 <div class="status" id="chachaAttackStatus">50 chunks: 16 avalanche + 32 bias (rounds 1-8) + nonce reuse + BM failure.</div>
 <div id="chachaAttackOut"></div>
+</div>
+
+<div class="card"><h2>Poly1305 + ChaCha20-Poly1305 AEAD &mdash; forgery angle only</h2>
+<p><b>Division of labour, stated plainly:</b> construction traces of modern primitives live in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and are deliberately <b>not duplicated here</b>; this card completes the AEAD <b>attack</b> story begun with ChaCha20 above. Implemented from <b>RFC 8439</b> &sect;2.5&ndash;2.8 (Bernstein 2005): Poly1305 evaluates a polynomial in the clamped multiplier <span class="mono">r</span> modulo <span class="mono">p = 2<sup>130</sup>&minus;5</span>, masked by the one-time pad <span class="mono">s</span>; the AEAD derives the one-time key from the ChaCha20 block at counter 0, encrypts from counter 1, and tags <span class="mono">AAD || pad16 || ciphertext || pad16 || len(AAD) || len(ciphertext)</span>. Anchored to the RFC's own vectors (&sect;2.5.2 tag <span class="mono">a8061dc1&hellip;0127a9</span>, &sect;2.8.2 ciphertext+tag &mdash; exact in the validation suite). The clamp forces 22 of r's 128 bits to zero: <b>r &lt; 2<sup>124</sup> with exactly 106 bits of entropy</b> &mdash; that 2<sup>106</sup> is the denominator of Bernstein's forgery bound <span class="mono">8&middot;ceil(L/16)/2<sup>106</sup></span> for one attempt against messages of at most L bytes.</p>
+<div class="row">
+<div><label>Seed (key+nonce)</label><input type="number" id="polySeed" value="2005" style="width:90px"></div>
+<div><label>Message</label><input type="text" id="polyText" value="HELLO AEAD THIS MESSAGE USES A FRESH NONCE" style="width:300px"></div>
+<button class="act" id="polyEncBtn">Seal (AEAD)</button>
+<button class="ghost" id="polyStatsBtn">Bound + contrast</button></div>
+<div class="status" id="polyStatus">Seal a message (fresh nonce: tamper controls must all reject), or load the forgery bound and MAC-vs-stream contrast. For construction traces, see Cryptographer.</div>
+<div id="polyInfo"></div>
+<div id="polyStatsOut"></div>
+</div>
+
+<div class="card"><h2>Poly1305 attacks: key reuse, AEAD nonce reuse, tag guessing</h2>
+<p>Scope, stated plainly. <b>One-time-key reuse:</b> two 32-byte messages under the same (r, s) &mdash; subtracting the tags cancels s and leaves a quadratic equation for r modulo 2<sup>130</sup>&minus;5 (nine possible dropped-top-bits values); roots are filtered by the clamp and by reproducing both tags, then a third message's tag is forged. Exact solver here is the <b>two-block</b> case; longer messages give higher-degree polynomials (general finite-field root finding &mdash; cited, not implemented). <b>AEAD nonce reuse</b> is the compound failure: same key+nonce reuses <i>both</i> the ChaCha20 keystream and the Poly1305 one-time key, so with short messages (empty AAD, 16-byte ciphertext) the attacker recovers the other plaintext, recovers (r, s) from the known MAC inputs, and forges a complete third AEAD message the real opener accepts. <b>Tag guessing:</b> 65,536 seeded guesses at a 12-bit truncated tag, measured against the 2<sup>&minus;12</sup> rate (expected 16 successes). Chunked with progress and cancel throughout.</p>
+<div class="row">
+<button class="act" id="polyAttackBtn">Run Poly1305 forgery measurements</button>
+<button class="ghost" id="polyAttackCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="polyAttackBar"></div></div>
+<div class="status" id="polyAttackStatus">18 chunks: key-reuse recovery + AEAD compound break + 16 truncated-tag guessing ranges.</div>
+<div id="polyAttackOut"></div>
 </div>
 </section>
 <section class="tab" id="tab-history">
@@ -5318,7 +5340,7 @@ elRenderRegs(null,null,null);
 // Mass-market A5/1 + E0 (v0.23.0): documented/leaked
 // algorithms, published vectors; all numbers from the
 // core via a51_*/e0_* ops, attacks chunked finely.
-let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false};
+let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,polycancel:false};
 function mmRegCells(state,n,taps,mark){
   let cells="";
   for(let b=0;b<n;b++){
@@ -5775,6 +5797,113 @@ $("chachaAttackBtn").onclick=async()=>{
   $("chachaAttackOut").innerHTML=html;
   $("chachaAttackStatus").textContent=mm.chachacancel?"Measurements cancelled (partial results above).":"Measurements complete.";
   $("chachaAttackBtn").disabled=false; $("chachaAttackCancel").disabled=true;
+};
+
+
+// Poly1305 forgery angle (v0.27.0): construction trace
+// lives in Boyko's Cryptographer repo, not here; all
+// numbers from the core via poly_* ops.
+function polyContrastKs(r){
+  let html="<h3>MAC forgery vs stream attacks in this lab</h3><div class='gscroll'><table><tr><th>Object</th><th>What it is</th><th>Fresh key</th><th>Reuse</th><th>Guessing</th></tr>";
+  for(const row of lzMulti(r,"maccontrast")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='small'>"+q[1]+"</td><td class='small'>"+q[2]+"</td><td class='small'>"+q[3]+"</td><td class='small'>"+q[4]+"</td></tr>";
+  }
+  html+="</table></div><h3>Keyspace</h3><div class='gscroll'><table><tr><th>Component</th><th>Total</th><th>log10</th><th>Note</th></tr>";
+  for(const row of lzMulti(r,"ks")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='mono small'>"+q[1]+"</td><td>"+q[2]+"</td><td class='small'>"+q[3]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+$("polyEncBtn").onclick=async()=>{
+  const r=await core({op:"poly_enc",seed:+$("polySeed").value||2005,text:$("polyText").value});
+  $("polyInfo").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Key (256-bit)</td><td class='mono small'>"+r.key+"</td></tr>"+
+    "<tr><td>Nonce (96-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
+    "<tr><td>One-time key (ChaCha counter 0)</td><td class='mono small'>"+r.one_time_key+"</td></tr>"+
+    "<tr><td>r (clamped) / s</td><td class='mono small'>"+r.r+" / "+r.s+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>Tag</td><td class='mono small'><b>"+r.tag+"</b> (MAC input "+r.mac_input_len+" bytes)</td></tr>"+
+    "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
+    "<tr><td>Controls</td><td class='small'>"+r.controls+"</td></tr>"+
+    "<tr><td>RFC 8439 vectors</td><td class='mono small'>"+r.vector+"</td></tr></table></div>"+
+    "<p class='small muted'>Verify-before-decrypt: every tamper control rejects. Construction trace in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>";
+  $("polyStatus").textContent="Sealed and opened in the core; RFC vectors above are exact in the validation anchors.";
+};
+$("polyStatsBtn").onclick=async()=>{
+  $("polyStatus").textContent="Computing clamp accounting, forgery bound, truncated-tag guessing and contrast in the core…";
+  const r=await core({op:"poly_stats",seed:+$("polySeed").value||2005});
+  const q=r.polystats.split(",");
+  let html="<h3>Clamp, bound, guessing</h3><div class='gscroll'><table><tr><th>Clamp bits cleared</th><th>r entropy</th><th>Truncated-tag guessing</th><th>Controls</th></tr>"+
+    "<tr><td>"+q[0]+" of 128 (r &lt; 2<sup>124</sup>)</td><td><b>"+q[1]+" bits</b> (2<sup>106</sup> values)</td><td>"+q[2]+"-bit tag, "+(+q[3]).toLocaleString()+" guesses: <b>"+q[5]+" successes</b> (expected "+q[4]+" at 2<sup>-"+q[2]+"</sup>)</td><td class='small'>wrong-key rejected "+q[6]+", tamper rejected "+q[7]+"</td></tr></table></div>"+
+    "<h3>Bernstein forgery bound, one attempt: 8&middot;ceil(L/16)/2<sup>106</sup></h3><div class='gscroll'><table><tr><th>Message bytes L</th><th>Bound</th></tr>";
+  for(const row of lzMulti(r,"bound")){
+    const b=row.split(",");
+    html+="<tr><td>"+(+b[0]).toLocaleString()+"</td><td>2<sup>"+b[1]+"</sup></td></tr>";
+  }
+  html+="</table></div><p class='small muted'>The denominator is 2<sup>106</sup> (clamped r values), not 2<sup>128</sup>: blind tag guessing is 2<sup>-128</sup>, but a changed-message forgery only has to hit one of the difference polynomial's roots.</p>"+polyContrastKs(r);
+  $("polyStatsOut").innerHTML=html;
+  $("polyStatus").textContent="Bound and contrast loaded from the core.";
+};
+$("polyAttackCancel").onclick=()=>{mm.polycancel=true;};
+$("polyAttackBtn").onclick=async()=>{
+  mm.polycancel=false;
+  $("polyAttackBtn").disabled=true; $("polyAttackCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const totalChunks=18; let done=0;
+  const progress=label=>{
+    done++;
+    $("polyAttackBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("polyAttackStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  const seed=+$("polySeed").value||2005;
+  let html="";
+  if(!mm.polycancel){
+    const r=await core({op:"poly_attack",seed:seed,chunk:0});
+    progress("one-time-key reuse recovery");
+    html+="<h3>One-time-key reuse: recover r, forge a third tag</h3><div class='gscroll'><table>"+
+      "<tr><td>M1</td><td class='mono small'>"+r.msg1+"<br>tag "+r.tag1+"</td></tr>"+
+      "<tr><td>M2 (same key)</td><td class='mono small'>"+r.msg2+"<br>tag "+r.tag2+"</td></tr>"+
+      "<tr><td>Root finding mod 2<sup>130</sup>-5</td><td>"+r.roots_found+" roots over delta -4..4, "+r.clamped_candidates+" clamped, <b>"+r.survivors+" survivor</b> reproducing both tags</td></tr>"+
+      "<tr><td>Recovered r</td><td class='mono small'>"+r.recovered_r+"<br>true r "+r.true_r+" &mdash; match <b>"+r.r_matches+"</b></td></tr>"+
+      "<tr><td>Forged M3</td><td class='mono small'>"+r.msg3+"<br>forged tag "+r.forged_tag3+"<br>true tag "+r.true_tag3+" &mdash; accepted <b>"+r.forgery_accepted+"</b></td></tr>"+
+      "<tr><td>Different-key control</td><td>"+r.control_survivors+" survivor(s), forgery accepted "+r.control_accepted+"</td></tr></table></div>"+
+      "<p class='small muted'>Scope: exact quadratic solver for two-block messages. Longer messages give higher-degree polynomials; general root finding mod p is cited, not implemented.</p>";
+    await tick();
+  }
+  if(!mm.polycancel){
+    const r=await core({op:"poly_attack",seed:seed,chunk:1});
+    progress("AEAD nonce-reuse compound break");
+    html+="<h3>AEAD nonce reuse: compound failure, forged message accepted</h3><div class='gscroll'><table>"+
+      "<tr><td>P1 / P2 (same key+nonce)</td><td class='mono small'>"+r.plain1+" / "+r.plain2+"</td></tr>"+
+      "<tr><td>Keystream reuse</td><td>known P1 recovers P2 <b>"+r.recovered_plain2+"</b> exact "+r.plain2_exact+"</td></tr>"+
+      "<tr><td>Poly1305 key reuse</td><td>"+r.roots_found+" roots, "+r.clamped_candidates+" clamped, <b>"+r.survivors+" survivor</b>, r match "+r.r_matches+"</td></tr>"+
+      "<tr><td>Forged third message</td><td class='mono small'>"+r.forged_plain3+"<br>cipher "+r.forged_cipher3_hex+"<br>tag "+r.forged_tag3+"</td></tr>"+
+      "<tr><td>Real opener</td><td>accepted <b>"+r.forgery_accepted+"</b>, opened <b class='mono'>"+r.forged_opened+"</b></td></tr>"+
+      "<tr><td>Fresh-nonce control</td><td>"+r.control_survivors+" survivor(s), forgery accepted "+r.control_accepted+"</td></tr></table></div>"+
+      "<p class='small muted'>Empty AAD and 16-byte messages keep the MAC input at two blocks (the exact quadratic scope). The compound point stands at any length: one nonce repeat breaks confidentiality and integrity together.</p>";
+    await tick();
+  }
+  let guessTrials=0, guessSucc=0;
+  for(let chunk=100;chunk<=115&&!mm.polycancel;chunk++){
+    const r=await core({op:"poly_attack",seed:seed,chunk:chunk});
+    guessTrials+=+r.trials; guessSucc+=+r.successes;
+    progress("truncated-tag guesses "+(chunk-99)+"/16");
+    await tick();
+  }
+  if(guessTrials){
+    const expected=guessTrials/4096;
+    html+="<h3>Truncated-tag guessing (12-bit tag)</h3><div class='gscroll'><table><tr><th>Guesses</th><th>Successes</th><th>Expected at 2<sup>-12</sup></th><th>Measured rate</th></tr>"+
+      "<tr><td>"+guessTrials.toLocaleString()+"</td><td><b>"+guessSucc+"</b></td><td>"+expected.toFixed(1)+"</td><td>"+(guessSucc/guessTrials).toFixed(6)+"</td></tr></table></div>"+
+      "<p class='small muted'>Small-scale measurement of the guessing rate; the full-tag statements are the bound above (changed message) and 2<sup>-128</sup> (blind guess).</p>";
+  }
+  $("polyAttackBar").style.width=mm.polycancel?"0%":"100%";
+  $("polyAttackOut").innerHTML=html;
+  $("polyAttackStatus").textContent=mm.polycancel?"Measurements cancelled (partial results above).":"Measurements complete.";
+  $("polyAttackBtn").disabled=false; $("polyAttackCancel").disabled=true;
 };
 
 // boot

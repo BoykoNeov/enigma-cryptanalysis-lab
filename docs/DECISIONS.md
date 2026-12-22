@@ -1451,3 +1451,77 @@ demo|encipher|attack|stats [--rounds N]. Six new
 anchors (186 with --hill, 183 without), nine new
 tests (216 total). Version 0.26.0; checkpoint
 updated.
+
+## D114 -- Boyko's choice + overlap rule applied again
+
+Boyko chose "Poly1305 forgery-angle (completing the
+ChaCha20-Poly1305 AEAD attack story)" 2026-12-22,
+under his standing overlap rule (2026-12-21:
+CRYPTOGRAPHER-OVERLAP.md checked first; do not
+develop the same topics twice, variations/angles
+ok). Decision: lab version is measurement/forgery
+only -- exact Poly1305/AEAD as the anchor object,
+one-time-key reuse root recovery, AEAD nonce-reuse
+compound break, forgery bound + truncated-tag
+guessing -- with a cross-link to Cryptographer for
+construction traces in UI, CLI and README. Boyko is
+copyright holder of both repos and said the licence
+does not matter for his own repos; even so,
+implemented here in Rust from RFC 8439 (public
+standard), Cryptographer credited, no code copied.
+
+## D115 -- Poly1305/AEAD model + provenance
+
+`src/poly1305.rs`: RFC 8439 sections 2.5-2.8
+exactly (clamp, mod 2^130-5 arithmetic in three
+u64 limbs with u128 products and the 2^130 = 5
+fold, one-time key from ChaCha20 counter 0,
+encryption from counter 1, MAC input AAD || pad16
+|| ciphertext || pad16 || 64-bit LE lengths,
+verify before decrypt). Anchored to RFC section
+2.5.2 Poly1305 tag a8061dc1...0127a9 and section
+2.8.2 AEAD ciphertext d31a8d34...64b6116 + tag
+1ae10b59...600691, both exact; both cross-checked
+against OpenSSL 3.0.13 (Poly1305 MAC and
+EVP_chacha20_poly1305) with identical output.
+Clamp accounting corrected/counted in core: 22 bits
+forced zero, r < 2^124 with 106 bits of entropy --
+the 2^106 in Bernstein's bound is the clamped-r
+count, not a 124-bit entropy. No constant-time
+claim for the teaching limb arithmetic.
+
+## D116 -- Measured forgery, scopes stated
+
+Seed 2005. One-time-key reuse, two 32-byte
+messages: tag difference gives a quadratic over
+GF(2^130-5) for each dropped-top-bits delta in
+-4..4; 10 roots, 6 reproducing both tags, 1
+clamped = true r; third-message tag forged
+identical to true and accepted. Different-key
+control 0 survivors. AEAD nonce reuse (empty AAD,
+16-byte messages, MAC input two blocks): keystream
+reuse recovers P2 exact AND Poly1305 key reuse
+recovers (r, s) (10 roots, 1 clamped survivor);
+forged third AEAD message accepted by the real
+opener. Fresh-nonce control 0 survivors. Scope
+stated everywhere: exact solver is the two-block
+case; longer messages are higher-degree root
+finding (cited, not implemented). Forgery bound
+8*ceil(L/16)/2^106 (Bernstein) tabulated log2
+-103 (L=16) to -93 (L=16384); truncated-tag
+guessing measured 16 successes in 65,536 guesses
+at 12 bits, exactly expected. Tamper/wrong-key/
+wrong-nonce controls reject. MAC-vs-stream
+contrast table from core.
+
+## D117 -- Packaging v0.27.0
+
+UI: Electronic tab extended (Poly1305/AEAD card +
+attack card, 18 chunks: key-reuse recovery + AEAD
+compound break + 16 truncated-tag guessing ranges,
+progress/cancel; numbers from core, chunk partials
+compose exactly and are test-asserted). CLI:
+enigma poly1305 demo|encipher|attack|stats (alias
+aead). Six new anchors (192 with --hill, 189
+without), nine new tests (225 total). Version
+0.27.0; checkpoint updated.
