@@ -1583,3 +1583,68 @@ stats extended (degree/worst-case/Bernstein table +
 known-answer roots). Two new anchors (194 with
 --hill, 191 without), three new tests (228 total).
 Version 0.28.0; checkpoint updated.
+
+## D121 -- Boyko's choice: Salsa20-vs-ChaCha comparison
+
+Boyko chose "Salsa20-vs-ChaCha diffusion/bias
+comparison (measurement angle only)" 2026-12-22.
+Overlap rule checked again (CRYPTOGRAPHER-OVERLAP.md):
+Salsa20/20 and ChaCha20 construction traces both live
+in his Cryptographer repo; this is measurement only,
+implemented from Bernstein's Salsa20 specification
+(2005) and RFC 8439, Cryptographer credited and
+cross-linked in UI/CLI/README, no code copied, no
+trace explorer for either cipher.
+
+## D122 -- Salsa model + provenance
+
+`src/salsa.rs`: spec-exact Salsa20 (constants on the
+diagonal, key words 1-4/11-14, 64-bit nonce words
+6-7, 64-bit counter words 8-9, column/row double
+rounds, feed-forward). Reduced-round SalsaR counts
+rounds exactly as ChaChaR (odd ends column), keeping
+Salsa20/8 and /12 literature meanings. Anchored to
+eSTREAM/ECRYPT verified vectors set 1 vector 0
+(blocks 0 and 3 exact); zero/sequential blocks
+cross-checked against PyCryptodome (independent
+implementation, installed only for the check) and
+labelled cross-checked, not published; spec
+quarter-round example exact. 128-bit variant and
+XSalsa20 not modelled, stated.
+
+## D123 -- Fair comparison + measured headline
+
+Identical seed 2008 trial material for both ciphers
+(same keys, flipped bits, samples; Salsa nonce =
+first 8 bytes of ChaCha's 12, the one forced
+adaptation), 512 avalanche trials, 16,384 bias
+samples/round, same saturation (>=250/512) and
+bias-death (<2x noise floor) definitions. Measured:
+avalanche Salsa 15.6/111.8/234.5 at r1/r2/r3,
+saturation round 4, vs ChaCha 28.7/187.7/255.8,
+saturation round 3; bias max at r3 Salsa 0.4963
+(mean |bias| 0.0416) vs ChaCha 0.0577 (0.0038), both
+0.5 at r1-r2 and below 2x floor from r4 (death round
+4 both; spot r12/r20 at floor both). Interpretation
+stated narrowly: ChaCha's quarter-round diffuses
+about one round faster -- margin per round, not a
+break; Aumasson et al. 2008 Salsa20/8 and ChaCha7
+differential-linear literature cited not claimed;
+deployed Salsa20/20 and ChaCha20 untouched. BM/
+correlation failure and nonce-reuse two-time pad
+measured for Salsa with ChaCha's instruments and
+shared crib-drag machinery (BM 48.1%, LC ~N/2, drag
+exact at true offset, control fails); 64-bit nonce
+birthday caveat stated vs ChaCha's 96-bit.
+
+## D124 -- Packaging v0.29.0
+
+UI: comparison card in Electronic tab next to
+ChaCha/Poly1305 cards (Salsa encipher/statistics +
+100-chunk side-by-side comparison, progress/cancel,
+wide tables scroll inside card, Cryptographer
+cross-link). CLI: enigma salsa
+demo|encipher|attack|stats|compare, enigma chacha
+compare alias. Five new anchors (199 with --hill,
+196 without), eight new tests (236 total). Version
+0.29.0; checkpoint updated.

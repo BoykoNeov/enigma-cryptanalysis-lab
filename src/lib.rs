@@ -20,6 +20,7 @@ pub mod machine;
 pub mod naval;
 pub mod origins;
 pub mod poly1305;
+pub mod salsa;
 pub mod postwar;
 pub mod purple;
 pub mod sigaba;
@@ -4382,6 +4383,148 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && ctl.assessment.survivors == 0
                 && ctl.assessment.clamped_candidates == 0
                 && !ctl.assessment.forgery_accepted,
+        );
+    }
+
+    // Salsa20-vs-ChaCha comparison anchors (v0.29.0).
+    // Boyko chose this; construction traces for both
+    // ciphers are his Cryptographer repo's topic and are
+    // deliberately not duplicated here
+    // (CRYPTOGRAPHER-OVERLAP.md). Implemented from
+    // Bernstein's Salsa20 specification (2005); vectors
+    // are the eSTREAM verified vectors, cross-checked
+    // against PyCryptodome. Same seed/trials/samples as
+    // the ChaCha anchors above.
+    {
+        use salsa as ss;
+        let ev = ss::estream_vector();
+        let qr = ss::quarterround_words([0, 0, 0, 1]);
+        push(
+            "Salsa20 test vectors exact (eSTREAM set 1 #0, zero, sequential, spec QR)",
+            format!(
+                "eSTREAM block0 {}... block3 {}...; zero {}...; sequential {}...; quarterround(0,0,0,1) = {:08x} {:08x} {:08x} {:08x}",
+                &ss::hex(&ev[..64])[..32],
+                &ss::hex(&ev[192..])[..32],
+                &ss::hex(&ss::zero_vector())[..32],
+                &ss::hex(&ss::sequential_vector())[..32],
+                qr[0], qr[1], qr[2], qr[3]
+            ),
+            "eSTREAM/ECRYPT Salsa20/20 256-bit set 1 vector 0 exact (blocks 0 and 3); zero/sequential blocks cross-checked PyCryptodome identical; spec quarter-round example exact",
+            ss::hex(&ev[..64]) == ss::ESTREAM_BLOCK0_HEX.replace('\n', "")
+                && ss::hex(&ev[192..]) == ss::ESTREAM_BLOCK3_HEX.replace('\n', "")
+                && ss::hex(&ss::zero_vector()) == ss::ZERO_HEX.replace('\n', "")
+                && ss::hex(&ss::sequential_vector()) == ss::SEQUENTIAL_HEX.replace('\n', "")
+                && qr == [0x0004_8044, 0x0000_0080, 0x0001_0000, 0x2010_0001],
+        );
+        let (key, nonce) = ss::generate(2008);
+        let msg = b"REDUCED ROUND CONSISTENCY CHECK ACROSS ALL ROUND COUNTS 1 TO 20!!";
+        let mut rt_ok = true;
+        for r in 1..=20usize {
+            let c = ss::crypt_rounds(&key, &nonce, 0, msg, r);
+            rt_ok &= ss::crypt_rounds(&key, &nonce, 0, &c, r) == msg.to_vec();
+        }
+        let base = ss::keystream(&key, &nonce, 0, 64);
+        let mut nonce2 = nonce;
+        nonce2[0] ^= 1;
+        let alt_nonce = ss::keystream(&key, &nonce2, 0, 64);
+        let alt_counter = ss::keystream(&key, &nonce, 1, 64);
+        let agree = |a: &[u8], b: &[u8]| -> f64 {
+            a.iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x ^ y).count_ones() as f64)
+                .sum::<f64>()
+                / 512.0
+        };
+        push(
+            "Salsa reduced rounds 1..20 round-trip; nonce/counter sensitivity",
+            format!(
+                "round-trip all rounds {}; one nonce bit flips {:.3} of output bits, counter+1 flips {:.3} (ideal 0.5)",
+                rt_ok,
+                agree(&base, &alt_nonce),
+                agree(&base, &alt_counter)
+            ),
+            "round-trip exact at every round count; sensitivity within 0.1 of 0.5 at 20 rounds",
+            rt_ok
+                && (agree(&base, &alt_nonce) - 0.5).abs() < 0.1
+                && (agree(&base, &alt_counter) - 0.5).abs() < 0.1,
+        );
+        // Headline comparison, identical trial material:
+        // seed 2008, 512 avalanche trials, 16,384 bias
+        // samples/round, same keys/bits for both ciphers.
+        let sav = ss::avalanche(2008, 512);
+        let cav = chacha::avalanche(2008, 512);
+        let ssat = chacha::avalanche_saturation(&sav, 250.0);
+        let csat = chacha::avalanche_saturation(&cav, 250.0);
+        push(
+            "Salsa-vs-ChaCha avalanche (same 512 trials, one key bit)",
+            format!(
+                "mean flipped bits of 512: Salsa r1 {:.1} r2 {:.1} r3 {:.1} r4 {:.1} r8 {:.1} r12 {:.1} r20 {:.1} saturation {:?}; ChaCha r1 {:.1} r2 {:.1} r3 {:.1} r4 {:.1} r8 {:.1} r12 {:.1} r20 {:.1} saturation {:?}",
+                sav[1].mean_bits, sav[2].mean_bits, sav[3].mean_bits, sav[4].mean_bits,
+                sav[8].mean_bits, sav[12].mean_bits, sav[20].mean_bits, ssat,
+                cav[1].mean_bits, cav[2].mean_bits, cav[3].mean_bits, cav[4].mean_bits,
+                cav[8].mean_bits, cav[12].mean_bits, cav[20].mean_bits, csat
+            ),
+            "ChaCha diffuses faster at every early round; saturation (>=250) ChaCha round 3, Salsa round 4; both at ideal 256 by round 4-5 (coarse instrument)",
+            sav[1].mean_bits < cav[1].mean_bits
+                && sav[2].mean_bits < cav[2].mean_bits
+                && sav[3].mean_bits < 250.0
+                && cav[3].mean_bits >= 250.0
+                && ssat == Some(4)
+                && csat == Some(3)
+                && (sav[20].mean_bits - 256.0).abs() < 12.0
+                && (cav[20].mean_bits - 256.0).abs() < 12.0,
+        );
+        let sbias = ss::bias_scan(2008, 16_384, 8);
+        let cbias = chacha::bias_scan(2008, 16_384, 8);
+        let sdeath = ss::bias_death_round(&sbias);
+        let cdeath = ss::bias_death_round(&cbias);
+        push(
+            "Salsa-vs-ChaCha differential bias (nonce bit 0, 16,384 samples)",
+            format!(
+                "max single-bit bias Salsa r1 {:.4} r2 {:.4} r3 {:.4} (bit {}, mean {:.4}) r4 {:.4} r8 {:.4} death {:?}; ChaCha r1 {:.4} r2 {:.4} r3 {:.4} (bit {}, mean {:.4}) r4 {:.4} r8 {:.4} death {:?}; noise floor {:.4}",
+                sbias[0].max_bias, sbias[1].max_bias, sbias[2].max_bias, sbias[2].max_bit,
+                sbias[2].mean_abs_bias, sbias[3].max_bias, sbias[7].max_bias, sdeath,
+                cbias[0].max_bias, cbias[1].max_bias, cbias[2].max_bias, cbias[2].max_bit,
+                cbias[2].mean_abs_bias, cbias[3].max_bias, cbias[7].max_bias, cdeath,
+                sbias[0].noise_floor
+            ),
+            "both 0.5 at r1-r2; at r3 Salsa still ~0.5 (a near-deterministic output bit) vs ChaCha residual ~0.06; both below 2x noise floor from r4 (one difference, single bits; Salsa20/8 + ChaCha7 literature cited not claimed)",
+            sbias[0].max_bias > 0.49
+                && sbias[1].max_bias > 0.49
+                && sbias[2].max_bias > 0.45
+                && cbias[2].max_bias > 3.0 * cbias[2].noise_floor
+                && cbias[2].max_bias < 0.15
+                && sbias[2].mean_abs_bias > 5.0 * cbias[2].mean_abs_bias
+                && sdeath == Some(4)
+                && cdeath == Some(4),
+        );
+        let st = ss::stats(2008, 200_000);
+        let ru = ss::reuse_demo(2008);
+        push(
+            "Salsa BM/correlation failure + nonce reuse (ChaCha instruments)",
+            format!(
+                "weight {:.4} delta {:.4} lag max bias {:.4}; LC {:?}; BM train {} bits LC {} predict {} bits at {:.1}%; wrong-key match {:.1}%; input-output max bias {:.4}; reuse identity exact {}, drag best {} (true {}) recovered {:?} score {} second {}, known-P1 {:.1}%, control score {} printable {:.2}",
+                st.weight, st.delta_agree, st.lag_max_bias, st.lc,
+                st.bm_train_bits, st.bm_lc, st.bm_predict_bits, st.bm_predict_pct,
+                st.wrong_key_match_pct, st.io_max_bias,
+                ru.identity_exact, ru.drag_best_offset, ru.crib_offset,
+                String::from_utf8_lossy(&ru.drag_recovered),
+                ru.drag_score, ru.drag_second_score,
+                ru.known_plain_recovery_pct, ru.control_best_score,
+                ru.control_printable_frac
+            ),
+            "LC ~N/2 no plateau, BM prediction ~50% (chance), correlation bias ~0; nonce reuse = two-time pad exact with crib-drag recovery and failing control -- same verdicts as ChaCha20 at 20 rounds",
+            (st.weight - 0.5).abs() < 0.01
+                && st.lag_max_bias < 0.01
+                && (st.lc[4].1 as f64 - 4000.0).abs() < 400.0
+                && st.bm_predict_pct > 40.0
+                && st.bm_predict_pct < 60.0
+                && st.io_max_bias < 0.03
+                && ru.identity_exact
+                && ru.drag_best_offset == ru.crib_offset
+                && ru.drag_recovered == ru.drag_true_fragment
+                && ru.known_plain_recovery_pct == 100.0
+                && ru.control_best_score < ru.drag_score,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -9735,6 +9878,157 @@ pub fn call(input: &str) -> String {
                 let st = cc::stats(seed, 200_000);
                 out_fields(vec![
                     ("chunk_label".into(), "BM/correlation failure".into()),
+                    ("bm_lc".into(), st.bm_lc.to_string()),
+                    ("bm_predict_pct".into(), format!("{:.1}", st.bm_predict_pct)),
+                    ("lag_max_bias".into(), format!("{:.4}", st.lag_max_bias)),
+                    ("io_max_bias".into(), format!("{:.4}", st.io_max_bias)),
+                    (
+                        "lc8000".into(),
+                        st.lc.last().map(|x| x.1.to_string()).unwrap_or_default(),
+                    ),
+                ])
+            }
+        }
+
+        "salsa_info" | "salsa_enc" => {
+            use salsa as ss;
+            let seed: u64 = get("seed").parse().unwrap_or(ss::COMPARE_SEED);
+            let rounds: usize = get("rounds").parse().unwrap_or(20usize).clamp(1, 20);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO SALSA THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else {
+                text
+            };
+            let d = ss::demo(seed, &text, rounds);
+            let back = ss::crypt_rounds(&d.key, &d.nonce, d.counter, &d.cipher, rounds);
+            let ev = ss::estream_vector();
+            let mut lines = vec![
+                format!("key={}", ss::hex(&d.key)),
+                format!("nonce={}", ss::hex(&d.nonce)),
+                format!("counter={}", d.counter),
+                format!("rounds={}", d.rounds),
+                format!(
+                    "state={}",
+                    d.state
+                        .chunks(4)
+                        .map(|row| row
+                            .iter()
+                            .map(|w| format!("{w:08x}"))
+                            .collect::<Vec<_>>()
+                            .join(" "))
+                        .collect::<Vec<_>>()
+                        .join(";")
+                ),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", ss::hex(&d.cipher)),
+                format!("keystream_hex={}", ss::hex(&d.keystream)),
+                format!("round_trip={}", back == d.plain),
+                format!(
+                    "vector=eSTREAM set 1 #0 block0 {}; block3 {}; zero {} (exact in anchors)",
+                    ss::hex(&ev[..64]),
+                    ss::hex(&ev[192..]),
+                    ss::hex(&ss::zero_vector())
+                ),
+            ];
+            for r in ss::salsa_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "salsa_stats" => {
+            use salsa as ss;
+            let seed: u64 = get("seed").parse().unwrap_or(ss::COMPARE_SEED);
+            let st = ss::stats(seed, 200_000);
+            let mut lines = vec![format!(
+                "salsastats={:.4},{:.4},{:.4},{},{:.1},{:.1},{:.4},{}",
+                st.weight, st.delta_agree, st.lag_max_bias, st.bm_lc,
+                st.bm_predict_pct, st.wrong_key_match_pct, st.io_max_bias,
+                st.io_samples
+            )];
+            for (n, l) in &st.lc {
+                lines.push(format!("lc=salsa,{n},{l}"));
+            }
+            for r in ss::salsa_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "salsa_attack" => {
+            // Chunked exactly like chacha_attack, same
+            // seed/trials/samples: 0..=15 avalanche trial
+            // ranges (32 each, 512 total); 100..=131 bias
+            // sample ranges (rounds 1..=8 x 4 x 4,096);
+            // 200 nonce-reuse demo; 201 BM summary.
+            // The comparison card runs chacha_attack and
+            // salsa_attack side by side and aggregates.
+            use salsa as ss;
+            let seed: u64 = get("seed").parse().unwrap_or(ss::COMPARE_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 15 {
+                let sums = ss::avalanche_partial(seed, chunk * 32, 32);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("salsa avalanche trials {}/16", chunk + 1)),
+                    ("trials".into(), "32".into()),
+                    (
+                        "avalanche_sums".into(),
+                        sums.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                ])
+            } else if (100..=131).contains(&chunk) {
+                let idx = chunk - 100;
+                let rounds = idx / 4 + 1;
+                let start = (idx % 4) * 4096;
+                let counts = ss::bias_partial(seed, start, 4096, rounds);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("salsa bias round {} samples {}/4", rounds, idx % 4 + 1),
+                    ),
+                    ("rounds".into(), rounds.to_string()),
+                    ("samples".into(), "4096".into()),
+                    (
+                        "bias_counts".into(),
+                        counts.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                ])
+            } else if chunk == 200 {
+                let ru = ss::reuse_demo(seed);
+                out_fields(vec![
+                    ("chunk_label".into(), "salsa nonce-reuse two-time pad".into()),
+                    ("identity_exact".into(), ru.identity_exact.to_string()),
+                    ("plain1".into(), String::from_utf8_lossy(&ru.plain1).into_owned()),
+                    ("plain2".into(), String::from_utf8_lossy(&ru.plain2).into_owned()),
+                    ("cipher1_hex".into(), ss::hex(&ru.cipher1)),
+                    ("cipher2_hex".into(), ss::hex(&ru.cipher2)),
+                    ("xor_hex".into(), ss::hex(&ru.xor_cipher)),
+                    ("crib".into(), ru.crib.clone()),
+                    ("crib_offset".into(), ru.crib_offset.to_string()),
+                    ("drag_best_offset".into(), ru.drag_best_offset.to_string()),
+                    (
+                        "drag_recovered".into(),
+                        String::from_utf8_lossy(&ru.drag_recovered).into_owned(),
+                    ),
+                    (
+                        "drag_true".into(),
+                        String::from_utf8_lossy(&ru.drag_true_fragment).into_owned(),
+                    ),
+                    ("drag_score".into(), ru.drag_score.to_string()),
+                    ("drag_second".into(), ru.drag_second_score.to_string()),
+                    (
+                        "known_recovery_pct".into(),
+                        format!("{:.1}", ru.known_plain_recovery_pct),
+                    ),
+                    ("control_score".into(), ru.control_best_score.to_string()),
+                    (
+                        "control_printable".into(),
+                        format!("{:.2}", ru.control_printable_frac),
+                    ),
+                ])
+            } else {
+                let st = ss::stats(seed, 200_000);
+                out_fields(vec![
+                    ("chunk_label".into(), "salsa BM/correlation failure".into()),
                     ("bm_lc".into(), st.bm_lc.to_string()),
                     ("bm_predict_pct".into(), format!("{:.1}", st.bm_predict_pct)),
                     ("lag_max_bias".into(), format!("{:.4}", st.lag_max_bias)),

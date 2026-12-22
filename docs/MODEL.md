@@ -2274,6 +2274,147 @@ Measured (seed 2008):
   computed in core.
 
 
+## Salsa20 vs ChaCha20, diffusion/bias comparison (v0.29.0)
+
+Boyko chose this expansion (2026-12-22) under his
+overlap rule (2026-12-21): his Cryptographer repo
+(github.com/BoykoNeov/Cryptographer) already develops
+Salsa20/20 and ChaCha20 construction as step-by-step
+trace explorers, so this lab deliberately does NOT
+duplicate that -- no quarter-round trace for either
+cipher. The division of labour: Cryptographer = how
+both ciphers are built; this lab = measured
+cryptanalysis, here the identical instruments pointed
+at both ciphers so Bernstein's ChaCha quarter-round
+change is measured rather than asserted. Implemented
+in `src/salsa.rs` from Bernstein, "Salsa20
+specification" (2005, cr.yp.to/snuffle/spec.pdf), the
+eSTREAM submission; no verbatim BNCL code from
+Cryptographer into this MIT lab. State: constants
+"expand 32-byte k" on the diagonal (words 0/5/10/15),
+256-bit key in words 1-4 and 11-14, 64-bit nonce in
+words 6-7, 64-bit block counter in words 8-9, all
+little-endian. Quarter-round (spec section 3):
+z1 = y1 ^ ((y0+y3) <<< 7), z2 = y2 ^ ((z1+y0) <<< 9),
+z3 = y3 ^ ((z2+z1) <<< 13), z0 = y0 ^ ((z3+z2) <<< 18).
+Double round = columnround then rowround; Salsa20/20
+is ten double rounds, feed-forward addition of the
+initial state, 64 keystream bytes per block.
+Reduced-round SalsaR (R = 1..20) counts rounds
+exactly as ChaChaR (odd R ends on a column round), so
+Salsa20/8 and Salsa20/12 keep their literature
+meanings. The 128-bit-key variant and XSalsa20 are
+not modelled.
+
+TEST VECTORS (anchors): eSTREAM/ECRYPT verified test
+vectors, Salsa20/20 256-bit set 1 vector 0 (key
+80 00..00, IV zero): block 0 =
+e3be8fdd8beca2e3...876af4d7ef1a117 and bytes 192..255
+(counter 3) = 57be81f47b17d9ae...dc73291faa17, both
+exact. All-zero key/nonce block
+9a97f65b9b4c721b...b2ac12a39 and sequential key
+00..1f / nonce 00..07 block 2ead0f5f185729ce...
+136e2fcb7bb7c cross-checked against PyCryptodome's
+independent Salsa20 with identical output (installed
+only for the cross-check, not a dependency; labelled
+cross-checked, not published vectors). Spec
+quarter-round example quarterround(0,0,0,1) =
+(00048044, 00000080, 00010000, 20100001) exact.
+Round-trip asserted at every round count 1..20;
+64-bit counter carry into the high word tested.
+
+FAIR-COMPARISON PROTOCOL: same seed 2008 as the
+ChaCha anchors, same per-trial RNG streams -- identical
+random keys, identical flipped key bit per avalanche
+trial (512 trials), identical random key/nonce per
+bias sample (16,384 samples/round, nonce bit 0
+flipped), same noise floor 3/(2 sqrt(samples)) =
+0.0117, same saturation definition (first round mean
+flipped bits >= 250 of 512) and bias-death definition
+(first round max bias < 2x noise floor). The one
+forced adaptation: Salsa20's nonce is 64-bit where
+RFC 8439 ChaCha20's is 96-bit, so Salsa takes the
+first 8 bytes of the same seeded 12-byte nonce.
+
+Measured (seed 2008, identical trials):
+- Avalanche (mean flipped output bits of 512, ideal
+  256): Salsa round 0: 0.9, 1: 15.6, 2: 111.8,
+  3: 234.5, 4: 256.3, 8: 256.6, 12: 255.7, 20: 255.9;
+  ChaCha 0: 0.9, 1: 28.7, 2: 187.7, 3: 255.8,
+  4: 255.9, 8: 256.4, 12: 255.6, 20: 255.2.
+  Saturation Salsa round 4, ChaCha round 3. ChaCha is
+  ahead at every early round (about 1.8x the flipped
+  bits at round 1, 1.7x at round 2): its quarter-round
+  updates all four words in each of its four steps,
+  where Salsa's updates one word per step, and the
+  measured price is about one round of diffusion.
+  Mean Hamming remains a coarse instrument -- both
+  look ideal from round 4-5, long before either is
+  safe, which is why the bias scan matters.
+- Differential bias (max single-bit bias over 512
+  output bits; mean |bias| in brackets; floor
+  0.0117): Salsa r1 0.5000 [0.4758], r2 0.5000
+  [0.3081], r3 0.4963 at output bit 112 [0.0416],
+  r4 0.0137, r5 0.0099, r6 0.0107, r7 0.0118,
+  r8 0.0137, spot r12 0.0128, r20 0.0117; ChaCha
+  r1 0.5000 [0.4704], r2 0.5000 [0.2291], r3 0.0577
+  at bit 107 [0.0038], r4 0.0121, r5 0.0114,
+  r6 0.0132, r7 0.0144, r8 0.0120, spot r12 0.0145,
+  r20 0.0121. Bias death round 4 for BOTH by the
+  stated definition -- but the round-3 values are
+  the story: after 3 rounds Salsa still has a
+  near-deterministic output bit (bias 0.4963, mean
+  |bias| 11x ChaCha's), where ChaCha is down to a
+  residual 0.0577. By round 4 neither stands out at
+  this sample size. Scope: ONE input difference,
+  SINGLE output bits, no parity combinations. The
+  published literature -- Aumasson, Fischer, Khazaei,
+  Meier, Rechberger, "New features of Latin dances"
+  (2008): key recovery on Salsa20/7 and Salsa20/8
+  (and ChaCha6/7) via differential cryptanalysis with
+  neutral bits; Dey-Garai-Maitra (2023) ChaCha7
+  differential-linear distinguisher ~2^207 -- uses
+  chosen differences and enormous data. Cited, not
+  claimed. Nothing here touches Salsa20/20 or
+  ChaCha20 as deployed: Salsa20/12 was the eSTREAM
+  portfolio choice and /20 the margin version; both
+  deployed ciphers keep large round margins beyond
+  anything measured or published against reduced
+  rounds. The honest summary of the comparison is
+  narrow: ChaCha's quarter-round diffuses about one
+  round faster on these instruments, which is a
+  margin-per-round advantage, not a break of Salsa20
+  at any deployed round count.
+- BM/correlation failure at 20 rounds, same seeded
+  key: Salsa weight 0.4987, delta agreement 0.5000,
+  lag max bias 0.0017, LC profile 500->252, 1000->501,
+  2000->1000, 4000->2000, 8000->4001 (~N/2); BM
+  trained on 2,200 bits (LC 1100) predicts next 1,000
+  at 48.1%; input-output max bias 0.0151 (8,192
+  samples); wrong-key match 50.0%. ChaCha same key:
+  BM 50.6%, LC 8000->4000, lag 0.0012, io 0.0175.
+  Identical verdicts: chance.
+- Nonce reuse, same lab-composed messages and crib
+  as ChaCha: Salsa C1 xor C2 = P1 xor P2 byte-exact,
+  crib "SAIL AT FIRST LIGHT" drag recovers
+  " COAST IS DETERIORA" at true offset 16 (score 38
+  vs second 22), known-P1 recovery 100%, wrong-nonce
+  control best score -41, printable 0.32. Protocol
+  failure, not cipher failure, for both ciphers --
+  with the operational difference that Salsa20's
+  64-bit nonce reaches birthday collisions at ~2^32
+  random nonces per key where ChaCha20's 96-bit nonce
+  does not (XSalsa20's 192-bit nonce exists for this
+  reason; keyspace rows in core).
+- Reduced rounds 4/8/12/20: by round 4 both
+  instruments are at their floors for both ciphers;
+  8/12/20 differ only in margin the literature
+  prices, not in anything measurable here. CLI:
+  `enigma salsa demo|encipher|attack|stats|compare`
+  and `enigma chacha compare` (same table). UI:
+  comparison card in the Electronic tab, 100 chunks
+  (avalanche 16+16, bias 32+32, reuse + BM both).
+
 ## Poly1305 + ChaCha20-Poly1305 AEAD, forgery angle only (v0.27.0)
 
 Boyko chose this expansion (2026-12-22) to complete

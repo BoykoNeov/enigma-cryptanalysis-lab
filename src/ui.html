@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Poly1305 forgery / AEAD &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Poly1305</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1403,6 +1403,28 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="chachaAttackBar"></div></div>
 <div class="status" id="chachaAttackStatus">50 chunks: 16 avalanche + 32 bias (rounds 1-8) + nonce reuse + BM failure.</div>
 <div id="chachaAttackOut"></div>
+</div>
+
+
+<div class="card"><h2>Salsa20 vs ChaCha20 &mdash; diffusion/bias comparison, measurement angle only</h2>
+<p><b>Division of labour, stated plainly:</b> construction traces of <b>both</b> Salsa20/20 and ChaCha20 live in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and are deliberately <b>not duplicated here</b>; this card measures what Bernstein's ChaCha quarter-round change bought, with the lab's instruments. Salsa20 (Bernstein 2005, eSTREAM): 256-bit key, 64-bit nonce, 64-bit counter, constants on the diagonal, column/row double rounds with feed-forward addition. Implemented from the Salsa20 specification; anchored to the <b>eSTREAM verified test vectors</b> (256-bit set 1 vector 0, blocks 0 and 3 &mdash; exact in the validation suite; zero/sequential blocks cross-checked against PyCryptodome). Reduced-round SalsaR/ChaChaR count rounds identically (odd R ends on a column round), so Salsa20/8 and Salsa20/12 keep their literature meanings.</p>
+<p><b>Fair-comparison protocol:</b> identical seed (2008), identical trial keys and flipped key bit (512 avalanche trials), identical bias samples (16,384 per round, nonce bit 0 flipped, key unknown; Salsa takes the first 8 bytes of ChaCha's 12-byte nonce, the one adaptation the ciphers force), identical noise floor (3&sigma; of the max over 512 bits = 0.0117) and identical saturation/death definitions. Expect ChaCha ahead at every early round: avalanche saturation round 3 vs Salsa round 4, and at round 3 Salsa still has a near-deterministic output bit (max bias ~0.50) where ChaCha is down to a residual (~0.06) &mdash; both at the noise floor from round 4 <i>for this one difference and single output bits</i>. The published literature (Aumasson et al. 2008 key recovery on <b>Salsa20/8</b>; Dey&ndash;Garai&ndash;Maitra 2023 <b>ChaCha7</b> differential-linear at infeasible cost) is cited, not claimed; deployed Salsa20/20 and ChaCha20 are untouched, both keep large margins. BM/correlation and nonce-reuse verdicts at 20 rounds are the same for both. Chunked with progress and cancel throughout (wide tables scroll inside the card).</p>
+<div class="row">
+<div><label>Seed (shared)</label><input type="number" id="salsaSeed" value="2008" style="width:90px"></div>
+<div><label>Rounds (1-20)</label><input type="number" id="salsaRounds" value="20" min="1" max="20" step="1" style="width:70px"></div>
+<div><label>Message</label><input type="text" id="salsaText" value="HELLO SALSA THIS MESSAGE USES A FRESH NONCE" style="width:300px"></div>
+<button class="act" id="salsaEncBtn">Encipher (Salsa)</button>
+<button class="ghost" id="salsaStatsBtn">Salsa statistics</button></div>
+<div class="status" id="salsaStatus">Encipher a message, load Salsa BM/correlation statistics, or run the side-by-side comparison below. For construction traces of either cipher, see Cryptographer.</div>
+<div id="salsaInfo"></div>
+<div id="salsaStreams"></div>
+<div id="salsaStatsOut"></div>
+<div class="row">
+<button class="act" id="salsaCompareBtn">Run Salsa-vs-ChaCha comparison</button>
+<button class="ghost" id="salsaCompareCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="salsaCompareBar"></div></div>
+<div class="status" id="salsaCompareStatus">100 chunks: avalanche 16+16, bias rounds 1-8 32+32, nonce reuse + BM for both ciphers. Same seed/trials/samples throughout.</div>
+<div id="salsaCompareOut"></div>
 </div>
 
 <div class="card"><h2>Poly1305 + ChaCha20-Poly1305 AEAD &mdash; forgery angle only</h2>
@@ -5355,7 +5377,7 @@ elRenderRegs(null,null,null);
 // Mass-market A5/1 + E0 (v0.23.0): documented/leaked
 // algorithms, published vectors; all numbers from the
 // core via a51_*/e0_* ops, attacks chunked finely.
-let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,polycancel:false};
+let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false};
 function mmRegCells(state,n,taps,mark){
   let cells="";
   for(let b=0;b<n;b++){
@@ -5814,6 +5836,137 @@ $("chachaAttackBtn").onclick=async()=>{
   $("chachaAttackBtn").disabled=false; $("chachaAttackCancel").disabled=true;
 };
 
+
+
+// Salsa20-vs-ChaCha comparison (v0.29.0): construction
+// traces live in Boyko's Cryptographer repo, not here;
+// all numbers from the core via salsa_* / chacha_* ops,
+// identical seed/trials/samples for both ciphers.
+$("salsaEncBtn").onclick=async()=>{
+  const r=await core({op:"salsa_enc",seed:+$("salsaSeed").value||2008,rounds:+$("salsaRounds").value||20,text:$("salsaText").value});
+  const stateRows=r.state.split(";").map(row=>"<tr>"+row.split(" ").map(w=>"<td class='mono'>"+w+"</td>").join("")+"</tr>").join("");
+  $("salsaInfo").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Key (256-bit)</td><td class='mono small'>"+r.key+"</td></tr>"+
+    "<tr><td>Nonce (64-bit) / counter / rounds</td><td class='mono small'>"+r.nonce+" / "+r.counter+" / "+r.rounds+"</td></tr>"+
+    "<tr><td>Round trip</td><td><b>"+r.round_trip+"</b></td></tr>"+
+    "<tr><td>Test vectors</td><td class='mono small'>"+r.vector+"</td></tr></table></div>"+
+    "<p class='small muted'>Initial state only (constants on diagonal | key | nonce | counter) &mdash; the round-by-round trace is in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>"+
+    "<div class='gscroll'><table>"+stateRows+"</table></div>";
+  $("salsaStreams").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>Keystream (hex)</td><td class='mono small'>"+r.keystream_hex+"</td></tr></table></div>";
+  $("salsaStatus").textContent="Enciphered in the core at "+r.rounds+" rounds; eSTREAM vectors above are exact in the validation anchors.";
+};
+$("salsaStatsBtn").onclick=async()=>{
+  $("salsaStatus").textContent="Computing weight/lag bias (200,000 bits), LC profile, BM prediction and input-output correlation in the core…";
+  const r=await core({op:"salsa_stats",seed:+$("salsaSeed").value||2008});
+  const p=r.salsastats.split(",");
+  let html="<h3>Salsa20 keystream statistics + BM/correlation failure</h3><div class='gscroll'><table><tr><th>Weight</th><th>P(z_t=z_t+1)</th><th>Lag max bias (k=1..8)</th><th>BM LC (2,200 bits)</th><th>BM predict % (1,000 bits)</th><th>Wrong-key match %</th><th>Input-output max bias</th></tr>"+
+    "<tr><td>"+p[0]+"</td><td>"+p[1]+"</td><td>"+p[2]+"</td><td>"+p[3]+"</td><td><b>"+p[4]+"</b> (chance 50; Geffe 100)</td><td>"+p[5]+"</td><td>"+p[6]+" ("+p[7]+" samples)</td></tr></table></div>"+
+    "<h3>Linear complexity profile</h3><div class='gscroll'><table><tr><th>Bits</th><th>LC</th><th></th></tr>";
+  for(const row of lzMulti(r,"lc")){
+    const q=row.split(",");
+    html+="<tr><td>"+q[1]+"</td><td><b>"+q[2]+"</b></td><td><div class='tbar'><div style='width:"+Math.min(100,Math.round(100*q[2]/4000))+"%'></div></div></td></tr>";
+  }
+  html+="</table></div><p class='small muted'>LC grows ~N/2 with no plateau, exactly as ChaCha20 measured above. BM has nothing to lock onto in either cipher.</p>";
+  $("salsaStatsOut").innerHTML=html;
+  $("salsaStatus").textContent="Statistics loaded from the core.";
+};
+$("salsaCompareCancel").onclick=()=>{mm.salsacancel=true;};
+$("salsaCompareBtn").onclick=async()=>{
+  mm.salsacancel=false;
+  $("salsaCompareBtn").disabled=true; $("salsaCompareCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const totalChunks=100; let done=0;
+  const progress=label=>{
+    done++;
+    $("salsaCompareBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("salsaCompareStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  const seed=+$("salsaSeed").value||2008;
+  // Avalanche both ciphers: 16 chunks x 32 trials each.
+  const av={salsa:new Array(21).fill(0),chacha:new Array(21).fill(0)};
+  const avTrials={salsa:0,chacha:0};
+  for(const cipher of ["salsa","chacha"]){
+    for(let chunk=0;chunk<=15&&!mm.salsacancel;chunk++){
+      const r=await core({op:cipher+"_attack",seed:seed,chunk:chunk});
+      const sums=r.avalanche_sums.split(",").map(Number);
+      for(let i=0;i<21;i++)av[cipher][i]+=sums[i];
+      avTrials[cipher]+=+r.trials;
+      progress(cipher+" avalanche trials "+(chunk+1)+"/16");
+      await tick();
+    }
+  }
+  let html="";
+  const sat={};
+  if(avTrials.salsa&&avTrials.chacha){
+    html+="<h3>Avalanche: mean output bits flipped of 512 (one key bit, "+avTrials.salsa+" identical trials; ideal 256)</h3><div class='gscroll'><table><tr><th>Rounds</th><th>Salsa</th><th></th><th>ChaCha</th><th></th></tr>";
+    for(let rd=0;rd<=20;rd++){
+      const sm=av.salsa[rd]/avTrials.salsa, cm=av.chacha[rd]/avTrials.chacha;
+      if(sat.salsa===undefined&&sm>=250)sat.salsa=rd;
+      if(sat.chacha===undefined&&cm>=250)sat.chacha=rd;
+      html+="<tr><td>"+rd+"</td><td><b>"+sm.toFixed(1)+"</b></td><td><div class='tbar'><div style='width:"+Math.min(100,Math.round(100*sm/512))+"%'></div></div></td><td><b>"+cm.toFixed(1)+"</b></td><td><div class='tbar'><div style='width:"+Math.min(100,Math.round(100*cm/512))+"%'></div></div></td></tr>";
+    }
+    html+="</table></div><p class='small muted'>Saturation (&ge;250 bits): <b>Salsa round "+sat.salsa+", ChaCha round "+sat.chacha+"</b> &mdash; ChaCha's quarter-round buys about one round of diffusion on identical trials. Mean Hamming is coarse; the bias scan is sharper.</p>";
+  }
+  // Bias both ciphers: rounds 1..8, 4 chunks x 4,096 each.
+  const bias={salsa:{},chacha:{}};
+  for(const cipher of ["salsa","chacha"]){
+    for(let chunk=100;chunk<=131&&!mm.salsacancel;chunk++){
+      const r=await core({op:cipher+"_attack",seed:seed,chunk:chunk});
+      const rd=+r.rounds;
+      if(!bias[cipher][rd])bias[cipher][rd]={counts:new Array(512).fill(0),n:0};
+      const counts=r.bias_counts.split(",").map(Number);
+      for(let i=0;i<512;i++)bias[cipher][rd].counts[i]+=counts[i];
+      bias[cipher][rd].n+=+r.samples;
+      progress(cipher+" bias round "+rd+" samples "+((chunk-100)%4+1)+"/4");
+      await tick();
+    }
+  }
+  const biasRow=(cipher,rd)=>{
+    const b=bias[cipher][rd]; if(!b)return null;
+    let mx=0,mxBit=0,sum=0;
+    for(let i=0;i<512;i++){const v=Math.abs(b.counts[i]/b.n-0.5);sum+=v;if(v>mx){mx=v;mxBit=i;}}
+    return {n:b.n,mx:mx,mxBit:mxBit,mean:sum/512,floor:3/(2*Math.sqrt(b.n))};
+  };
+  const roundsDone=[1,2,3,4,5,6,7,8].filter(rd=>bias.salsa[rd]&&bias.chacha[rd]);
+  if(roundsDone.length){
+    const death={};
+    html+="<h3>Differential bias: max single-bit bias (flip nonce bit 0, key unknown, identical samples)</h3><div class='gscroll'><table><tr><th>Rounds</th><th>Samples</th><th>Salsa max</th><th>at bit</th><th>Salsa mean</th><th>ChaCha max</th><th>at bit</th><th>ChaCha mean</th><th>Noise floor</th></tr>";
+    for(const rd of roundsDone){
+      const a=biasRow("salsa",rd), b=biasRow("chacha",rd);
+      if(death.salsa===undefined&&a.mx<2*a.floor)death.salsa=rd;
+      if(death.chacha===undefined&&b.mx<2*b.floor)death.chacha=rd;
+      html+="<tr><td>"+rd+"</td><td>"+a.n.toLocaleString()+"</td><td><b>"+a.mx.toFixed(4)+"</b></td><td>"+a.mxBit+"</td><td>"+a.mean.toFixed(4)+"</td><td><b>"+b.mx.toFixed(4)+"</b></td><td>"+b.mxBit+"</td><td>"+b.mean.toFixed(4)+"</td><td>"+a.floor.toFixed(4)+"</td></tr>";
+    }
+    html+="</table></div><p class='small muted'>Bias death (first round max &lt; 2&times; noise floor): <b>Salsa round "+death.salsa+", ChaCha round "+death.chacha+"</b>. The difference is round 3: Salsa still has a near-deterministic output bit, ChaCha only a residual. One difference, single bits; Aumasson et al. Salsa20/8 and ChaCha7 differential-linear literature cited, not claimed. Deployed 20-round versions of both untouched.</p>";
+  }
+  for(const cipher of ["salsa","chacha"]){
+    if(mm.salsacancel)break;
+    const r=await core({op:cipher+"_attack",seed:seed,chunk:200});
+    progress(cipher+" nonce-reuse two-time pad");
+    html+="<h3>Nonce reuse = two-time pad ("+cipher+")</h3><div class='gscroll'><table>"+
+      "<tr><td>C1&oplus;C2 = P1&oplus;P2 exact</td><td><b>"+r.identity_exact+"</b></td></tr>"+
+      "<tr><td>Crib drag</td><td>crib <b class='mono'>"+r.crib+"</b> best offset <b>"+r.drag_best_offset+"</b> (true "+r.crib_offset+"), recovered <b class='mono'>"+r.drag_recovered+"</b>, score "+r.drag_score+" vs second "+r.drag_second+"</td></tr>"+
+      "<tr><td>Known P1 payoff / control</td><td>P2 recovered <b>"+r.known_recovery_pct+"%</b>; wrong-nonce control best score "+r.control_score+", printable "+r.control_printable+"</td></tr></table></div>";
+    await tick();
+  }
+  for(const cipher of ["salsa","chacha"]){
+    if(mm.salsacancel)break;
+    const r=await core({op:cipher+"_attack",seed:seed,chunk:201});
+    progress(cipher+" BM/correlation failure");
+    html+="<h3>BM/correlation failure at 20 rounds ("+cipher+")</h3><div class='gscroll'><table><tr><th>Attack</th><th>Result</th></tr>"+
+      "<tr><td>Berlekamp-Massey (2,200 known bits, predict 1,000)</td><td>LC "+r.bm_lc+", prediction <b>"+r.bm_predict_pct+"%</b> (chance 50; Geffe 100)</td></tr>"+
+      "<tr><td>Linear complexity at 8,000 bits</td><td><b>"+r.lc8000+"</b> (~N/2, no plateau)</td></tr>"+
+      "<tr><td>Lag / input-output max bias</td><td>"+r.lag_max_bias+" / "+r.io_max_bias+"</td></tr></table></div>";
+    await tick();
+  }
+  $("salsaCompareBar").style.width=mm.salsacancel?"0%":"100%";
+  $("salsaCompareOut").innerHTML=html;
+  $("salsaCompareStatus").textContent=mm.salsacancel?"Comparison cancelled (partial results above).":"Comparison complete.";
+  $("salsaCompareBtn").disabled=false; $("salsaCompareCancel").disabled=true;
+};
 
 // Poly1305 forgery angle (v0.27.0, general root finding v0.28.0): construction trace
 // lives in Boyko's Cryptographer repo, not here; all

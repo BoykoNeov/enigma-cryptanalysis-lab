@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.28.0
+# Enigma + Cryptanalysis Lab v0.29.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -112,7 +112,13 @@ only (RFC 8439 vectors exact; avalanche saturating by
 round 3, reduced-round differential bias dying after
 round 3 at stated samples, Berlekamp-Massey and
 correlation instruments failing at chance, nonce
-reuse as an exact two-time pad), and Poly1305
+reuse as an exact two-time pad), Salsa20 measured
+against ChaCha20 on identical seeds/trials/samples
+(eSTREAM vectors exact; avalanche saturation round 4
+vs ChaCha round 3, round-3 differential bias 0.4963
+vs 0.0577, both at the noise floor from round 4;
+BM/correlation and nonce-reuse verdicts identical at
+20 rounds), and Poly1305
 measured from the forgery angle only, completing the
 ChaCha20-Poly1305 AEAD attack story (RFC 8439 vectors
 exact; one-time-key reuse recovering r by general
@@ -145,7 +151,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (194 with --hill, 191 without)
+enigma validate [--hill]     validation anchors (199 with --hill, 196 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -273,7 +279,7 @@ enigma comp128 demo|encipher|attack|stats [--seed N]
                                COMP128-1 A3/A8: Ki+RAND ->
                                SRES+Kc, Kc truncated to
                                54 bits; birthday + enum.
-enigma chacha demo|encipher|attack|stats
+enigma chacha demo|encipher|attack|stats|compare
     [--seed N --text TEXT --rounds N]
                                ChaCha20 ATTACK ANGLE only:
                                avalanche, reduced-round
@@ -281,6 +287,15 @@ enigma chacha demo|encipher|attack|stats
                                nonce-reuse two-time pad.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
+enigma salsa demo|encipher|attack|stats|compare
+    [--seed N --text TEXT --rounds N]
+                               Salsa20 MEASUREMENT angle +
+                               Salsa-vs-ChaCha comparison
+                               (same seeds/trials/samples;
+                               `enigma chacha compare` is
+                               the same table). Construction
+                               traces: Boyko's Cryptographer
+                               repo (not here)
 enigma poly1305 demo|encipher|attack|stats
     [--seed N --text TEXT]   (alias aead)
                                Poly1305 FORGERY angle +
@@ -520,6 +535,17 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   Geffe/A5/1/ChaCha20 contrast table). Construction
   trace deliberately absent: see
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
+- `src/salsa.rs` -- Salsa20 measurement angle +
+  Salsa-vs-ChaCha diffusion/bias comparison
+  (Bernstein 2005 specification implemented from
+  spec, eSTREAM vectors exact, PyCryptodome
+  cross-checked; identical seed/trials/samples to
+  ChaCha instruments: avalanche saturation round 4
+  vs 3, round-3 bias 0.4963 vs 0.0577, bias death
+  round 4 both, BM/correlation failure and nonce
+  reuse for both). Construction traces deliberately
+  absent: see
+  [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/poly1305.rs` -- Poly1305 + ChaCha20-Poly1305
   AEAD forgery angle only (RFC 8439 implemented from
   the standard, vectors exact and OpenSSL
@@ -561,11 +587,12 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Poly1305 tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
   hinge, birthday and enumeration attacks, ChaCha
-  avalanche/bias charts + reuse demo, Poly1305/AEAD
+  avalanche/bias charts + reuse demo, Salsa-vs-ChaCha
+  comparison card (100 chunks, both ciphers), Poly1305/AEAD
   seal + bound/contrast panels, chunked key-reuse /
   compound-break / tag-guessing attacks, cross-link
   to Cryptographer for construction). Every number it shows comes
@@ -575,7 +602,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 194/194 anchors (191/191 without), including the published vector
+`enigma validate --hill`: 199/199 anchors (196/196 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -922,6 +949,30 @@ verbatim code from Boyko's Cryptographer repo (BNCL),
 whose ChaCha20 construction trace this lab
 deliberately does not duplicate -- cross-linked
 instead.
+Salsa-vs-ChaCha anchors (v0.29.0, measurement angle
+only): eSTREAM/ECRYPT Salsa20/20 256-bit set 1
+vector 0 exact (blocks 0 and 3), zero/sequential
+blocks cross-checked against PyCryptodome identical,
+spec quarter-round example exact, round-trip at
+every round count 1..20; identical seed 2008 trials:
+avalanche mean flipped bits Salsa 15.6/111.8/234.5
+at rounds 1/2/3 (saturation round 4) vs ChaCha
+28.7/187.7/255.8 (saturation round 3), both ~256
+at 20; differential bias max Salsa 0.5000/0.5000/
+0.4963 at rounds 1/2/3 (mean |bias| 0.0416 at r3)
+vs ChaCha 0.5000/0.5000/0.0577 (mean 0.0038), both
+below 2x the 0.0117 noise floor from round 4
+(16,384 samples, nonce bit 0, single output bits;
+Aumasson et al. Salsa20/8 and ChaCha7 literature
+cited not claimed; deployed 20-round versions of
+both untouched); Salsa LC 8000->4001 (~N/2), BM
+prediction 48.1% from 2,200 known bits, lag bias
+0.0017, input-output bias 0.0151, nonce-reuse xor
+identity byte-exact with crib-drag recovery at the
+true offset and wrong-nonce control. Provenance:
+implemented from Bernstein's Salsa20 specification
+(2005); construction traces of both ciphers stay in
+Boyko's Cryptographer repo -- cross-linked instead.
 Poly1305 anchors (v0.27.0, forgery angle only):
 RFC 8439 vectors exact (2.5.2 Poly1305 tag
 a8061dc1...0127a9, 2.8.2 AEAD ciphertext
