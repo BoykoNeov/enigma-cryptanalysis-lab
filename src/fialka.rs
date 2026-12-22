@@ -59,33 +59,44 @@
 //!   a 3-cycle. The 3-cycle breaks reciprocity: coding and
 //!   decoding are different switch positions, the 3-cycle
 //!   running in reverse for decoding. Modelled exactly so.
-//! * WIRING PROVENANCE (v0.18.0, Boyko chose the published-
-//!   series transcription): rotor wiring and pin positions
-//!   were country-specific series (68 USSR, 3K Poland, 4K DDR,
-//!   5K Hungary, 6K Czechoslovakia). The Polish 3K and
-//!   Czechoslovak 6K series are now PUBLISHED data in this
-//!   lab, cross-checked two independent ways (see Series
-//!   below): the normal wiring transforms exactly into the
-//!   published reversed-maze tables (600/600 contacts), and
-//!   the pin positions reproduce Crypto Museum's published
-//!   20-step tables for both machines exactly. The fixed
-//!   keyboard/card-reader mapping, entry disc and reflector
-//!   pairs/3-cycle are likewise published and used for the
-//!   published series, with the documented conventions:
-//!   encipher first, step after; electrical displacement
-//!   window + ring - core; flipped core = mirrored inverse
-//!   -W^-1(-x); blocking pin sensed pre-step at the drive
-//!   cog (contact 18 even chain / 21 odd chain at window A,
-//!   ring A). The 68 and 5K series remain published only as
-//!   table images/XML that this lab could not obtain in
-//!   checkable text form, 4K has no surviving rotors and 7K
-//!   is unknown, so no wiring is claimed for them; the old
-//!   seeded reconstruction stays available as the labelled
-//!   "lab" series, unchanged, so earlier numbers remain
-//!   reproducible. The punched card is a daily-key item and
-//!   is seeded in every series. NumLock/numbers mode, print
-//!   head, tape punch and indicator procedure are not
-//!   modelled (stated scope).
+//! * WIRING PROVENANCE (v0.18.0 Polish 3K / Czechoslovak 6K;
+//!   v0.37.0 Soviet 68 / Hungarian 5K, Boyko chose both):
+//!   rotor wiring and pin positions were country-specific
+//!   series (68 USSR, 3K Poland, 4K DDR, 5K Hungary, 6K
+//!   Czechoslovakia). All four recovered series are now
+//!   PUBLISHED data in this lab. 3K/6K were cross-checked
+//!   two independent ways: flipped cores reproduce the
+//!   published reversed-maze tables (600/600 contacts) and
+//!   pins reproduce Crypto Museum's published 20-step
+//!   tables exactly. 68/5K come from Crypto Museum's XML
+//!   files for simulator authors (fialka_xml.zip v0.10,
+//!   25 Dec 2017; Wheels/68.xml, 5K.xml, Reuvers & Simons),
+//!   accepted only after the XML interpretation was
+//!   validated by exact agreement of its 3K/6K wiring/pins
+//!   (and keyboard/entry/reflector) with the lab's existing
+//!   published data, and the 68/5K pins then reproduced
+//!   Crypto Museum's published 20-step tables for the
+//!   Russian (rus.htm) and Hungarian (hu.htm) machines
+//!   exactly, pin counts in the documented set. No
+//!   reversed-maze table is published for 68/5K, so no
+//!   flipped-core cross-check is claimed for them; the
+//!   flipped transform is the same documented mirrored
+//!   inverse. The fixed keyboard/card-reader mapping,
+//!   entry disc and reflector pairs/3-cycle are likewise
+//!   published and shared by all published series, with
+//!   the documented conventions: encipher first, step
+//!   after; displacement window + ring - core; flipped
+//!   core = mirrored inverse -W^-1(-x); blocking pin
+//!   sensed pre-step at the drive cog (contact 18 even
+//!   chain / 21 odd chain at window A, ring A). 4K has no
+//!   surviving rotors and 7K is unknown, so no wiring is
+//!   claimed for them; the old seeded reconstruction
+//!   stays available as the labelled "lab" series,
+//!   unchanged, so earlier numbers remain reproducible.
+//!   The punched card is a daily-key item and is seeded in
+//!   every series. NumLock/numbers mode, print head, tape
+//!   punch and indicator procedure are not modelled
+//!   (stated scope).
 //!
 //! Attack scope, honestly: wiring assumed known (captured
 //! machine / published series). Component searches are exact
@@ -238,6 +249,9 @@ pub fn russian_score(text: &[u8]) -> f64 {
 
 /// Which rotor series the machine carries. `Polish3K` and
 /// `Czech6K` are published wiring/pin data (v0.18.0);
+/// `Soviet68` and `Hungarian5K` are published wiring/pin
+/// data from Crypto Museum's simulator XML (v0.37.0,
+/// validated as described in the module header);
 /// `LabSeeded` is the original seeded reconstruction, kept
 /// unchanged and labelled. Default everywhere is Polish3K.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,6 +259,8 @@ pub enum Series {
     LabSeeded,
     Polish3K,
     Czech6K,
+    Soviet68,
+    Hungarian5K,
 }
 
 impl Series {
@@ -252,6 +268,8 @@ impl Series {
         match text.to_ascii_lowercase().as_str() {
             "lab" | "seeded" => Series::LabSeeded,
             "6k" | "czech" | "cz" => Series::Czech6K,
+            "68" | "ussr" | "soviet" | "ru" | "russian" => Series::Soviet68,
+            "5k" | "hungarian" | "hu" | "hungary" => Series::Hungarian5K,
             _ => Series::Polish3K,
         }
     }
@@ -260,6 +278,8 @@ impl Series {
             Series::LabSeeded => "lab",
             Series::Polish3K => "3k",
             Series::Czech6K => "6k",
+            Series::Soviet68 => "68",
+            Series::Hungarian5K => "5k",
         }
     }
     pub fn label(self) -> &'static str {
@@ -267,6 +287,8 @@ impl Series {
             Series::LabSeeded => "lab series (seeded reconstruction)",
             Series::Polish3K => "Polish 3K series (published wiring + pins)",
             Series::Czech6K => "Czechoslovak 6K series (published wiring + pins)",
+            Series::Soviet68 => "Soviet 68 series (published wiring + pins)",
+            Series::Hungarian5K => "Hungarian 5K series (published wiring + pins)",
         }
     }
     pub fn published(self) -> bool {
@@ -313,9 +335,26 @@ pub struct FialkaWiring {
 // 600 contacts; (b) the pin positions reproduce Crypto
 // Museum's published 20-step tables for the Polish and Czech
 // machines exactly; (c) pin counts match the published
-// per-rotor counts. The 68 (USSR) and 5K (Hungary) series
-// are published only as table images/XML and could not be
-// obtained in checkable text form, so they are not claimed.
+// per-rotor counts. The 68 (USSR) and 5K (Hungary) tables
+// below (v0.37.0) are transcribed from Crypto Museum's XML
+// files for simulator authors (fialka_xml.zip v0.10,
+// 25 Dec 2017; Wheels/68.xml auth Reuvers & Simons dated
+// 2017-07-05, Wheels/5K.xml dated 2014-07-05; factual
+// values with attribution). XML interpretation (wheel
+// id 1..10 = rotor A..K, w id = input contact, s = output
+// contact, p="true" = blocking pin at that contact) was
+// validated before use: the XML 3K/6K wiring and pins
+// match the lab's existing published tables exactly
+// (300/300 contacts and every pin, both series), and the
+// XML machine file's keyboard/entry/reflector match the
+// lab's published fixed wiring exactly. The 68/5K pins
+// then reproduce Crypto Museum's published 20-step tables
+// (m125_3/rus.htm, m125_3/hu.htm, accessed 2026-12-22)
+// exactly -- the anchors re-run that check -- and every
+// pin count lies in the documented set {7,11,13,17,19,23}.
+// No reversed-maze table is published for 68/5K, so the
+// flipped-core transform is not independently
+// cross-checked for those two series (stated, not claimed).
 const WIRING_3K: [[u8; ROTORS]; N] = [
     [23, 3, 20, 16, 18, 9, 7, 29, 5, 20],
     [22, 24, 5, 21, 15, 14, 9, 27, 19, 24],
@@ -474,6 +513,98 @@ const PINS_6K: [&[u8]; ROTORS] = [
     &[1, 2, 3, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27, 29, 30],
 ];
 
+const WIRING_68: [[u8; ROTORS]; N] = [
+    [4, 15, 5, 20, 5, 27, 26, 8, 18, 10],
+    [9, 23, 25, 23, 20, 18, 30, 26, 17, 8],
+    [7, 29, 14, 18, 8, 2, 29, 16, 5, 24],
+    [27, 5, 4, 21, 10, 5, 3, 12, 12, 27],
+    [19, 8, 29, 13, 4, 16, 16, 24, 2, 2],
+    [22, 18, 1, 15, 14, 10, 6, 7, 28, 5],
+    [24, 30, 27, 12, 23, 19, 14, 22, 26, 7],
+    [30, 10, 13, 1, 27, 29, 11, 10, 19, 11],
+    [3, 28, 22, 19, 30, 28, 10, 21, 16, 4],
+    [5, 14, 16, 26, 24, 12, 24, 27, 23, 6],
+    [2, 26, 7, 17, 9, 9, 2, 15, 20, 12],
+    [18, 11, 11, 30, 13, 4, 5, 9, 3, 30],
+    [11, 21, 20, 7, 6, 26, 22, 4, 29, 23],
+    [1, 4, 15, 25, 26, 21, 19, 14, 24, 18],
+    [20, 20, 30, 14, 12, 25, 12, 18, 15, 26],
+    [23, 13, 2, 10, 1, 1, 25, 25, 10, 15],
+    [26, 25, 19, 29, 11, 11, 21, 5, 22, 29],
+    [14, 12, 26, 8, 25, 6, 20, 13, 21, 13],
+    [29, 24, 17, 9, 2, 7, 27, 29, 7, 3],
+    [28, 3, 23, 4, 7, 20, 8, 6, 9, 25],
+    [10, 2, 3, 22, 17, 17, 13, 2, 8, 28],
+    [15, 17, 10, 5, 3, 15, 4, 20, 4, 16],
+    [6, 9, 24, 27, 16, 13, 9, 11, 27, 1],
+    [21, 22, 8, 16, 18, 30, 28, 17, 14, 22],
+    [25, 1, 12, 2, 28, 22, 1, 1, 1, 14],
+    [16, 19, 18, 6, 21, 24, 15, 23, 25, 9],
+    [8, 7, 6, 11, 29, 14, 7, 19, 11, 21],
+    [13, 16, 9, 28, 15, 23, 18, 3, 13, 20],
+    [17, 6, 28, 24, 19, 8, 23, 28, 30, 19],
+    [12, 27, 21, 3, 22, 3, 17, 30, 6, 17],
+];
+
+const PINS_68: [&[u8]; ROTORS] = [
+    &[2, 3, 5, 8, 10, 11, 13, 14, 15, 18, 19, 22, 23, 24, 27, 28, 29],
+    &[1, 3, 4, 5, 6, 8, 9, 12, 13, 14, 15, 16, 18, 19, 20, 21, 23, 24, 25, 26, 27, 29, 30],
+    &[5, 8, 10, 14, 17, 19, 22, 23, 24, 26, 27],
+    &[2, 4, 5, 6, 7, 9, 10, 12, 13, 14, 15, 16, 18, 21, 22, 23, 27, 29, 30],
+    &[3, 4, 6, 7, 11, 13, 22],
+    &[1, 7, 9, 10, 11, 12, 15, 17, 18, 19, 20, 21, 24, 25, 28, 29, 30],
+    &[1, 2, 3, 4, 9, 13, 15, 16, 22, 23, 25, 26, 28],
+    &[6, 10, 18, 20, 25, 26, 29],
+    &[2, 7, 8, 9, 10, 12, 20, 24, 25, 28, 29],
+    &[2, 3, 5, 6, 7, 12, 14, 15, 17, 23, 26],
+];
+
+const WIRING_5K: [[u8; ROTORS]; N] = [
+    [13, 6, 25, 23, 16, 10, 21, 24, 17, 2],
+    [11, 19, 15, 3, 22, 6, 30, 17, 9, 12],
+    [10, 22, 28, 24, 9, 8, 26, 11, 2, 5],
+    [15, 1, 7, 13, 2, 20, 3, 20, 4, 8],
+    [1, 21, 19, 4, 6, 23, 16, 30, 20, 13],
+    [20, 13, 18, 26, 5, 27, 28, 29, 27, 29],
+    [24, 28, 14, 18, 1, 26, 20, 19, 16, 10],
+    [2, 26, 10, 15, 12, 4, 9, 10, 10, 19],
+    [4, 30, 24, 11, 4, 29, 25, 7, 21, 25],
+    [9, 10, 6, 6, 17, 18, 1, 21, 7, 24],
+    [27, 9, 16, 29, 14, 17, 7, 6, 15, 16],
+    [17, 7, 9, 22, 21, 21, 17, 18, 29, 7],
+    [26, 12, 4, 25, 18, 24, 10, 2, 26, 22],
+    [3, 23, 20, 7, 15, 11, 6, 1, 25, 27],
+    [12, 17, 3, 9, 28, 14, 27, 5, 18, 26],
+    [8, 24, 27, 21, 27, 28, 23, 13, 14, 28],
+    [5, 25, 22, 20, 8, 1, 12, 27, 11, 30],
+    [16, 8, 5, 2, 11, 5, 2, 12, 30, 6],
+    [19, 20, 8, 14, 29, 13, 22, 15, 22, 4],
+    [22, 16, 29, 17, 3, 12, 24, 25, 12, 9],
+    [23, 4, 1, 19, 25, 22, 14, 4, 28, 11],
+    [28, 2, 12, 30, 10, 3, 11, 23, 23, 18],
+    [14, 15, 21, 8, 19, 16, 8, 14, 13, 17],
+    [25, 5, 23, 10, 26, 19, 4, 28, 8, 23],
+    [18, 18, 17, 12, 23, 7, 19, 9, 1, 1],
+    [6, 29, 26, 1, 13, 9, 5, 3, 6, 3],
+    [30, 3, 13, 16, 24, 25, 13, 26, 5, 14],
+    [29, 27, 2, 28, 20, 30, 15, 16, 3, 20],
+    [7, 11, 30, 5, 7, 2, 29, 8, 24, 15],
+    [21, 14, 11, 27, 30, 15, 18, 22, 19, 21],
+];
+
+const PINS_5K: [&[u8]; ROTORS] = [
+    &[1, 2, 3, 4, 6, 10, 11, 14, 15, 19, 26],
+    &[4, 6, 8, 11, 14, 16, 23],
+    &[1, 5, 11, 16, 23, 28, 29],
+    &[2, 4, 11, 16, 18, 21, 28],
+    &[2, 4, 6, 8, 12, 13, 14, 18, 21, 23, 28],
+    &[4, 5, 6, 7, 10, 14, 17, 22, 25, 28, 29],
+    &[1, 6, 7, 10, 11, 12, 14, 18, 21, 22, 25, 29, 30],
+    &[1, 2, 4, 6, 8, 9, 10, 11, 13, 14, 16, 17, 19, 22, 23, 24, 25, 28, 29],
+    &[2, 3, 6, 7, 10, 11, 12, 13, 15, 18, 22, 23, 24, 25, 28, 29, 30],
+    &[3, 4, 7, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23, 26, 27, 29, 30],
+];
+
 /// Published fixed keyboard -> card-reader mapping, 0-based
 /// (Crypto Museum Fialka wiring page; Hafting simulator
 /// configuration agrees). Keyboard order is the ring alphabet.
@@ -525,6 +656,8 @@ pub fn wiring_for(series: Series, seed: u64) -> FialkaWiring {
         Series::LabSeeded => generate_wiring(seed),
         Series::Polish3K => published_wiring(series, &WIRING_3K, &PINS_3K),
         Series::Czech6K => published_wiring(series, &WIRING_6K, &PINS_6K),
+        Series::Soviet68 => published_wiring(series, &WIRING_68, &PINS_68),
+        Series::Hungarian5K => published_wiring(series, &WIRING_5K, &PINS_5K),
     }
 }
 
@@ -566,7 +699,8 @@ pub fn reversed_table(series: Series) -> Option<&'static [[u8; ROTORS]; N]> {
     match series {
         Series::Polish3K => Some(&REVERSED_3K),
         Series::Czech6K => Some(&REVERSED_6K),
-        Series::LabSeeded => None,
+        // No reversed-maze table is published for 68/5K.
+        Series::Soviet68 | Series::Hungarian5K | Series::LabSeeded => None,
     }
 }
 
@@ -574,11 +708,15 @@ pub fn reversed_table(series: Series) -> Option<&'static [[u8; ROTORS]; N]> {
 /// A..K, basic setting, start AAAAAAAAAA, window positions
 /// after each of 20 steps (row 0 = start). Factual values
 /// transcribed from cryptomuseum.com/crypto/fialka/m125_3/
-/// pol.htm and cz.htm (accessed 2026-12-21).
+/// pol.htm and cz.htm (accessed 2026-12-21) and rus.htm /
+/// hu.htm (accessed 2026-12-22; step-20 windows 68
+/// БЛДЫЕЙМАХА, 5K ВЛГСЕФИЧХЮ).
 pub fn published_step_table(series: Series) -> Option<&'static [&'static str; 21]> {
     match series {
         Series::Polish3K => Some(&STEP_TABLE_3K),
         Series::Czech6K => Some(&STEP_TABLE_6K),
+        Series::Soviet68 => Some(&STEP_TABLE_68),
+        Series::Hungarian5K => Some(&STEP_TABLE_5K),
         Series::LabSeeded => None,
     }
 }
@@ -597,6 +735,22 @@ const STEP_TABLE_6K: [&str; 21] = [
     "АХБШВЮИЯЛЯ", "АФБШВЮКЯМЯ", "АУБЧВЮКЯНЯ", "БТВЧГЮЛЯОЯ", "БСВЦГЮМЯПЯ",
     "БРВХГЬМЮРЮ", "БПВФГЬМЮСЮ", "БОВУГЬНЮТЮ", "БНВТГЬОЮУЮ", "БМВСДЫПЮФЮ",
     "ВЛГСЕЫРЮХЮ",
+];
+
+const STEP_TABLE_68: [&str; 21] = [
+    "АААААААААА", "БЙБАБАБАБА", "БЯБЙБАВАВА", "БЮБЙБАГАГА", "БЬБЙБАГАДА",
+    "БЫБЙБАГАЕА", "БЩБЙВАДАЖА", "БШБЙВАЕАЗА", "БЧБЯВЙЕАИА", "БЦБЮВЙЕАКА",
+    "БХБЮВЙЖАЛА", "БФВЮГЙЗАМА", "БУВЬГЙЗАНА", "БТВЬГЙИАОА", "БСГЬДЙКАПА",
+    "БРДЬЕЙЛАРА", "БПДЬЕЙМАСА", "БОДЫЕЙМАТА", "БНДЫЕЙМАУА", "БМДЫЕЙМАФА",
+    "БЛДЫЕЙМАХА",
+];
+
+const STEP_TABLE_5K: [&str; 21] = [
+    "АААААААААА", "АЙАЙААБАБА", "АЯАЯАЙБЙВЙ", "АЮАЯАЙБЙГЙ", "АЬАЮАЙБЙДЙ",
+    "АЫАЮАЙБЙЕЙ", "АЩАЬАЯВЙЖЙ", "АШАЫБЮГЯЗЙ", "АЧАЫБЮГЯИЙ", "АЦАЩБЬГЮКЙ",
+    "АХАШБЫГЮЛЙ", "БФБШВЫДЮМЙ", "БУБЧВЫДЮНЙ", "БТБЧВЫДЮОЙ", "БСБЦВЩЕЬПЯ",
+    "БРБЦГЩЖЬРЯ", "БПБХГШЖЫСЯ", "БОБФГЧЖЩТЯ", "ВНВУДЦЗЩУЯ", "ВМГТЕХИШФЮ",
+    "ВЛГСЕФИЧХЮ",
 ];
 
 /// Simulate the published step-table setup for a series:

@@ -190,9 +190,17 @@ fn published_series_wiring_permutations_and_pin_counts() {
     for (series, counts) in [
         (fk::Series::Polish3K, [13, 17, 7, 23, 7, 13, 23, 7, 17, 13]),
         (fk::Series::Czech6K, [19, 11, 7, 19, 7, 17, 17, 11, 7, 23]),
+        // v0.37.0: Crypto Museum XML (validated against the
+        // 3K/6K data above before use).
+        (fk::Series::Soviet68, [17, 23, 11, 19, 7, 17, 13, 7, 11, 11]),
+        (fk::Series::Hungarian5K, [11, 7, 7, 7, 11, 11, 13, 19, 17, 19]),
     ] {
         let w = fk::wiring_for(series, 0);
         assert_eq!(w.pin_counts, counts, "{series:?} pin counts");
+        assert!(
+            counts.iter().all(|c| fk::PIN_COUNTS.contains(c)),
+            "{series:?} pin counts in documented set"
+        );
         for rotor in 0..10 {
             let mut seen = [false; 30];
             for &c in w.cores[rotor].iter() {
@@ -243,7 +251,12 @@ fn published_flipped_cores_match_reversed_maze_tables() {
 
 #[test]
 fn published_twenty_step_tables_exact() {
-    for series in [fk::Series::Polish3K, fk::Series::Czech6K] {
+    for series in [
+        fk::Series::Polish3K,
+        fk::Series::Czech6K,
+        fk::Series::Soviet68,
+        fk::Series::Hungarian5K,
+    ] {
         let got = fk::step_table(series);
         let expected = fk::published_step_table(series).unwrap();
         assert_eq!(got.len(), 21);
@@ -255,7 +268,12 @@ fn published_twenty_step_tables_exact() {
 
 #[test]
 fn published_series_round_trip_both_modes() {
-    for series in [fk::Series::Polish3K, fk::Series::Czech6K] {
+    for series in [
+        fk::Series::Polish3K,
+        fk::Series::Czech6K,
+        fk::Series::Soviet68,
+        fk::Series::Hungarian5K,
+    ] {
         for seed in [1956u64, 1968, 1978] {
             for adjustable in [true, false] {
                 let d = fk::demo_series(seed, 600, adjustable, series);
@@ -289,9 +307,35 @@ fn published_reflector_structure() {
         assert_eq!(w.reflector[a - 1] as usize, b - 1);
         assert_eq!(w.reflector[b - 1] as usize, a - 1);
     }
-    // Identical reflector on both published series.
-    let w6 = fk::wiring_for(fk::Series::Czech6K, 0);
-    assert_eq!(w.reflector, w6.reflector);
-    assert_eq!(w.keyboard, w6.keyboard);
-    assert_eq!(w.entry, w6.entry);
+    // Identical fixed wiring on all published series.
+    for series in [
+        fk::Series::Czech6K,
+        fk::Series::Soviet68,
+        fk::Series::Hungarian5K,
+    ] {
+        let other = fk::wiring_for(series, 0);
+        assert_eq!(w.reflector, other.reflector, "{series:?}");
+        assert_eq!(w.keyboard, other.keyboard, "{series:?}");
+        assert_eq!(w.entry, other.entry, "{series:?}");
+        // No reversed-maze table published for 68/5K: the
+        // flipped transform is documented, not cross-checked.
+        if series != fk::Series::Czech6K {
+            assert!(fk::reversed_table(series).is_none());
+        }
+    }
+}
+
+#[test]
+fn series_parse_ids_and_default() {
+    assert_eq!(fk::Series::parse("68"), fk::Series::Soviet68);
+    assert_eq!(fk::Series::parse("5K"), fk::Series::Hungarian5K);
+    assert_eq!(fk::Series::parse("3k"), fk::Series::Polish3K);
+    assert_eq!(fk::Series::parse("6k"), fk::Series::Czech6K);
+    assert_eq!(fk::Series::parse("lab"), fk::Series::LabSeeded);
+    // Default stays Polish 3K.
+    assert_eq!(fk::Series::parse(""), fk::Series::Polish3K);
+    assert_eq!(fk::Series::Soviet68.id(), "68");
+    assert_eq!(fk::Series::Hungarian5K.id(), "5k");
+    assert!(fk::Series::Soviet68.published());
+    assert!(fk::Series::Hungarian5K.published());
 }

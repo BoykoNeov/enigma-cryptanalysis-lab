@@ -220,7 +220,7 @@ fn usage() {
                                     not recovered. AES/GCM\n  \
                                     trace: Boyko's\n  \
                                     Cryptographer repo\n  \
-         enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
+         enigma fialka demo|encipher|attack|stats|steptable [--series 68|3k|5k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
             --restarts N --iters N --trials N]\n  \
                                     Fialka M-125 (Soviet): 10\n  \

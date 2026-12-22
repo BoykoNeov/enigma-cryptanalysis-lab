@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.36.0
+# Enigma + Cryptanalysis Lab v0.37.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -38,10 +38,13 @@ SIGABA crib search unique only with stepping known, and
 Fialka M-125 (Soviet ten-rotor 30-contact machine, daily
 punched-card full permutation, blocking-pin two-chain
 stepping, magic-circuit reflector with self-encipherment;
-PROTON-2 adjustable + fixed rotor modes; Polish 3K and
-Czechoslovak 6K series published wiring/pins, cross-checked
-against the reversed-maze and 20-step tables exactly, plus
-a labelled seeded lab series) with component/crib searches
+PROTON-2 adjustable + fixed rotor modes; Soviet 68,
+Polish 3K, Hungarian 5K and Czechoslovak 6K series
+published wiring/pins -- 3K/6K cross-checked against the
+reversed-maze and 20-step tables exactly, 68/5K from
+Crypto Museum's simulator XML validated against the
+3K/6K data and both published 20-step tables exactly --
+plus a labelled seeded lab series) with component/crib searches
 exact and joint annealing measured failing, and the CCM Combined Cipher
 Machine (the Typex/SIGABA interop adaptor basket: same
 five cam-stepped rotors in both hosts, cross-host traffic
@@ -233,7 +236,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (234 with --hill, 231 without)
+enigma validate [--hill]     validation anchors (237 with --hill, 234 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -451,7 +454,7 @@ enigma gcm demo|encipher|attack|stats
                                Cryptographer repo
 enigma fialka demo|encipher|attack|stats|steptable
     [--seed N --len N --text TEXT --fixed
-     --series 3k|6k|lab
+     --series 68|3k|5k|6k|lab
      --restarts N --iters N --trials N]
                                Fialka M-125: 10 rotors x 30
                                contacts, punched-card
@@ -614,8 +617,9 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   permutation, PROTON-2 adjustable cores + fixed mode,
   blocking-pin two-chain stepping with opposite directions,
   magic-circuit reflector: 13 pairs + 3-cycle + isolated
-  contact 13, coding/decoding distinct; 3K/6K published
-  wiring/pins/fixed wiring, lab series seeded, card seeded
+  contact 13, coding/decoding distinct; 68/3K/5K/6K
+  published wiring/pins/fixed wiring, lab series seeded,
+  card seeded
   daily key), stepping statistics vs
   chain theory, keyspace accounting (card 30! log10 32.42),
   component/crib searches exact, annealing measured failing.
@@ -809,7 +813,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   variant selector: Typex five wheels + notch strips +
   signal path + attack/contrast panels, SIGABA three banks +
   stepping-maze chips + statistics/crib/annealing panels,
-  Fialka series selector (3K/6K published, lab seeded) +
+  Fialka series selector (68/3K/5K/6K published, lab seeded) +
   ten wheels + pin strips + 30x30 card diagram +
   signal path + statistics/attack/crib panels, Nema/KL-7 tab
   with variant selector: ten-wheel strip + signal path /
@@ -851,7 +855,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 234/234 anchors (231/231 without), including the published vector
+`enigma validate --hill`: 237/237 anchors (234/234 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1021,10 +1025,26 @@ pin counts, flipped cores reproduce the published
 reversed-maze tables 600/600, both published 20-step tables
 reproduced exactly, round-trip + attack numbers under
 published wiring (anneal 3K 4.5/4.2%, 6K 3.8/4.3% at 600
-chars). Wiring provenance: 3K/6K published and verified as
-above; 68/5K published only as table images/XML, not
-obtained checkably, so the seeded lab series stands in,
-labelled (see docs/MODEL.md provenance table).
+chars). 68/5K anchors (v0.37.0): wirings are permutations
+with pin counts 68 17/23/11/19/7/17/13/7/11/11 and 5K
+11/7/7/7/11/11/13/19/17/19 (documented set), fixed
+keyboard/entry/reflector identical to 3K, both published
+20-step tables reproduced exactly (step-20 68
+БЛДЫЕЙМАХА, 5K ВЛГСЕФИЧХЮ), round-trip exact both modes,
+mean stepping 68 3.54 / 5K 4.42 per letter (3K 3.49, 6K
+3.58), self-rate 0.0360/0.0377, component exact, anneal
+68 3.8/4.2% and 5K 3.8/3.2% at 600 chars, crib unique at
+6 chars both. Wiring provenance: all four recovered
+series published and verified as above -- 68/5K from
+Crypto Museum's XML for simulator authors
+(fialka_xml.zip v0.10, Reuvers & Simons), its
+interpretation validated by exact agreement of the XML
+3K/6K wiring/pins and machine fixed wiring with the
+lab's existing published data before use; no
+reversed-maze table is published for 68/5K, so no
+flipped-core cross-check is claimed for them; 4K no
+surviving rotors, 7K unknown, seeded lab series labelled
+(see docs/MODEL.md provenance table).
 
 CCM anchors: cross-host interop exact both directions
 (Typex-host cipher byte-identical to SIGABA-host, each

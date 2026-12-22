@@ -1203,13 +1203,15 @@ scope, stated.
 
 ## Fialka M-125 (the Soviet machine)
 
-Boyko chose Fialka for v0.15.0, and the published-series
-wiring transcription for v0.18.0. M-125-3 class modelled
-with PROTON-2 adjustable rotors, fixed-rotor mode for the
-pre-1978 machine; one tab with a rotor-series selector
-(Polish 3K published, default; Czechoslovak 6K published;
-lab series seeded), CLI `enigma fialka
-demo|encipher|attack|stats|steptable [--series 3k|6k|lab]`. Russian plaintext/scorer: a
+Boyko chose Fialka for v0.15.0, the published-series
+wiring transcription for v0.18.0, and the Soviet 68 /
+Hungarian 5K published wiring for v0.37.0. M-125-3 class
+modelled with PROTON-2 adjustable rotors, fixed-rotor
+mode for the pre-1978 machine; one tab with a rotor-series
+selector (Soviet 68, Polish 3K default, Hungarian 5K,
+Czechoslovak 6K -- all published; lab series seeded),
+CLI `enigma fialka
+demo|encipher|attack|stats|steptable [--series 68|3k|5k|6k|lab]`. Russian plaintext/scorer: a
 lab-composed period-style corpus restricted to the 30-letter
 ring alphabet, disclosed, trigram-scored like Purple's
 English.
@@ -1247,7 +1249,8 @@ flip, fixed wiring folded into the card), unchanged so its
 numbers stay reproducible. NumLock/numbers mode, printer,
 tape punch and indicator procedure are not modelled.
 
-**Provenance** (v0.18.0; sources accessed 2026-12-21).
+**Provenance** (v0.18.0, extended v0.37.0; sources
+accessed 2026-12-21 and 2026-12-22).
 Structure, alphabet, stepping rule and keying practice
 documented (Crypto Museum / Reuvers & Simons Reference
 Manual; Antal & Zajac, *Cryptologia* 39(2), 2015). Rotor
@@ -1257,24 +1260,38 @@ wiring was country-specific by series. Per-series outcome:
 |---|---|---|---|
 | 3K Poland | **published, in lab** | Hamer & Perera 2003 measurements (Enigma Museum) | flipped cores reproduce Guerrero Romero & Perera 2005 reversed-maze table 300/300; pins reproduce Crypto Museum 20-step table exactly; pin counts 13/17/7/23/7/13/23/7/17/13 |
 | 6K Czechoslovakia | **published, in lab** | Reuvers measurements (Crypto Museum / Reference Manual); pins Perera/Hamer/Reuvers | reversed-maze 300/300; 20-step table exact; counts 19/11/7/19/7/17/17/11/7/23 |
-| 68 USSR | not obtained checkably | Crypto Museum table image / XML only | -- seeded lab series stands in, labelled |
-| 5K Hungary | not obtained checkably | Crypto Museum table image / XML only | -- as above |
+| 68 USSR | **published, in lab** (v0.37.0) | Crypto Museum XML for simulator authors (fialka_xml.zip v0.10, 25 Dec 2017; Wheels/68.xml, Reuvers & Simons, dated 2017-07-05) | XML interpretation validated by exact agreement of XML 3K/6K wiring+pins (and keyboard/entry/reflector) with lab published data; pins reproduce Crypto Museum 20-step table (rus.htm) exactly, step-20 БЛДЫЕЙМАХА; pin counts 17/23/11/19/7/17/13/7/11/11, all in documented set; no reversed-maze table published, flipped-core cross-check not claimed |
+| 5K Hungary | **published, in lab** (v0.37.0) | Crypto Museum XML as above (Wheels/5K.xml, Reuvers & Simons, dated 2014-07-05) | same XML validation; pins reproduce 20-step table (hu.htm) exactly, step-20 ВЛГСЕФИЧХЮ; pin counts 11/7/7/7/11/11/13/19/17/19; no reversed-maze cross-check claimed |
 | 4K DDR | no surviving rotors known | Crypto Museum | -- |
 | 7K | unknown | Crypto Museum | -- |
 
-Fixed wiring for the published series is likewise published:
-keyboard -> card-reader mapping (Crypto Museum wiring page;
-Hafting simulator configuration agrees), entry disc
-(Reference Manual), reflector 13 pairs + isolated contact
-13 + magic cycle 16 -> 18 -> 24 -> 16 coding (identical on
-all known machines). Transcription route, stated plainly:
-the normal wiring/pin tables were taken from a secondary
+Fixed wiring for the published series is likewise published
+and shared by all four series: keyboard -> card-reader
+mapping (Crypto Museum wiring page; Hafting simulator
+configuration agrees), entry disc (Reference Manual),
+reflector 13 pairs + isolated contact 13 + magic cycle
+16 -> 18 -> 24 -> 16 coding (identical on all known
+machines). Transcription routes, stated plainly: the
+3K/6K normal wiring/pin tables were taken from a secondary
 machine-readable transcription (keltia/old-crypto-rs,
-MIT-licensed, citing the sources above) and then verified
-against the two independent published checks in the table
--- 600/600 reversed-maze contacts and both 20-step tables
-exact -- before being claimed as published; the anchors
-re-run both checks. The punched card is a daily-key item,
+MIT-licensed, citing the sources above) and verified
+against two independent published checks -- 600/600
+reversed-maze contacts and both 20-step tables exact --
+before being claimed as published. The 68/5K tables were
+transcribed from Crypto Museum's own XML for simulator
+authors (wheel id 1..10 = rotor A..K, w id = input
+contact, s = output contact, p="true" = blocking pin);
+that interpretation was accepted only after the XML's
+3K/6K wiring and pins matched the lab's existing
+published tables exactly (300/300 contacts and every pin,
+both series) and its machine file's keyboard/entry/
+reflector matched the lab's fixed wiring exactly, and the
+68/5K pins then reproduced both published 20-step tables
+row for row. The anchors re-run all of these checks that
+can be re-run from lab data (permutations, pin counts,
+20-step tables); the XML-vs-lab 3K/6K agreement was the
+one-time acquisition check, recorded here and in
+DECISIONS D153. The punched card is a daily-key item,
 seeded in every series. No historical message is claimed.
 
 **Stepping**: advance blocking pins, two chains, neighbours
@@ -1284,18 +1301,24 @@ slot 2's rotor blocks, then 6, 8, 10; odd chain slot 9
 forward every keypress, then 7, 5, 3, 1 unless blocked
 (Antal & Zajac's RotorClocking). Under the published pins
 the model reproduces Crypto Museum's 20-step tables for
-both machines **exactly** (anchor + `fialka steptable`;
-step-20 windows 3K БЛБЦБЮЗЙХЙ, 6K ВЛГСЕЫРЮХЮ). Measured
+all four published machines **exactly** (anchors +
+`fialka steptable --series ...`; step-20 windows 68
+БЛДЫЕЙМАХА, 3K БЛБЦБЮЗЙХЙ, 5K ВЛГСЕФИЧХЮ, 6K
+ВЛГСЕЫРЮХЮ). Measured
 advance frequencies (seed 1956 daily key, 300,000 presses)
 match naive chain-product theory to four decimals at every
 slot in every series. Mean rotors stepping per letter:
-**3K 3.49, 6K 3.58**, lab series 4.12 (slots 1..10 lab:
+**68 3.54, 3K 3.49, 5K 4.42, 6K 3.58**, lab series 4.12
+(slots 1..10 lab:
 0.133/1.000/0.308/0.367/0.401/0.159/0.633/0.101/1.000/0.024)
--- the published chain-head rotors carry more pins than
-the seeded draw, so the chains die sooner. No stepping
-state repeats in the first 2,000,000 steps for the demo key
-in any series (period above that; state space 30^10).
-Self-encipherment over 6,000 chars: 3K 0.0382, 6K 0.0318,
+-- the mean is set by the pin counts of the rotors the
+seed-1956 daily key puts at the chain heads: 5K's are
+sparse (its slot-10 rotor still advances 0.122 of
+presses), so its chains run furthest, past even the
+seeded lab draw. No stepping state repeats in the first
+2,000,000 steps for the demo key in any series (period
+above that; state space 30^10). Self-encipherment over
+6,000 chars: 68 0.0360, 3K 0.0382, 5K 0.0377, 6K 0.0318,
 lab 0.0298 (theory 1/30 = 0.0333).
 
 **Keyspace** (log10, conventions per row in core): card
@@ -1310,16 +1333,19 @@ the ten start positions known: 30^10, log10 **14.77** --
 stealing the card removes 32.42 and still leaves that.
 
 **Attack** (wiring known; re-run under published wiring
-v0.18.0, seed 1956, 600 chars): component exhaustive over
-two start positions (900 candidates) exact in every series;
-crib search over the four chain-head start positions
-(slots 2/4/9/7, 30^4 = 810,000, rest known) stops collapse
-to the unique truth already at a 6-char crib (2 stops at 4)
-in 3K, 6K and lab alike, wrong-card control 0 stops.
+v0.18.0 and v0.37.0, seed 1956, 600 chars): component
+exhaustive over two start positions (900 candidates)
+exact in every series; crib search over the four
+chain-head start positions (slots 2/4/9/7, 30^4 =
+810,000, rest known) stops collapse to the unique truth
+already at a 6-char crib in every published series and
+the lab series alike (at 4 chars: 68 3 stops, 5K already
+unique, 3K/6K/lab 2 stops), wrong-card control 0 stops.
 Ciphertext-only annealing over all ten start positions at
-600 chars: **3K 4.5%** plaintext card-known / **4.2%**
-card-unknown; **6K 3.8% / 4.3%**; lab 3.5% / 2.7% (3.0% at
-2,000 chars) -- ten rotors
+600 chars: **68 3.8%** plaintext card-known / **4.2%**
+card-unknown; **3K 4.5% / 4.2%**; **5K 3.8% / 3.2%**;
+**6K 3.8% / 4.3%**; lab 3.5% / 2.7% (3.0% at 2,000 chars)
+-- ten rotors
 deep, no partial setting pays out, the Typex lesson at
 greater depth. Trials vs length via `fialka attack
 --trials N` / the tab. Measured limits under stated

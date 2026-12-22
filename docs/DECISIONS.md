@@ -2136,3 +2136,61 @@ enigma gcm demo|encipher|attack|stats with
 --nonce-bits/--tag-bits. Five new anchors (234
 with --hill, 231 without), eight new tests (293
 total). Version 0.36.0; checkpoint updated.
+
+## D153 -- Fialka 68/5K published wiring chosen; XML validated against 3K/6K first
+
+Boyko chose the Fialka 68/5K search; the data was found
+and downloaded: Crypto Museum's XML files for simulator
+authors (fialka_xml.zip v0.10, 25 Dec 2017, Wheels/68.xml
++ 5K.xml + 3K.xml + 6K.xml, Machines/M-125-3MR2.xml;
+68/5K/6K auth Reuvers & Simons, 3K Hamer & Perera).
+Cross-check first, as briefed: XML interpretation (wheel
+id 1..10 = rotor A..K, w id = input contact, s = output
+contact, p="true" = blocking pin at that contact) was
+validated by exact agreement with the lab's existing
+published data -- XML 3K and 6K wiring 300/300 contacts
+and every pin position, both series, and the machine
+file's keyboard/entry-disc/reflector (coding + decoding)
+identical to the lab's published fixed wiring. Only then
+were 68/5K transcribed (factual values, attribution in
+code/docs). Validation: 68/5K pins reproduce Crypto
+Museum's published 20-step tables (m125_3/rus.htm,
+m125_3/hu.htm, accessed 2026-12-22) exactly, all 21 rows
+both series, step-20 windows 68 БЛДЫЕЙМАХА and 5K
+ВЛГСЕФИЧХЮ (the checkpoint's earlier step-20 notes had
+transposed/misread slots; the pages and the simulation
+agree). Pin counts 68 17/23/11/19/7/17/13/7/11/11, 5K
+11/7/7/7/11/11/13/19/17/19 -- every count in the
+documented set {7,11,13,17,19,23}. No reversed-maze
+table is published for 68/5K, so the flipped-core
+transform (same documented mirrored inverse) is not
+independently cross-checked for those series and is not
+claimed as such; 4K/7K remain unclaimed. Series selector
+now 68/3K (default, unchanged)/5K/6K/lab; CLI
+--series 68|3k|5k|6k|lab incl. steptable.
+
+## D154 -- Numbers under 68/5K wiring (measured, seed 1956)
+
+Same budgets as v0.18.0 (600 chars, anneal 4 x 4,000,
+stepping 300,000 presses): mean stepping 68 3.54 / 5K
+4.42 rotors per letter (3K 3.49, 6K 3.58, lab 4.12 --
+5K's chain-head pin counts in the seed-1956 key are
+sparse, so its chains run furthest); self-encipherment
+68 0.0360 / 5K 0.0377 (theory 1/30); round-trip exact
+both modes/series; component exhaustive exact; crib
+unique at 6 chars both (4 chars: 68 3 stops, 5K already
+unique), wrong-card 0; annealing 68 3.8% card-known /
+4.2% card-unknown, 5K 3.8% / 3.2%. Conclusion unchanged:
+measured limits under stated budgets, never
+"unbreakable". Keyspace unchanged (series choice is not
+key material).
+
+## D155 -- Packaging v0.37.0
+
+UI Fialka card: selector gains Soviet 68 + Hungarian 5K
+(3K stays default), provenance paragraph rewritten for
+four published series with the XML validation route and
+the no-reversed-maze caveat. Three new anchors (237 with
+--hill, 234 without), one new test plus extended
+published-series test loops (294 total). Version 0.37.0;
+checkpoint updated.

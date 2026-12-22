@@ -2810,6 +2810,129 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
             rt_ok && attack_ok,
         );
     }
+    // Fialka 68/5K anchors (v0.37.0): Soviet 68 and
+    // Hungarian 5K wiring/pins from Crypto Museum's XML
+    // for simulator authors, interpretation validated by
+    // exact XML-vs-lab agreement on 3K/6K before use (see
+    // fialka.rs header); pins cross-checked against the
+    // published Russian/Hungarian 20-step tables. No
+    // reversed-maze table exists for 68/5K, so no
+    // flipped-core cross-check is claimed for them.
+    {
+        use fialka as fk;
+        let mut perm_ok = true;
+        let mut counts = Vec::new();
+        let reference = fk::wiring_for(fk::Series::Polish3K, 0);
+        let mut fixed_same = true;
+        for series in [fk::Series::Soviet68, fk::Series::Hungarian5K] {
+            let w = fk::wiring_for(series, 0);
+            counts.push(
+                w.pin_counts
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect::<Vec<_>>()
+                    .join("/"),
+            );
+            if w.keyboard != reference.keyboard
+                || w.entry != reference.entry
+                || w.reflector != reference.reflector
+                || fk::reversed_table(series).is_some()
+                || !w.pin_counts.iter().all(|c| fk::PIN_COUNTS.contains(c))
+            {
+                fixed_same = false;
+            }
+            for rotor in 0..10 {
+                let mut seen = [false; 30];
+                for &c in w.cores[rotor].iter() {
+                    if seen[c as usize] {
+                        perm_ok = false;
+                    }
+                    seen[c as usize] = true;
+                }
+                if w.pins[rotor].iter().filter(|&&pin| pin).count() != w.pin_counts[rotor] {
+                    perm_ok = false;
+                }
+            }
+        }
+        push(
+            "Fialka published 68/5K wiring: permutations, pin counts, fixed wiring",
+            format!(
+                "20/20 rotor wirings are permutations: {perm_ok}; pin counts 68 {} / 5K {} (documented set 7/11/13/17/19/23); keyboard/entry/reflector identical to 3K: {fixed_same}; no reversed-maze table published for 68/5K, flipped-core cross-check not claimed",
+                counts[0], counts[1]
+            ),
+            "permutations exact; counts 17/23/11/19/7/17/13/7/11/11 and 11/7/7/7/11/11/13/19/17/19; fixed wiring identical",
+            perm_ok
+                && fixed_same
+                && counts[0] == "17/23/11/19/7/17/13/7/11/11"
+                && counts[1] == "11/7/7/7/11/11/13/19/17/19",
+        );
+        let mut tables_ok = true;
+        let mut finals = Vec::new();
+        for series in [fk::Series::Soviet68, fk::Series::Hungarian5K] {
+            let got = fk::step_table(series);
+            let expected = fk::published_step_table(series).unwrap();
+            if got.iter().zip(expected.iter()).any(|(a, b)| a != b) {
+                tables_ok = false;
+            }
+            finals.push(got[20].clone());
+        }
+        push(
+            "Fialka published 20-step tables reproduced exactly (68 + 5K)",
+            format!(
+                "default order, basic setting, start AAAAAAAAAA: both tables exact {tables_ok}; step-20 windows 68 {} / 5K {}",
+                finals[0], finals[1]
+            ),
+            "exact, all 21 rows both series (Crypto Museum rus.htm / hu.htm)",
+            tables_ok && finals[0] == "БЛДЫЕЙМАХА" && finals[1] == "ВЛГСЕФИЧХЮ",
+        );
+        // Round-trip, stepping mean and attack numbers
+        // under 68/5K wiring (seed 1956, same budgets as
+        // the 3K/6K anchor: 600 chars, anneal 4 x 4,000).
+        let mut rt_ok = true;
+        let mut lines = Vec::new();
+        let mut attack_ok = true;
+        for series in [fk::Series::Soviet68, fk::Series::Hungarian5K] {
+            for adjustable in [true, false] {
+                let d = fk::demo_series(1956, 600, adjustable, series);
+                if fk::run(&d.wiring, &d.key, &d.cipher, true).0 != d.plain {
+                    rt_ok = false;
+                }
+            }
+            let d = fk::demo_series(1956, 600, true, series);
+            let st = fk::stepping_stats(&d.wiring, &d.key, 300_000, 2_000_000);
+            let self_rate = fk::self_rate_series(1956, 6000, true, series);
+            let comp = fk::attack_component(&d.wiring, &d.key, &d.cipher, &[1, 8]);
+            let a_known = fk::attack_anneal(&d.wiring, &d.key, &d.cipher, false, 1956, 4, 4_000);
+            let a_unknown =
+                fk::attack_anneal(&d.wiring, &d.key, &d.cipher, true, 1956, 4, 4_000);
+            let m_known = fk::match_pct(&a_known.plain, &d.plain);
+            let m_unknown = fk::match_pct(&a_unknown.plain, &d.plain);
+            if comp.pos != d.key.pos
+                || m_known >= 25.0
+                || m_unknown >= 25.0
+                || st.freq[1] != 1.0
+                || st.freq[8] != 1.0
+                || !(0.02..0.05).contains(&self_rate)
+            {
+                attack_ok = false;
+            }
+            lines.push(format!(
+                "{} mean stepping {:.2}/letter, self-rate {self_rate:.4}, component exact {}, anneal card-known {m_known:.1}% / card-unknown {m_unknown:.1}%",
+                series.id(),
+                st.mean_stepping,
+                comp.pos == d.key.pos
+            ));
+        }
+        push(
+            "Fialka 68/5K round-trip, stepping and attack numbers",
+            format!(
+                "decipher exact both modes/series: {rt_ok}; {} (3K mean 3.49, 6K 3.58 for scale)",
+                lines.join("; ")
+            ),
+            "exact; chain heads 1.000; self-rate in [0.02, 0.05]; component exact, anneal both <25% (measured limit)",
+            rt_ok && attack_ok,
+        );
+    }
     // CCM (Combined Cipher Machine) anchors.
     {
         use ccm as cc;
