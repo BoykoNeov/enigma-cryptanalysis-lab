@@ -206,9 +206,11 @@ fn usage() {
                                     equality leak within\n  \
                                     section 9 bounds (measured)\n  \
          enigma gcm demo|encipher|attack|stats\n  \
-           [--seed N --text TEXT]   (alias aes-gcm)\n  \
+           [--seed N --text TEXT --nonce-bits N\n  \
+            --tag-bits N]   (alias aes-gcm)\n  \
                                     AES-128-GCM (SP 800-38D,\n  \
-                                    96-bit nonce) FORBIDDEN\n  \
+                                    any IV length, truncated\n  \
+                                    tags) FORBIDDEN\n  \
                                     ATTACK angle (Joux 2006):\n  \
                                     nonce reuse = two-time pad\n  \
                                     + GHASH key H recovered by\n  \
@@ -4792,19 +4794,21 @@ fn main() {
                 .get("seed")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(gm::DEFAULT_SEED);
-            let head = "AES-128-GCM forbidden attack (SP 800-38D, 96-bit nonce, full tag; Joux 2006 GHASH key recovery from nonce reuse; attack/measurement only -- AES/GCM construction trace is Boyko's Cryptographer repo, not duplicated here)";
+            let head = "AES-128-GCM forbidden attack (SP 800-38D, any IV length + truncated tags v0.36.0; Joux 2006 GHASH key recovery from nonce reuse; attack/measurement only -- AES/GCM construction trace is Boyko's Cryptographer repo, not duplicated here)";
             match sub {
                 "encipher" => {
                     println!("{head}");
                     let text = map.get("text").cloned().or_else(|| pos.get(1).cloned())
                         .unwrap_or_else(|| "HELLO GCM THIS MESSAGE USES A FRESH NONCE".to_string());
-                    let d = gm::demo(seed, &text);
-                    println!("key {} nonce {} (96-bit, seed {seed}) AAD {:?}", hex(&d.key), hex(&d.nonce), String::from_utf8_lossy(&d.aad));
+                    let nonce_bits: usize = map.get("nonce-bits").and_then(|v| v.parse().ok()).unwrap_or(96);
+                    let tag_bits: usize = map.get("tag-bits").and_then(|v| v.parse().ok()).unwrap_or(128);
+                    let d = gm::demo_iv(seed, &text, nonce_bits, tag_bits);
+                    println!("key {} nonce {} ({}-bit IV, {}-bit tag, seed {seed}) AAD {:?}", hex(&d.key), hex(&d.nonce), d.nonce_bits, d.tag_bits, String::from_utf8_lossy(&d.aad));
                     println!("H = E_K(0) {}  J0 {}  mask E_K(J0) {}", hex(&d.sealed.h), hex(&d.sealed.j0), hex(&d.sealed.mask));
                     println!("GHASH {} (padded AAD || padded ciphertext || length block)", hex(&d.sealed.ghash_result));
                     println!("plain   {}", String::from_utf8_lossy(&d.plain));
                     println!("cipher  {}", hex(&d.sealed.ciphertext));
-                    println!("tag     {} (GHASH xor E_K(J0))", hex(&d.sealed.tag));
+                    println!("tag     {} (MSB_{} of GHASH xor E_K(J0); full {})", hex(&d.sealed.tag_out), d.tag_bits, hex(&d.sealed.tag));
                     println!("sealed  {} (ciphertext||tag)", hex(&d.sealed.sealed));
                     println!("opened exact: {}; tamper-ct rejected {}, tamper-tag {}, tamper-AAD {}, wrong-nonce {}, wrong-key {}", d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected, d.wrong_nonce_rejected, d.wrong_key_rejected);
                     println!("vectors (exact, anchors): {}", gm::gcm_vectors().detail);
@@ -4835,6 +4839,26 @@ fn main() {
                     println!("  fresh-nonce control: {} candidate(s) (random polynomial, ~1 expected), {} survivor(s) after filter, forgery rejected {}, XOR agreement {:.4} (ideal 0.5)", a.control_candidates, a.control_survivors, a.control_forgery_rejected, a.control_xor_agreement);
                     let dist = gm::dist_partial(seed, 0, gm::DIST_TRIALS);
                     println!("  seeded distribution ({} trials, fresh key+nonce each, lengths/AAD cycled): candidates total {} (all reproduce both tags: {}), max {}, exactly-1 in {}/{}, true H in {}/{}, survivors exactly-1 {}/{}, forgery accepted {}/{}, {} GF muls total", dist.trials, dist.candidates_total, dist.reproduce_both, dist.candidates_max, dist.candidates_eq1, dist.trials, dist.true_in_candidates, dist.trials, dist.survivors_eq1, dist.trials, dist.forgery_accepted, dist.trials, dist.gf_muls_total);
+                    println!("  non-96-bit IV reuse (J0 = GHASH_H(IV||pad||[len]_64); equation unchanged, no extra candidates):");
+                    for r in gm::non96_rows(seed) {
+                        println!("    {}-bit IV: degree {}, {} candidate(s), collapse {:?}, survivor=true {}, forgery {}, universal {}, fresh-IV control {} candidate(s)/{} survivor(s)", r.nonce_bits, r.degree, r.candidates, r.collapse, r.survivor_is_true, r.forgery_accepted, r.universal_accepted, r.fresh_control_candidates, r.fresh_control_survivors);
+                    }
+                    for t in [124usize, 120] {
+                        let e = gm::truncated_exact(seed, t);
+                        println!("  truncated exact SCALED t={}: {} completions enumerated, {} candidates (expect ~{}), true {}, survivors after 3rd {}, forgery-accepted candidates {}, {} GF muls", e.t, e.completions, e.candidates, e.completions, e.true_in_candidates, e.survivors_after_third, e.forgery_accepted_count, e.gf_muls);
+                    }
+                    for t in [116usize, 112] {
+                        let (c,n,tr) = gm::truncated_monomial(seed, t);
+                        println!("  truncated monomial SCALED t={}: {} completions, {} distinct candidates, true {}", t, c, n, tr);
+                    }
+                    for t in [8usize, 16] {
+                        let pool = gm::truncated_pool_partial(seed, t, 0, 262_144);
+                        println!("  truncated pool SCALED t={} (262144 H, true inserted labelled): survivors N=2..6 {:?}", t, pool.survivors);
+                    }
+                    for t in [8usize, 12, 16] {
+                        let b = gm::blind_guessing(seed, t, 65_536);
+                        println!("  blind guessing SCALED t={}: {}/{} successes, expected {:.1} (2^-t per guess)", b.t, b.successes, b.guesses, b.expected);
+                    }
                     println!("  ({:.2}s; contrast: AES-GCM-SIV reuse XOR agreement 0.5007 / AES-SIV 0.4987, forgery 8/8 rejected both (v0.33.0); Poly1305 reuse (r,s) recovered, forgery accepted (v0.27.0-v0.32.0))", t0.elapsed().as_secs_f64());
                 }
                 "stats" => {
@@ -4852,6 +4876,21 @@ fn main() {
                     for row in gm::contrast_rows() {
                         println!("  {}: {}", row.name, row.reuse);
                     }
+                    println!("non-96 vectors: {}", gm::gcm_vectors_non96().detail);
+                    for r in gm::non96_rows(seed) {
+                        println!("non96: {}-bit IV degree {}, {} candidate(s), collapse {:?}, forgery {}, universal {}, fresh survivors {}", r.nonce_bits, r.degree, r.candidates, r.collapse, r.forgery_accepted, r.universal_accepted, r.fresh_control_survivors);
+                    }
+                    println!("truncated-tag analytic rows (spurious log2 N=2..6, enumeration/pick/blind log2):");
+                    for r in gm::trunc_rows() {
+                        println!("  t={}: spurious {:?}, enumeration 2^{}, candidate-pick 2^{}, blind 2^{}; {}", r.t, r.spurious_log2, r.enumeration_log2, r.pick_log2, r.blind_log2, r.note);
+                    }
+                    println!("random-nonce birthday collision probability:");
+                    for r in gm::birthday_rows36() {
+                        println!("  {}-bit nonce, 2^{} messages: p={:.6e} (log2 {:.2})", r.nonce_bits, r.log2_messages, r.prob, r.log2_prob);
+                    }
+                    for (a,b) in gm::guidance_rows() {
+                        println!("guidance {}: {}", a, b);
+                    }
                     println!("keyspace (conventions stated)");
                     for r in gm::keyspace_rows() {
                         println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
@@ -4864,7 +4903,8 @@ fn main() {
                     println!("plain   {}", String::from_utf8_lossy(&d.plain));
                     println!("sealed  {} (ciphertext||tag)", hex(&d.sealed.sealed));
                     println!("vectors (exact, anchors): {}", gm::gcm_vectors().detail);
-                    println!("run `enigma gcm attack` / `stats` (alias aes-gcm)");
+                    println!("non-96/truncated vectors: {}", gm::gcm_vectors_non96().detail);
+                    println!("run `enigma gcm attack` / `stats` (alias aes-gcm); options --nonce-bits N --tag-bits N");
                 }
             }
         }

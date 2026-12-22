@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; AES-SIV / AES-GCM-SIV misuse resistance &middot; AES-GCM forbidden attack &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; AES-SIV / AES-GCM-SIV misuse resistance &middot; AES-GCM forbidden attack (other IV lengths + truncated tags) &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / reduced rounds ChaCha8/12 XChaCha8/12 Salsa20/8/12 / AES-SIV / AES-GCM-SIV / AES-GCM forbidden attack</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / reduced rounds ChaCha8/12 XChaCha8/12 Salsa20/8/12 / AES-SIV / AES-GCM-SIV / AES-GCM forbidden attack + other IV lengths/truncated tags</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1555,11 +1555,13 @@ input[type=range]{accent-color:var(--accent)}
 <div id="misuseAttackOut"></div>
 </div>
 
-<div class="card"><h2>AES-128-GCM nonce reuse &mdash; the forbidden attack (Joux 2006)</h2>
-<p><b>The catastrophic counterpart to the card above.</b> AES-GCM (NIST SP 800-38D; here AES-128, <b>96-bit nonce only</b>, full 128-bit tag &mdash; other nonce lengths and truncated tags out of scope, stated) is sound with fresh nonces, but reusing one (key, nonce) pair is fatal twice over: the CTR keystream repeats (known P1 recovers P2 byte-exact, XOR agreement exactly 1) <i>and</i> the GHASH key H = E<sub>K</sub>(0) and tag mask E<sub>K</sub>(J0) repeat, so T1 xor T2 is a <b>polynomial equation in the single unknown H over GF(2<sup>128</sup>)</b> (x<sup>128</sup>+x<sup>7</sup>+x<sup>2</sup>+x+1, SP 800-38D bit-reflected convention; blocks align by power, so unequal lengths/AAD work unchanged). Solving it exactly &mdash; gcd with x<sup>2<sup>128</sup></sup>&minus;x by Frobenius squaring plus trace-map splitting, the characteristic-2 cousin of the Poly1305 Cantor-Zassenhaus solver above &mdash; recovers H and the mask, which is a <b>universal forgery for that nonce</b>: any ciphertext/AAD under it, chosen plaintexts up to the known-keystream length. The AES key itself is <b>not</b> recovered, and the recovered pair does not forge under a fresh nonce &mdash; both measured. <b>Division of labour:</b> the AES/GCM construction trace lives in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and is not duplicated here; this card is attack/measurement only, implemented from SP 800-38D. Anchored exact: McGrew&ndash;Viega AES-128 test cases 1&ndash;4, cross-checked OpenSSL EVP AES-128-GCM identical.</p>
+<div class="card"><h2>AES-128-GCM nonce reuse &mdash; the forbidden attack (Joux 2006) + other IV lengths &amp; truncated tags</h2>
+<p><b>The catastrophic counterpart to the card above.</b> AES-GCM (NIST SP 800-38D; here AES-128, <b>any IV length</b> &mdash; 96-bit direct J0, other lengths J0 = GHASH<sub>H</sub>(IV||pad||[len]<sub>64</sub>) &mdash; and <b>truncated tags</b> 96/64/32-bit, v0.36.0) is sound with fresh nonces, but reusing one (key, nonce) pair is fatal twice over: the CTR keystream repeats (known P1 recovers P2 byte-exact, XOR agreement exactly 1) <i>and</i> the GHASH key H = E<sub>K</sub>(0) and tag mask E<sub>K</sub>(J0) repeat, so T1 xor T2 is a <b>polynomial equation in the single unknown H over GF(2<sup>128</sup>)</b> (x<sup>128</sup>+x<sup>7</sup>+x<sup>2</sup>+x+1, SP 800-38D bit-reflected convention; blocks align by power, so unequal lengths/AAD work unchanged). Solving it exactly &mdash; gcd with x<sup>2<sup>128</sup></sup>&minus;x by Frobenius squaring plus trace-map splitting, the characteristic-2 cousin of the Poly1305 Cantor-Zassenhaus solver above &mdash; recovers H and the mask, which is a <b>universal forgery for that nonce</b>: any ciphertext/AAD under it, chosen plaintexts up to the known-keystream length. The AES key itself is <b>not</b> recovered, and the recovered pair does not forge under a fresh nonce &mdash; both measured. <b>Division of labour:</b> the AES/GCM construction trace lives in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and is not duplicated here; this card is attack/measurement only, implemented from SP 800-38D. Anchored exact: McGrew&ndash;Viega cases 1&ndash;4 (96-bit IV) and 5&ndash;6 (64-bit and 480-bit IV, published); 128/256-bit IV and truncated-tag prefixes cross-checked OpenSSL EVP identical, labelled. J0 depending on H does <b>not</b> save reuse: equal (key, IV) still gives equal J0/mask/keystream, the tag equation is unchanged, no extra candidates &mdash; measured at 64/128/256/480-bit IVs below. Truncated tags: candidate count ~2<sup>128&minus;t</sup> at two messages (exact enumeration at scaled t=124/120/116/112, analytic extrapolation at real t), multi-message collapse 2<sup>128&minus;(N&minus;1)t</sup>, blind guessing exactly 2<sup>&minus;t</sup>; SP 800-38D allows 96-bit tags generally, 64/32 only under Appendix C caps, and caps random-IV / non-96-bit deterministic invocations at 2<sup>32</sup> per key (birthday table below, vs XChaCha20 192-bit).</p>
 <div class="row">
 <div><label>Seed (key+nonce)</label><input type="number" id="gcmSeed" value="2006" style="width:90px"></div>
 <div><label>Message</label><input type="text" id="gcmText" value="HELLO GCM THIS MESSAGE USES A FRESH NONCE" style="width:300px"></div>
+<div><label>IV length</label><select id="gcmNonceBits"><option value="64">64-bit</option><option value="96" selected>96-bit (recommended)</option><option value="128">128-bit</option><option value="256">256-bit</option><option value="480">480-bit (case 6)</option></select></div>
+<div><label>Tag length</label><select id="gcmTagBits"><option value="128" selected>128-bit (full)</option><option value="96">96-bit</option><option value="64">64-bit (App. C)</option><option value="32">32-bit (App. C)</option></select></div>
 <button class="act" id="gcmEncBtn">Seal AES-128-GCM</button>
 <button class="ghost" id="gcmStatsBtn">Scaling + contrast</button></div>
 <div class="status" id="gcmStatus">Seal a message (fresh nonce: tamper controls must all reject), load degree scaling + the reuse contrast, or run the forbidden attack below. For the AES/GCM construction trace, see Cryptographer.</div>
@@ -1571,7 +1573,7 @@ input[type=range]{accent-color:var(--accent)}
 <button class="act" id="gcmAttackBtn">Run forbidden attack</button>
 <button class="ghost" id="gcmAttackCancel" disabled>Cancel</button></div>
 <div class="progress"><div id="gcmAttackBar"></div></div>
-<div class="status" id="gcmAttackStatus">13 chunks: main attack + unequal/control + constructed roots + scaling + 64 distribution trials in 8-trial ranges (8) + reuse contrast.</div>
+<div class="status" id="gcmAttackStatus">26 chunks: main attack + unequal/control + constructed roots + scaling + 64 distribution trials (8) + reuse contrast + non-96-bit IV attack + truncated-tag exact/pool/blind measurement + analytic/birthday/guidance tables.</div>
 <div id="gcmAttackOut"></div>
 </div>
 </section>
@@ -6257,7 +6259,7 @@ $("polyEncBtn").onclick=async()=>{
   const r=await core({op:"poly_enc",seed:+$("polySeed").value||2005,text:$("polyText").value});
   $("polyInfo").innerHTML="<div class='gscroll'><table>"+
     "<tr><td>Key (256-bit)</td><td class='mono small'>"+r.key+"</td></tr>"+
-    "<tr><td>Nonce (96-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>Nonce ("+r.nonce_bits+"-bit IV)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
     "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
     "<tr><td>One-time key (ChaCha counter 0)</td><td class='mono small'>"+r.one_time_key+"</td></tr>"+
     "<tr><td>r (clamped) / s</td><td class='mono small'>"+r.r+" / "+r.s+"</td></tr>"+
@@ -6810,7 +6812,7 @@ $("gcmsivEncBtn").onclick=async()=>{
   const r=await core({op:"gcmsiv_enc",seed:+$("misuseSeed").value||2019,text:$("misuseText").value});
   $("misuseInfo").innerHTML="<h3>AES-128-GCM-SIV seal (RFC 8452)</h3><div class='gscroll'><table>"+
     "<tr><td>Key-generating key</td><td class='mono small'>"+r.key+"</td></tr>"+
-    "<tr><td>Nonce (96-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>Nonce ("+r.nonce_bits+"-bit IV)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
     "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
     "<tr><td>Record auth key (per-nonce)</td><td class='mono small'>"+r.auth_key+"</td></tr>"+
     "<tr><td>Record enc key (per-nonce)</td><td class='mono small'>"+r.enc_key+"</td></tr>"+
@@ -6913,25 +6915,40 @@ function gcmKsTable(rows){
   }
   return html+"</table></div>";
 }
+function gcmTruncTable(rows){
+  let html="<h3>Truncated tags under reuse (analytic; exact scaled measurement in attack)</h3><div class='gscroll'><table><tr><th>t bits</th><th>log2 spurious candidates N=2..6</th><th>Enumeration 2^</th><th>Candidate-pick forgery 2^</th><th>Blind 2^</th><th>Note</th></tr>";
+  for(const row of rows){const q=row.split("|");html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td>"+q[2]+"</td><td>"+q[3]+"</td><td>"+q[4]+"</td><td class='small'>"+q[5]+"</td></tr>";}
+  return html+"</table></div>";
+}
+function gcmBirthdayTable(rows){
+  let html="<h3>Random-nonce birthday collision probability (core-computed)</h3><div class='gscroll'><table><tr><th>Nonce bits</th><th>Messages 2^</th><th>p collision</th><th>log2 p</th></tr>";
+  for(const row of rows){const q=row.split("|");html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td>"+q[2]+"</td><td>"+q[3]+"</td></tr>";}
+  return html+"</table></div><p class='small muted'>96-bit GCM at 2^32 messages ~2^-33 (SP 800-38D cap), at 2^48 ~0.39; XChaCha20 192-bit at 2^48 ~2^-97. IVs over 128 bits still collide in the 128-bit J0 (128-bit row).</p>";
+}
+function gcmGuidanceTable(rows){
+  let html="<h3>SP 800-38D guidance (cited)</h3><div class='gscroll'><table><tr><th>Rule</th><th>Text</th></tr>";
+  for(const row of rows){const q=row.split("|");html+="<tr><td class='small'><b>"+q[0]+"</b></td><td class='small'>"+q.slice(1).join("|")+"</td></tr>";}
+  return html+"</table></div>";
+}
 $("gcmEncBtn").onclick=async()=>{
-  const r=await core({op:"gcm_enc",seed:+$("gcmSeed").value||2006,text:$("gcmText").value});
+  const r=await core({op:"gcm_enc",seed:+$("gcmSeed").value||2006,text:$("gcmText").value,nonce_bits:+$("gcmNonceBits").value,tag_bits:+$("gcmTagBits").value});
   $("gcmInfo").innerHTML="<h3>AES-128-GCM seal (SP 800-38D, 96-bit nonce)</h3><div class='gscroll'><table>"+
     "<tr><td>Key</td><td class='mono small'>"+r.key+"</td></tr>"+
-    "<tr><td>Nonce (96-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>Nonce ("+r.nonce_bits+"-bit IV)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
     "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
     "<tr><td>H = E_K(0) (the GHASH key reuse recovers)</td><td class='mono small'><b>"+r.h+"</b></td></tr>"+
     "<tr><td>J0 / mask E_K(J0)</td><td class='mono small'>"+r.j0+" / "+r.mask+"</td></tr>"+
     "<tr><td>GHASH result</td><td class='mono small'>"+r.ghash_result+"</td></tr>"+
     "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
     "<tr><td>Ciphertext (CTR from inc32(J0))</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
-    "<tr><td>Tag (GHASH xor E_K(J0))</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
+    "<tr><td>Tag (MSB_"+r.tag_bits+" of GHASH xor E_K(J0); full "+r.tag_full+")</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
     "<tr><td>Sealed (ciphertext||tag)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
     "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
     "<tr><td>Controls</td><td class='small'>"+r.controls+"</td></tr>"+
     "<tr><td>McGrew-Viega vectors</td><td class='mono small'>"+r.vector+"</td></tr></table></div>"+
     gcmContrastTable(lzMulti(r,"contrast"))+gcmKsTable(lzMulti(r,"ks"))+
     "<p class='small muted'>Fresh nonce: sound, every tamper control rejects. The failure below is reuse. AES/GCM construction trace in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>";
-  $("gcmStatus").textContent="AES-128-GCM sealed and opened in the core; McGrew-Viega cases 1-4 exact in the validation anchors.";
+  $("gcmStatus").textContent="AES-128-GCM sealed and opened in the core; McGrew-Viega cases 1-6 exact in the validation anchors.";
 };
 $("gcmStatsBtn").onclick=async()=>{
   $("gcmStatus").textContent="Computing scaling, distribution and contrast in the core\u2026";
@@ -6942,6 +6959,10 @@ $("gcmStatsBtn").onclick=async()=>{
     html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td><b>"+q[2]+"</b></td><td>"+q[3]+"</td><td><b>"+q[4]+"</b></td></tr>";
   }
   html+="</table></div><p class='small muted'>Degree &le; GHASH blocks = candidate upper bound; measured candidates average ~2 (true H plus ~1 expected spurious root). Distribution: "+r.dist+". Constructed roots: "+r.constructed+".</p>";
+  html+="<h3>Non-96-bit IV reuse attack</h3><div class='gscroll'><table><tr><th>IV bits</th><th>Degree</th><th>Candidates</th><th>Collapse N=2..5</th><th>Survivor=true</th><th>Forgery</th><th>Universal</th><th>Fresh survivors</th></tr>";
+  for(const row of lzMulti(r,"non96")){const q=row.split("|");html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td><b>"+q[2]+"</b></td><td>"+q[3]+"</td><td><b>"+q[4]+"</b></td><td><b>"+q[5]+"</b></td><td><b>"+q[6]+"</b></td><td><b>"+q[7]+"</b></td></tr>";}
+  html+="</table></div><p class='small muted'>"+r.vector36+"</p>";
+  html+=gcmTruncTable(lzMulti(r,"trunc"))+gcmBirthdayTable(lzMulti(r,"birthday"))+gcmGuidanceTable(lzMulti(r,"guidance"));
   $("gcmStatsOut").innerHTML=html+gcmContrastTable(lzMulti(r,"contrast"))+gcmKsTable(lzMulti(r,"ks"));
   $("gcmStatus").textContent="Scaling, distribution and contrast loaded from the core.";
 };
@@ -6949,7 +6970,7 @@ $("gcmAttackCancel").onclick=()=>{mm.gcmcancel=true;};
 $("gcmAttackBtn").onclick=async()=>{
   mm.gcmcancel=false;
   $("gcmAttackBtn").disabled=true; $("gcmAttackCancel").disabled=false;
-  const totalChunks=13; let done=0;
+  const totalChunks=26; let done=0;
   const progress=(label)=>{
     done++;
     $("gcmAttackBar").style.width=Math.round(100*done/totalChunks)+"%";
@@ -7028,9 +7049,54 @@ $("gcmAttackBtn").onclick=async()=>{
       gcmKsTable((r.ks_rows||"").split("\u001e").filter(x=>x));
     $("gcmAttackOut").innerHTML=html;
   }
+  if(!mm.gcmcancel){
+    const r=await core({op:"gcm_attack",seed:seed,chunk:13});
+    progress(r.chunk_label);
+    html+="<h3>Non-96-bit IV reuse: same equation, no extra candidates</h3><div class='gscroll'><table><tr><th>IV bits</th><th>Degree</th><th>Candidates</th><th>Collapse</th><th>Survivor=true</th><th>Forgery</th><th>Universal</th><th>Fresh cand/surv</th><th>GF muls</th></tr>";
+    for(const row of (r.non96_rows||"").split("\u001e").filter(x=>x)){const q=row.split("|");html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td><b>"+q[2]+"</b></td><td>"+q[3]+"</td><td><b>"+q[4]+"</b></td><td><b>"+q[5]+"</b></td><td><b>"+q[6]+"</b></td><td>"+q[7]+"/<b>"+q[8]+"</b></td><td>"+q[9]+"</td></tr>";}
+    html+="</table></div><p class='small muted'>"+r.vector36+"</p>";
+    $("gcmAttackOut").innerHTML=html;
+  }
+  for(const chunk of [14,15]){
+    if(mm.gcmcancel)break;
+    const r=await core({op:"gcm_attack",seed:seed,chunk:chunk});
+    progress(r.chunk_label);
+    const q=r.trunc_exact.split("|");
+    html+="<p class='small'>Truncated-tag exact enumeration, <b>scaled t="+q[0]+"</b> (labelled): "+q[1]+" completions of unknown tag bits solved, <b>"+q[2]+" candidates</b> (expect ~"+q[1]+"), true H in candidates <b>"+q[3]+"</b>, survivors after third message <b>"+q[4]+"</b>, candidates forging an accepted tag <b>"+q[5]+"</b>, "+q[6]+" GF muls."+(r.monomial?" Monomial exact counts (labelled construction): "+r.monomial+" (t|completions|distinct|true).":"")+"</p>";
+    $("gcmAttackOut").innerHTML=html;
+  }
+  const poolAgg={8:[0,0,0,0,0],16:[0,0,0,0,0]};
+  for(let chunk=16;chunk<=23&&!mm.gcmcancel;chunk++){
+    const r=await core({op:"gcm_attack",seed:seed,chunk:chunk});
+    progress(r.chunk_label);
+    const surv=r.pool_survivors.split(",").map(Number);
+    for(let i=0;i<5;i++)poolAgg[r.pool_t][i]+=surv[i];
+  }
+  if(!mm.gcmcancel){
+    html+="<h3>Truncated-tag pool collapse (scaled t, true H inserted labelled)</h3><div class='gscroll'><table><tr><th>Scaled t</th><th>Pool</th><th>Survivors N=2..6</th><th>Expected spurious</th></tr>"+
+      "<tr><td>8</td><td>262144</td><td><b>"+poolAgg[8].join(", ")+"</b></td><td>1024, 4, 0.016, ...</td></tr>"+
+      "<tr><td>16</td><td>262144</td><td><b>"+poolAgg[16].join(", ")+"</b></td><td>4, 0.00006, ...</td></tr></table></div>";
+    $("gcmAttackOut").innerHTML=html;
+  }
+  if(!mm.gcmcancel){
+    const r=await core({op:"gcm_attack",seed:seed,chunk:24});
+    progress(r.chunk_label);
+    html+="<h3>Blind truncated-tag guessing (scaled t, seeded)</h3><div class='gscroll'><table><tr><th>t</th><th>Guesses</th><th>Successes</th><th>Expected 2^-t</th><th>Opener spot-check</th></tr>";
+    for(const row of (r.blind_rows||"").split("\u001e").filter(x=>x)){const q=row.split("|");html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td><b>"+q[2]+"</b></td><td>"+q[3]+"</td><td><b>"+q[4]+"</b></td></tr>";}
+    html+="</table></div><p class='small muted'>Blind success is exactly 2^-t for a fixed ciphertext; Ferguson polynomial-modification forgery ~blocks/2^t is cited in guidance, not measured here.</p>";
+    $("gcmAttackOut").innerHTML=html;
+  }
+  if(!mm.gcmcancel){
+    const r=await core({op:"gcm_attack",seed:seed,chunk:25});
+    progress(r.chunk_label);
+    html+=gcmTruncTable((r.trunc_rows||"").split("\u001e").filter(x=>x))+
+      gcmBirthdayTable((r.birthday_rows||"").split("\u001e").filter(x=>x))+
+      gcmGuidanceTable((r.guidance_rows||"").split("\u001e").filter(x=>x));
+    $("gcmAttackOut").innerHTML=html;
+  }
   $("gcmAttackBar").style.width=mm.gcmcancel?"0%":"100%";
   $("gcmAttackOut").innerHTML=html;
-  $("gcmAttackStatus").textContent=mm.gcmcancel?"Measurements cancelled (partial results above).":"Forbidden attack complete: H + mask recovered, universal forgery accepted for the reused nonce, controls rejected.";
+  $("gcmAttackStatus").textContent=mm.gcmcancel?"Measurements cancelled (partial results above).":"Forbidden attack complete: H + mask recovered at every IV length, truncated-tag counts measured at scaled t, controls rejected.";
   $("gcmAttackBtn").disabled=false; $("gcmAttackCancel").disabled=true;
 };
 

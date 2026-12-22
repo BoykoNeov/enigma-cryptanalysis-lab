@@ -2075,3 +2075,64 @@ push still pending from v0.34.0 (blocked pre-approval
 twice, feedback filed); the pending index push now
 carries v0.34.0+v0.35.0 -- coordinator handles publish
 and space refresh, worker does not push.
+
+## D149 -- Other IV lengths: J0 via GHASH, attack unchanged
+
+Boyko chose AES-GCM scope completion. Arbitrary
+byte-length IVs (gcm_seal_iv/gcm_open_iv): 96-bit
+direct J0, otherwise GHASH_H(IV||0^(s+64)||
+[len]_64) per SP 800-38D 7.1. Vectors McGrew-Viega
+cases 5 (64-bit IV) and 6 (480-bit IV) published
+exact; 128/256-bit IV values OpenSSL 3.0.13 EVP
+cross-checked, labelled not published. Reuse
+measured 64/128/256/480-bit: candidates 1/2/4/1,
+collapse to 1, forgery + universal accepted,
+fresh-IV control 0 survivors. J0 depends on H but
+equal (key,IV) gives equal J0/mask/keystream, so
+equation unchanged, no extra candidates; attacker
+never computes J0. Distinct-IV J0 collisions
+priced by 128-bit birthday row, not constructed.
+Overlap rechecked, cross-linked, no copied code.
+
+## D150 -- Truncated tags: scaled exact, real-t analytic
+
+Candidate count ~2^(128-t) at N=2, spurious
+2^(128-(N-1)t). Exact completion enumeration at
+scaled t=124 (17 candidates/16 completions) and
+t=120 (242/256), survivors 1 after third message,
+exactly 1 forgery-accepted candidate; monomial
+exact 4096 (t116) / 65536 (t112) distinct. Pool
+262,144 (true H inserted labelled) scaled t8
+survivors [1079,5,1,1,1], t16 [5,1,1,1,1]; pool
+messages seeded random varied lengths (near-
+identical plaintexts correlate constraints via
+scalar-multiple GHASH differences -- caught in
+development, documented). Blind guessing scaled
+t8/t12/t16: 250/14/2 per 65,536 vs expected
+256/16/1 (exactly 2^-t fixed ciphertext; Ferguson
+~blocks/2^t cited not measured). Real t96/64/32
+analytic rows labelled extrapolation; naive
+enumeration 2^32/2^64/2^96 infeasible, no smarter-
+method impossibility claimed.
+
+## D151 -- Birthday + SP 800-38D guidance cited
+
+Core birthday table 64/96/128/192-bit at
+2^16..2^64 messages: 96-bit 1.164e-10 at 2^32,
+0.3935 at 2^48; 192-bit XChaCha 1.469e-39 at
+2^32 (v0.31.0 consistent); 128-bit row = J0
+ceiling for longer IVs. Guidance rows cite
+SP 800-38D 5.2.1.1/5.2.1.2/8.2/8.3 + Appendix C
+caps and Ferguson 2005; fresh-nonce GCM never
+claimed broken.
+
+## D152 -- Packaging v0.36.0
+
+UI GCM card: IV/tag length selectors, attack
+13 -> 26 chunks (non-96, truncated exact/pool/
+blind, analytic/birthday/guidance), progress/
+cancel, JS aggregates pool partials only. CLI
+enigma gcm demo|encipher|attack|stats with
+--nonce-bits/--tag-bits. Five new anchors (234
+with --hill, 231 without), eight new tests (293
+total). Version 0.36.0; checkpoint updated.

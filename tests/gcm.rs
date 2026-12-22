@@ -141,3 +141,112 @@ fn scaling_degrees() {
     assert!(rows.iter().all(|r| r.true_recovered));
     assert!(rows.iter().all(|r| r.candidates <= r.degree));
 }
+
+// ---- v0.36.0: other nonce lengths + truncated tags ----
+
+#[test]
+fn non96_vectors_exact() {
+    let v = m::gcm_vectors_non96();
+    assert!(v.ok, "{}", v.detail);
+}
+
+#[test]
+fn demo_iv_round_trip_all_lengths() {
+    for nonce_bits in [64usize, 96, 128, 256, 480] {
+        for tag_bits in [128usize, 96, 64, 32] {
+            let d = m::demo_iv(2006, "HELLO GCM OTHER LENGTHS", nonce_bits, tag_bits);
+            assert!(d.opened_ok, "{nonce_bits}/{tag_bits}");
+            assert!(d.tamper_tag_rejected && d.wrong_nonce_rejected && d.wrong_key_rejected);
+            assert_eq!(d.sealed.tag_out.len(), tag_bits / 8);
+            assert_eq!(d.nonce.len(), nonce_bits / 8);
+        }
+    }
+    // 96-bit J0 is the direct form; others GHASH-derived.
+    let h = [7u8; 16];
+    assert_eq!(m::j0_of(&h, &[1u8; 12])[15], 1);
+    assert_ne!(m::j0_of(&h, &[1u8; 8]), m::j0_of(&h, &[1u8; 16]));
+}
+
+#[test]
+fn non96_reuse_attack_all_lengths() {
+    for r in m::non96_rows(2006) {
+        assert!(r.true_in_candidates, "{}-bit", r.nonce_bits);
+        assert!(r.survivor_is_true && r.recovered_exact);
+        assert!(r.forgery_accepted && r.universal_accepted);
+        assert_eq!(r.fresh_control_survivors, 0);
+        assert!(r.fresh_forgery_rejected);
+        assert_eq!(r.collapse.last(), Some(&1));
+    }
+}
+
+#[test]
+fn truncated_exact_scaled() {
+    let e124 = m::truncated_exact(2006, 124);
+    assert_eq!(e124.completions, 16);
+    assert!(e124.true_in_candidates);
+    assert_eq!(e124.survivors_after_third, 1);
+    assert_eq!(e124.forgery_accepted_count, 1);
+    assert!((8..=32).contains(&e124.candidates));
+    let e120 = m::truncated_exact(2006, 120);
+    assert_eq!(e120.completions, 256);
+    assert!(e120.true_in_candidates);
+    assert_eq!(e120.survivors_after_third, 1);
+    assert_eq!(e120.forgery_accepted_count, 1);
+    assert!((128..=512).contains(&e120.candidates));
+}
+
+#[test]
+fn truncated_monomial_exact_counts() {
+    assert_eq!(m::truncated_monomial(2006, 116), (4096, 4096, true));
+    assert_eq!(m::truncated_monomial(2006, 112), (65536, 65536, true));
+}
+
+#[test]
+fn truncated_pool_collapse() {
+    let p8 = m::truncated_pool_partial(2006, 8, 0, 262_144);
+    assert!(p8.survivors[0] > 512 && p8.survivors[0] < 2048, "{:?}", p8.survivors);
+    assert_eq!(p8.survivors[4], 1);
+    // Chunked aggregation equals one-shot.
+    let mut agg = vec![0usize; 5];
+    for start in (0..262_144).step_by(65_536) {
+        let part = m::truncated_pool_partial(2006, 8, start, 65_536);
+        for i in 0..5 {
+            agg[i] += part.survivors[i];
+        }
+    }
+    assert_eq!(agg, p8.survivors);
+    let p16 = m::truncated_pool_partial(2006, 16, 0, 262_144);
+    assert!(p16.survivors[0] >= 1 && p16.survivors[0] <= 16);
+    assert_eq!(p16.survivors[4], 1);
+}
+
+#[test]
+fn blind_guessing_matches_inverse_power() {
+    let b8 = m::blind_guessing(2006, 8, 65_536);
+    assert!((b8.successes as f64 - 256.0).abs() < 80.0, "{}", b8.successes);
+    assert!(b8.opener_accepts_success);
+    let b16 = m::blind_guessing(2006, 16, 65_536);
+    assert!(b16.successes <= 6, "{}", b16.successes);
+}
+
+#[test]
+fn trunc_and_birthday_rows() {
+    let rows = m::trunc_rows();
+    assert_eq!(rows[1].t, 96);
+    assert_eq!(rows[1].spurious_log2, vec![32, -64, -160, -256, -352]);
+    assert_eq!(rows[3].spurious_log2[3], 0); // t32, N=5: ~1 spurious
+    assert_eq!(rows[3].blind_log2, -32);
+    let b = m::birthday_rows36();
+    let get = |bits: usize, l: u32| {
+        b.iter()
+            .find(|r| r.nonce_bits == bits && r.log2_messages == l)
+            .unwrap()
+            .prob
+    };
+    assert!((get(96, 32) - 1.164e-10).abs() < 0.1e-10);
+    assert!((get(96, 48) - 0.3935).abs() < 0.01);
+    assert!(get(192, 32) < 1e-38);
+    assert!(get(64, 32) > 0.39);
+    // J0 ceiling: 128-bit row below 96-bit at same n.
+    assert!(get(128, 48) < get(96, 48));
+}

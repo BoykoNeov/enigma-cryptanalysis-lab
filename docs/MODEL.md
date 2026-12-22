@@ -3310,6 +3310,124 @@ a protocol failure, not a break of fresh-nonce
 GCM; SP 800-38D section 8 nonce-uniqueness
 requirements are the defence.
 
+## AES-GCM other IV lengths + truncated tags (v0.36.0)
+
+Boyko chose scope completion of v0.34.0 (which
+stated other nonce lengths and truncated tags out
+of scope). Overlap rechecked: measurement/forgery
+only, implemented from NIST SP 800-38D, AES/GCM
+construction trace stays in Cryptographer,
+cross-linked. AES-128 only still.
+
+Other IV lengths (SP 800-38D section 7.1): 96-bit
+IV gives J0 = IV || 0^31 || 1; any other length
+gives J0 = GHASH_H(IV || 0^(s+64) || [len(IV)]_64),
+s padding the IV to a 128-bit multiple. Arbitrary
+byte-length IVs supported (gcm_seal_iv/gcm_open_iv);
+measured at 64/128/256/480 bits. Vectors:
+McGrew-Viega case 5 (64-bit IV cafebabefacedbad,
+64-byte plaintext, 20-byte AAD, ct 61353b4c...,
+tag 3612d2e7...aaca2fccb) and case 6 (480-bit IV,
+ct 8ce24998..., tag 619cc5ae...1699d050) published
+exact; 128-bit IV (tag aa76c553...02a95f1) and
+256-bit IV (tag fc34ba04...916) values
+cross-checked OpenSSL 3.0.13 EVP AES-128-GCM
+(EVP_CTRL_GCM_SET_IVLEN) identical, labelled
+cross-checked not published. Truncated tags are
+MSB_t prefixes: case-4 inputs give t96
+5bc94fbc3221a5db94fae95a, t64 5bc94fbc3221a5db,
+t32 5bc94fbc, OpenSSL cross-checked.
+
+Reuse at non-96 IVs (seed 2006, same messages as
+v0.34.0): J0 derivation depends on H, but equal
+(key, IV) still gives equal J0, mask E_K(J0) and
+CTR keystream, so T1 xor T2 is the same polynomial
+equation in H and NO extra candidates appear; the
+attacker recovers (H, mask) without ever computing
+J0. Measured: 64-bit IV degree 4, 1 candidate,
+collapse [1,1,1,1]; 128-bit 2 candidates [2,1,1,1];
+256-bit 4 candidates [4,1,1,1]; 480-bit 1 candidate
+[1,1,1,1]; every length survivor = true (H, mask),
+known-P1 recovery exact (XOR 1.0000), chosen and
+universal forgery accepted by the real opener,
+fresh-IV control 0 survivors / forgery rejected.
+Distinct IVs colliding in the 128-bit J0 would
+give the same mask/keystream and the same attack;
+that collision is priced by the 128-bit birthday
+row, not constructed here. Longer IVs therefore
+do not buy reuse resistance beyond 128 bits, and
+shorter IVs repeat sooner (64-bit row).
+
+Truncated tags under reuse. With t-bit tags, two
+reused-nonce messages constrain H only through the
+first t bits of the tag difference: expected
+candidate count ~2^(128-t) (true H plus spurious),
+and N messages leave expected spurious
+2^(128-(N-1)t). Exact enumeration at SCALED t
+(labelled): enumerate all 2^(128-t) completions of
+the unknown tag-difference bits, solve each full
+equation with the v0.34.0 root finder, keep H
+reproducing both truncated tags. t=124: 16
+completions, 17 candidates, true H in set,
+survivors after third message 1, exactly 1
+candidate forges an accepted tag (927,625 GF muls).
+t=120: 256 completions, 242 candidates, survivors
+1, forgery-accepted candidates 1 (15,617,410 muls).
+Monomial construction (labelled; 16-byte messages,
+no AAD, GHASH difference (C1 xor C2) H^2, squaring
+a bijection): t=116 exactly 4,096/4,096 distinct
+candidates, t=112 exactly 65,536/65,536, true H in
+both. Pool filter at scaled t=8/16 (262,144 random
+H, true H inserted labelled, not recovery; seeded
+random varied-length messages -- near-identical
+plaintexts make GHASH differences scalar multiples
+and constraints correlated, measured in development
+and avoided): survivors N=2..6 t8 [1079, 5, 1, 1, 1]
+(expected spurious 1024/4/0.016...), t16
+[5, 1, 1, 1, 1] (expected 4/0.00006...).
+Blind guessing at scaled t (65,536 seeded guesses):
+t8 250 successes (expected 256), t12 14 (16),
+t16 2 (1) -- exactly 2^-t per guess for a fixed
+ciphertext; Ferguson's polynomial-modification
+forgery (~blocks/2^t, success leaks H information)
+cited, not measured.
+
+Real t, analytic extrapolation labelled (core
+trunc_rows): t=128 spurious log2 N=2..6
+[0,-128,...] (~1 spurious, unique N=3, v0.34.0
+measured); t=96 [32,-64,...] 2^32 candidates at
+N=2, candidate-pick forgery 2^-32 vs blind 2^-96,
+unique N=3, naive completion enumeration 2^32
+infeasible; t=64 [64,0,-64,...] ~2 candidates at
+N=3, unique N=4, blind 2^-64; t=32
+[96,64,32,0,-32] blind 2^-32 dominates
+candidate-pick 2^-96 until N=5 (~2 candidates),
+unique N=6. Enumeration infeasibility is about
+the naive completion method; no impossibility
+claim for smarter list/lattice methods (not
+modelled). Information pins H long before naive
+enumeration can find it at t=96/64.
+
+Birthday / invocation limits (core-computed
+p = 1 - exp(-n(n-1)/2^(b+1))): 64-bit nonce at
+2^32 messages p=0.3935; 96-bit at 2^32 1.164e-10
+(~2^-33), 2^40 7.629e-6, 2^48 0.3935; 128-bit J0
+ceiling at 2^48 1.164e-10; 192-bit (XChaCha20,
+v0.31.0) at 2^32 1.469e-39, 2^48 6.311e-30,
+2^64 2.711e-20. SP 800-38D guidance cited: tag
+lengths 128/120/112/104/96 general, 64/32 only
+under Appendix C message-length/invocation caps
+(32-bit: 2^22 invocations at 2^5-byte messages
+down to 2^11 at 2^10 bytes; 64-bit: 2^32 at
+2^15 bytes down to 2^17 at 2^25 bytes); 96-bit IV
+recommended, random IVs at least 96 random bits;
+at most 2^32 invocations per key for random-IV
+and non-96-bit deterministic IV constructions
+(collision probability <= 2^-32), cap not applying
+to 96-bit deterministic counters, which must
+never repeat. Fresh-nonce GCM is not claimed
+broken anywhere in this section.
+
 ## Reduced-round margin: ChaCha8/12, XChaCha8/12, Salsa20/8/12 (v0.35.0)
 
 Boyko chose reduced-round diffusion/bias measurement

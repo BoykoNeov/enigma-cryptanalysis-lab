@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.35.0
+# Enigma + Cryptanalysis Lab v0.36.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -181,7 +181,22 @@ two candidates typically, third-message filter
 identifies H + E_K(J0), universal forgery for that
 nonce accepted by the real opener, AES key itself
 not recovered; unequal lengths/AAD and fresh-nonce
-controls measured), and reduced-round margin
+controls measured), AES-GCM scope completion
+(v0.36.0: other IV lengths -- J0 = GHASH_H(IV||pad||
+[len]_64), McGrew-Viega cases 5-6 published exact,
+128/256-bit IV OpenSSL cross-checked; reuse attack
+unchanged at 64/128/256/480-bit IVs, candidates
+1/2/4/1 collapsing to true (H, mask), forgery
+accepted, fresh-IV control 0 survivors -- and
+truncated tags 96/64/32: candidates ~2^(128-t) at
+two messages, exact enumeration at scaled
+t=124/120 (17/242 candidates, 1 survivor, 1
+forgery-accepted), monomial exact 4096/65536 at
+t=116/112, pool collapse and blind guessing
+measured at scaled t, real-t analytic rows and
+SP 800-38D Appendix C / 2^32-invocation guidance
+cited, birthday table 96-bit vs XChaCha 192-bit),
+and reduced-round margin
 measurement (v0.35.0: ChaCha8/12, XChaCha8/12 --
 HChaChaR + ChaChaR both reduced, the kernel/Adiantum
 and RustCrypto definition; libsodium has no reduced
@@ -218,7 +233,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (229 with --hill, 226 without)
+enigma validate [--hill]     validation anchors (234 with --hill, 231 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -420,9 +435,11 @@ enigma gcmsiv demo|encipher|attack|stats
                                equality leak within
                                section 9 bounds (measured)
 enigma gcm demo|encipher|attack|stats
-    [--seed N --text TEXT]   (alias aes-gcm)
+    [--seed N --text TEXT --nonce-bits N
+     --tag-bits N]   (alias aes-gcm)
                                AES-128-GCM (SP 800-38D,
-                               96-bit nonce) FORBIDDEN
+                               any IV length, truncated
+                               tags) FORBIDDEN
                                ATTACK angle (Joux 2006):
                                nonce reuse = two-time pad
                                + GHASH key H recovered by
@@ -738,9 +755,10 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/gcm.rs` -- AES-128-GCM forbidden attack
   (v0.34.0): SP 800-38D construction as far as the
-  attack needs it (96-bit nonce only, full tag,
-  AES-192/256 and truncated tags out of scope,
-  stated; H = E_K(0), J0 = nonce||0^31||1, CTR from
+  attack needs it (AES-192/256 out of scope, stated;
+  H = E_K(0), J0 = nonce||0^31||1 at 96-bit IV and
+  GHASH_H(IV||pad||[len]_64) otherwise (v0.36.0),
+  truncated tags 96/64/32, CTR from
   inc32(J0), GHASH over padded AAD/ciphertext/length
   block reusing `aes_siv` GHASH multiplication),
   McGrew-Viega AES-128 cases 1-4 exact, cross-checked
@@ -820,10 +838,12 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   controls, AES-SIV + AES-GCM-SIV seal panels,
   19-chunk nonce-reuse measurement (equality +
   forgery attempts + 512 trials per scheme +
-  contrast/bounds), AES-GCM seal panel + 13-chunk
-  forbidden attack (H recovery, collapse, forgery,
-  unequal/control, constructed roots, scaling,
-  64-trial distribution, contrast), reduced-round card (encipher/seal at 8/12/20, margin table + BM spots, 105-chunk measurement), cross-link
+  contrast/bounds), AES-GCM seal panel (IV/tag length selectors) +
+  26-chunk forbidden attack (H recovery, collapse,
+  forgery, unequal/control, constructed roots,
+  scaling, 64-trial distribution, contrast,
+  non-96-bit IV attack, truncated-tag exact/pool/
+  blind measurement, birthday/guidance tables), reduced-round card (encipher/seal at 8/12/20, margin table + BM spots, 105-chunk measurement), cross-link
   to Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
@@ -831,7 +851,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 229/229 anchors (226/226 without), including the published vector
+`enigma validate --hill`: 234/234 anchors (231/231 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1400,6 +1420,24 @@ at every variant. Margin +4..5 (8 rounds), +8..9
 (12), +16..17 (20) beyond instrument saturation/
 death; ChaCha7 ~2^207 / Salsa20/8 literature cited
 not claimed; deployed 20-round untouched.
+AES-GCM other-IV/truncated-tag anchors (v0.36.0):
+McGrew-Viega case 5 (64-bit IV, tag 3612d2e7...)
+and case 6 (480-bit IV, tag 619cc5ae...) published
+exact; 128/256-bit IV and t96/64/32 prefixes
+OpenSSL cross-checked labelled. Reuse at
+64/128/256/480-bit IVs candidates 1/2/4/1, collapse
+to true (H, mask), forgery + universal accepted,
+fresh-IV control 0 survivors. Truncated exact
+scaled t124 17 candidates/16 completions, t120
+242/256, survivors 1, forgery-accepted candidates
+1; monomial t116 4096/4096, t112 65536/65536
+distinct; pool 262,144 scaled t8 survivors
+[1079,5,1,1,1], t16 [5,1,1,1,1]; blind guessing
+250/14/2 per 65,536 at t8/12/16 vs expected
+256/16/1. Birthday 96-bit 1.164e-10 at 2^32
+messages, 0.3935 at 2^48; 192-bit 1.469e-39 at
+2^32. SP 800-38D guidance cited; fresh-nonce GCM
+not claimed broken.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.

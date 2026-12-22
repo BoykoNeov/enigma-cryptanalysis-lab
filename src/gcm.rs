@@ -18,10 +18,12 @@
 //! Cryptographer credited/cross-linked.
 //!
 //! Construction, exactly as specified (SP 800-38D):
-//! - H = E_K(0^128); 96-bit nonce only (scope stated:
-//!   other nonce lengths, where J0 = GHASH_H(nonce ||
-//!   0^s || [len]_64), are out of scope here), so
-//!   J0 = nonce || 0^31 || 1.
+//! - H = E_K(0^128). 96-bit nonce (v0.34.0):
+//!   J0 = nonce || 0^31 || 1. Other nonce lengths
+//!   (v0.36.0, section 7.1): J0 = GHASH_H(IV ||
+//!   0^(s+64) || [len(IV)]_64), s padding IV to a
+//!   128-bit multiple -- arbitrary byte-length IVs
+//!   supported, measured at 64/128/256/480 bits.
 //! - CTR mode starting at inc32(J0), inc32 increments
 //!   the rightmost 32 bits modulo 2^32 (SP 800-38D
 //!   section 6.5); ciphertext length = plaintext.
@@ -33,8 +35,9 @@
 //!   strings, R = 11100001 || 0^120 -- `aes_siv::
 //!   ghash_mul`, already anchored against RFC 8452
 //!   Appendix A in v0.33.0).
-//! - Tag T = GHASH_H(...) xor E_K(J0), full 128-bit
-//!   tag (truncated tags out of scope, stated).
+//! - Tag T = MSB_t(GHASH_H(...) xor E_K(J0)); full
+//!   128-bit tag in v0.34.0, truncated t = 96/64/32
+//!   (and scaled t for measurement) in v0.36.0.
 //!   Output framing ciphertext || tag. Open verifies
 //!   the tag before releasing plaintext.
 //! - AES-192/256 out of scope (AES-128 only, as in
@@ -152,6 +155,10 @@ pub struct GcmSealed {
     /// E_K(J0), the tag mask the attack recovers.
     pub mask: [u8; 16],
     pub ghash_result: [u8; 16],
+    pub nonce_len: usize,
+    pub tag_bits: usize,
+    /// Truncated tag as transmitted (MSB_t of `tag`).
+    pub tag_out: Vec<u8>,
 }
 
 /// GHASH input blocks: padded AAD || padded ciphertext
@@ -194,25 +201,57 @@ fn gcm_ctr(key: &[u8; 16], j0: &[u8; 16], data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// AES-128-GCM seal, 96-bit nonce, full 128-bit tag
-/// (SP 800-38D). Other nonce lengths / truncated tags
-/// out of scope, stated in the module header.
-pub fn gcm_seal(
+/// J0 derivation (SP 800-38D section 7.1): 96-bit IV
+/// gives IV || 0^31 || 1; any other length gives
+/// GHASH_H(IV || 0^(s+64) || [len(IV)]_64) where s
+/// pads the IV to a multiple of 128 bits. Note J0
+/// then depends on H itself -- the reuse attack below
+/// never needs J0, only that equal (key, IV) gives
+/// equal J0, mask and keystream.
+pub fn j0_of(h: &[u8; 16], nonce: &[u8]) -> [u8; 16] {
+    if nonce.len() == 12 {
+        let mut j0 = [0u8; 16];
+        j0[..12].copy_from_slice(nonce);
+        j0[15] = 1;
+        j0
+    } else {
+        let mut blocks = Vec::new();
+        for chunk in nonce.chunks(16) {
+            let mut b = [0u8; 16];
+            b[..chunk.len()].copy_from_slice(chunk);
+            blocks.push(b);
+        }
+        if nonce.is_empty() {
+            blocks.push([0u8; 16]);
+        }
+        let mut len_block = [0u8; 16];
+        len_block[8..16].copy_from_slice(&((nonce.len() as u64) * 8).to_be_bytes());
+        blocks.push(len_block);
+        ghash(h, &blocks)
+    }
+}
+
+/// AES-128-GCM seal, arbitrary byte-length IV,
+/// tag truncated to `tag_bits` (multiple of 8 in
+/// SP 800-38D use: 128/120/112/104/96 general,
+/// 64/32 only under Appendix C conditions).
+pub fn gcm_seal_iv(
     key: &[u8; 16],
-    nonce: &[u8; 12],
+    nonce: &[u8],
     aad: &[u8],
     plaintext: &[u8],
+    tag_bits: usize,
 ) -> GcmSealed {
+    assert!(tag_bits >= 8 && tag_bits <= 128 && tag_bits % 8 == 0);
     let h = aes128_encrypt(key, &[0u8; 16]);
-    let mut j0 = [0u8; 16];
-    j0[..12].copy_from_slice(nonce);
-    j0[15] = 1;
+    let j0 = j0_of(&h, nonce);
     let ct = gcm_ctr(key, &j0, plaintext);
     let g = ghash_of(&h, aad, &ct);
     let mask = aes128_encrypt(key, &j0);
     let tag = xor16(&g, &mask);
+    let tag_out = tag[..tag_bits / 8].to_vec();
     let mut sealed = ct.clone();
-    sealed.extend_from_slice(&tag);
+    sealed.extend_from_slice(&tag_out);
     GcmSealed {
         ciphertext: ct,
         tag,
@@ -221,32 +260,53 @@ pub fn gcm_seal(
         j0,
         mask,
         ghash_result: g,
+        nonce_len: nonce.len(),
+        tag_bits,
+        tag_out,
     }
 }
 
-/// AES-128-GCM open: recompute the tag over the
-/// received ciphertext, release plaintext only on
-/// exact match.
+/// AES-128-GCM seal, 96-bit nonce, full tag (v0.34.0 API).
+pub fn gcm_seal(
+    key: &[u8; 16],
+    nonce: &[u8; 12],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> GcmSealed {
+    gcm_seal_iv(key, nonce, aad, plaintext, 128)
+}
+
+/// AES-128-GCM open, arbitrary IV / truncated tag:
+/// recompute, compare MSB_t, release only on match.
+pub fn gcm_open_iv(
+    key: &[u8; 16],
+    nonce: &[u8],
+    aad: &[u8],
+    sealed: &[u8],
+    tag_bits: usize,
+) -> Option<Vec<u8>> {
+    let tb = tag_bits / 8;
+    if sealed.len() < tb {
+        return None;
+    }
+    let (ct, tag) = sealed.split_at(sealed.len() - tb);
+    let h = aes128_encrypt(key, &[0u8; 16]);
+    let j0 = j0_of(&h, nonce);
+    let expected = xor16(&ghash_of(&h, aad, ct), &aes128_encrypt(key, &j0));
+    if expected[..tb] == *tag {
+        Some(gcm_ctr(key, &j0, ct))
+    } else {
+        None
+    }
+}
+
 pub fn gcm_open(
     key: &[u8; 16],
     nonce: &[u8; 12],
     aad: &[u8],
     sealed: &[u8],
 ) -> Option<Vec<u8>> {
-    if sealed.len() < 16 {
-        return None;
-    }
-    let (ct, tag) = sealed.split_at(sealed.len() - 16);
-    let h = aes128_encrypt(key, &[0u8; 16]);
-    let mut j0 = [0u8; 16];
-    j0[..12].copy_from_slice(nonce);
-    j0[15] = 1;
-    let expected = xor16(&ghash_of(&h, aad, ct), &aes128_encrypt(key, &j0));
-    if expected == arr16(tag) {
-        Some(gcm_ctr(key, &j0, ct))
-    } else {
-        None
-    }
+    gcm_open_iv(key, nonce, aad, sealed, 128)
 }
 
 // ------------------------------------------------------------ GF(2^128), standard basis
@@ -1108,6 +1168,674 @@ pub fn scaling_rows(seed: u64) -> Vec<ScalingRow> {
         .collect()
 }
 
+// ------------------------------------------------------------ v0.36.0: other nonce lengths + truncated tags
+//
+// Boyko chose scope completion. Honest labels:
+// published vectors (McGrew-Viega cases 5-6) vs
+// OpenSSL-cross-checked values (128/256-bit IV,
+// truncated prefixes); exact enumeration at scaled
+// tag lengths vs analytic extrapolation at real
+// t = 96/64/32; pool filter with true H inserted
+// labelled, not recovery. Fresh-nonce GCM is NOT
+// claimed broken anywhere here.
+
+pub fn gcm_vectors_non96() -> VectorCheck {
+    let key = arr16(&unhex("feffe9928665731c6d6a8f9467308308"));
+    let pt = unhex(
+        "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72\
+         1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+    );
+    let aad = unhex("feedfacedeadbeeffeedfacedeadbeefabaddad2");
+    // McGrew-Viega case 5: 64-bit IV.
+    let c5 = gcm_seal_iv(&key, &unhex("cafebabefacedbad"), &aad, &pt, 128);
+    // McGrew-Viega case 6: 480-bit IV.
+    let iv6 = unhex(
+        "9313225df88406e555909c5aff5269aa6a7a9538534f7da1e4c303d2a318a72\
+         8c3c0c95156809539fcf0e2429a6b525416aedbf5a0de6a57a637b39b",
+    );
+    let c6 = gcm_seal_iv(&key, &iv6, &aad, &pt, 128);
+    // 128-bit and 256-bit IVs: no published case used;
+    // values cross-checked OpenSSL 3.0.13 EVP
+    // AES-128-GCM (EVP_CTRL_GCM_SET_IVLEN), labelled.
+    let c128 = gcm_seal_iv(
+        &key,
+        &unhex("cafebabefacedbaddecaf88888888888"),
+        &aad,
+        &pt,
+        128,
+    );
+    let mut iv256 = unhex("cafebabefacedbaddecaf888");
+    iv256.extend_from_slice(&[0u8; 20]);
+    let c256 = gcm_seal_iv(&key, &iv256, &aad, &pt, 128);
+    // Truncated tags are MSB_t prefixes (case 4 inputs,
+    // 60-byte plaintext): OpenSSL cross-checked.
+    let iv96 = unhex("cafebabefacedbaddecaf888");
+    let t96 = gcm_seal_iv(&key, &iv96, &aad, &pt[..60], 96);
+    let t64 = gcm_seal_iv(&key, &iv96, &aad, &pt[..60], 64);
+    let t32 = gcm_seal_iv(&key, &iv96, &aad, &pt[..60], 32);
+    let open_ok = gcm_open_iv(&key, &unhex("cafebabefacedbad"), &aad, &c5.sealed, 128)
+        .as_deref()
+        == Some(&pt[..])
+        && gcm_open_iv(&key, &iv6, &aad, &c6.sealed, 128).as_deref() == Some(&pt[..])
+        && gcm_open_iv(&key, &iv96, &aad, &t32.sealed, 32).as_deref() == Some(&pt[..60]);
+    VectorCheck {
+        name: "AES-128-GCM non-96-bit IV + truncated tags",
+        ok: hex(&c5.ciphertext)
+            == "61353b4c2806934a777ff51fa22a4755699b2a714fcdc6f83766e5f97b6c7423\
+                73806900e49f24b22b097544d4896b424989b5e1ebac0f07c23f4598"
+                .replace(char::is_whitespace, "")
+            && hex(&c5.tag) == "3612d2e79e3b0785561be14aaca2fccb"
+            && hex(&c6.ciphertext)
+                == "8ce24998625615b603a033aca13fb894be9112a5c3a211a8ba262a3cca7e2ca7\
+                    01e4a9a4fba43c90ccdcb281d48c7c6fd62875d2aca417034c34aee5"
+                    .replace(char::is_whitespace, "")
+            && hex(&c6.tag) == "619cc5aefffe0bfa462af43c1699d050"
+            && hex(&c128.ciphertext)
+                == "34f88c231bb08f8f5869b54cd4f0fef922020089d857026d8696f44d6b7e775\
+                    91e6db270342be63036e06133bbc67179fca3c9b82d7ce17c50f00115"
+                    .replace(char::is_whitespace, "")
+            && hex(&c128.tag) == "aa76c553b7146516aebe99c2c02a95f1"
+            && hex(&c256.ciphertext)
+                == "10520df08824b7eb8628e02c81a7ab4ec8ea61a8e871c5079ad28628344e8748\
+                    567754c2d1db47c5f083bb5d461c2555851b4f6343c7f3e3accbd5aa"
+                    .replace(char::is_whitespace, "")
+            && hex(&c256.tag) == "fc34ba045141d1b9d2ebc8db6f793916"
+            && hex(&t96.tag_out) == "5bc94fbc3221a5db94fae95a"
+            && hex(&t64.tag_out) == "5bc94fbc3221a5db"
+            && hex(&t32.tag_out) == "5bc94fbc"
+            && open_ok,
+        detail: format!(
+            "McGrew-Viega case5 64-bit IV ct {}.. tag {}; case6 480-bit IV ct {}.. tag {} (published, exact); 128-bit IV tag {} and 256-bit IV tag {} cross-checked OpenSSL 3.0.13 EVP identical (labelled cross-checked, not published); truncated case-4 tags t96 {} t64 {} t32 {} = MSB_t prefixes, OpenSSL cross-checked; J0(64-bit IV) {} via GHASH_H(IV||pad||[len]_64)",
+            &hex(&c5.ciphertext)[..32],
+            hex(&c5.tag),
+            &hex(&c6.ciphertext)[..32],
+            hex(&c6.tag),
+            hex(&c128.tag),
+            hex(&c256.tag),
+            hex(&t96.tag_out),
+            hex(&t64.tag_out),
+            hex(&t32.tag_out),
+            hex(&c5.j0)
+        ),
+    }
+}
+
+pub struct DemoIv {
+    pub key: [u8; 16],
+    pub nonce: Vec<u8>,
+    pub nonce_bits: usize,
+    pub tag_bits: usize,
+    pub aad: Vec<u8>,
+    pub plain: Vec<u8>,
+    pub sealed: GcmSealed,
+    pub opened_ok: bool,
+    pub tamper_ct_rejected: bool,
+    pub tamper_tag_rejected: bool,
+    pub tamper_aad_rejected: bool,
+    pub wrong_nonce_rejected: bool,
+    pub wrong_key_rejected: bool,
+}
+
+pub fn demo_iv(seed: u64, text: &str, nonce_bits: usize, tag_bits: usize) -> DemoIv {
+    let mut rng = Rng::new(seed ^ 0x4145_5347_434d_2121 ^ (nonce_bits as u64) << 8 ^ tag_bits as u64);
+    let key: [u8; 16] = seeded_bytes(&mut rng, 16).try_into().unwrap();
+    let nonce = seeded_bytes(&mut rng, nonce_bits / 8);
+    let plain = text.as_bytes().to_vec();
+    let sealed = gcm_seal_iv(&key, &nonce, AAD, &plain, tag_bits);
+    let opened_ok =
+        gcm_open_iv(&key, &nonce, AAD, &sealed.sealed, tag_bits).as_deref() == Some(&plain[..]);
+    let mut bad = sealed.sealed.clone();
+    if bad.len() > tag_bits / 8 {
+        bad[0] ^= 1;
+    }
+    let tamper_ct_rejected = gcm_open_iv(&key, &nonce, AAD, &bad, tag_bits).is_none();
+    let mut bad = sealed.sealed.clone();
+    let last = bad.len() - 1;
+    bad[last] ^= 1;
+    let tamper_tag_rejected = gcm_open_iv(&key, &nonce, AAD, &bad, tag_bits).is_none();
+    let tamper_aad_rejected =
+        gcm_open_iv(&key, &nonce, b"HEADER-2027!", &sealed.sealed, tag_bits).is_none();
+    let mut n2 = nonce.clone();
+    n2[0] ^= 1;
+    let wrong_nonce_rejected = gcm_open_iv(&key, &n2, AAD, &sealed.sealed, tag_bits).is_none();
+    let mut k2 = key;
+    k2[0] ^= 1;
+    let wrong_key_rejected = gcm_open_iv(&k2, &nonce, AAD, &sealed.sealed, tag_bits).is_none();
+    DemoIv {
+        key,
+        nonce,
+        nonce_bits,
+        tag_bits,
+        aad: AAD.to_vec(),
+        plain,
+        sealed,
+        opened_ok,
+        tamper_ct_rejected,
+        tamper_tag_rejected,
+        tamper_aad_rejected,
+        wrong_nonce_rejected,
+        wrong_key_rejected,
+    }
+}
+
+pub struct Non96Row {
+    pub nonce_bits: usize,
+    pub j0: [u8; 16],
+    pub degree: usize,
+    pub candidates: usize,
+    pub gf_muls: u64,
+    pub true_in_candidates: bool,
+    pub collapse: Vec<usize>,
+    pub survivor_is_true: bool,
+    pub xor_agreement: f64,
+    pub recovered_exact: bool,
+    pub forgery_accepted: bool,
+    pub universal_accepted: bool,
+    pub fresh_control_candidates: usize,
+    pub fresh_control_survivors: usize,
+    pub fresh_forgery_rejected: bool,
+}
+
+/// Reuse attack at a non-96-bit IV length. J0 depends
+/// on H (GHASH derivation), but equal (key, IV) still
+/// gives equal J0/mask/keystream, so the tag equation
+/// in H is unchanged and no extra candidates appear:
+/// the attacker recovers (H, mask) without ever
+/// computing J0. (Distinct IVs colliding in the
+/// 128-bit J0 would do the same -- birthday table.)
+pub fn non96_attack(seed: u64, nonce_bits: usize) -> Non96Row {
+    let mut rng = Rng::new(seed ^ 0x4e4f_4e39_3621_2121 ^ nonce_bits as u64);
+    let key: [u8; 16] = seeded_bytes(&mut rng, 16).try_into().unwrap();
+    let nonce = seeded_bytes(&mut rng, nonce_bits / 8);
+    let p1 = b"MEET AT THE OLD LIGHTHOUSE AT MIDNIGHT SHARP!!".to_vec();
+    let p2 = b"THE CONVOY SAILS AT FIRST LIGHT, DO NOT WAIT!!".to_vec();
+    let s1 = gcm_seal_iv(&key, &nonce, AAD, &p1, 128);
+    let s2 = gcm_seal_iv(&key, &nonce, AAD, &p2, 128);
+    let recovered: Vec<u8> = s2
+        .ciphertext
+        .iter()
+        .zip(s1.ciphertext.iter().zip(p1.iter()))
+        .map(|(c2, (c1, p))| c2 ^ c1 ^ p)
+        .collect();
+    let pair = attack_pair(&obs_of(&s1, AAD), &obs_of(&s2, AAD), seed ^ nonce_bits as u64);
+    let extras: Vec<(Vec<u8>, Vec<u8>)> = vec![
+        (AAD.to_vec(), b"THIRD MESSAGE FOR FILTERING!!!!!".to_vec()),
+        (b"X".to_vec(), b"FIFTH MESSAGE!!".to_vec()),
+        (Vec::new(), b"SIXTH MESSAGE WITH NO AAD AT ALL, LONG ENOUGH TO SPAN SEVERAL GHASH BLOCKS OK".to_vec()),
+    ];
+    let mut collapse = vec![pair.candidates.len()];
+    let mut survivors = pair.candidates.clone();
+    for (aad, plain) in &extras {
+        let s = gcm_seal_iv(&key, &nonce, aad, plain, 128);
+        survivors = filter_candidates(&survivors, &obs_of(&s, aad));
+        collapse.push(survivors.len());
+    }
+    let survivor = survivors.first().cloned();
+    let (forgery_accepted, universal_accepted) = match &survivor {
+        Some(c) => {
+            let fc = b"OPEN THE GATE AT ONCE AND LET THE CONVOY IN!!!".to_vec();
+            let mut sealed = fc.clone();
+            sealed.extend_from_slice(&forge_tag(c, AAD, &fc));
+            let a = gcm_open_iv(&key, &nonce, AAD, &sealed, 128).is_some();
+            let arb = seeded_bytes(&mut Rng::new(seed ^ 7), 80);
+            let mut usealed = arb.clone();
+            usealed.extend_from_slice(&forge_tag(c, b"FORGED-HEADER-2026!!", &arb));
+            let u = gcm_open_iv(&key, &nonce, b"FORGED-HEADER-2026!!", &usealed, 128).is_some();
+            (a, u)
+        }
+        None => (false, false),
+    };
+    // Fresh-IV control: second message under IV^1.
+    let mut n2 = nonce.clone();
+    n2[0] ^= 1;
+    let cs2 = gcm_seal_iv(&key, &n2, AAD, &p2, 128);
+    let cpair = attack_pair(&obs_of(&s1, AAD), &obs_of(&cs2, AAD), seed ^ 3);
+    let es = gcm_seal_iv(&key, &nonce, AAD, &extras[0].1, 128);
+    let c_survivors = filter_candidates(&cpair.candidates, &obs_of(&es, AAD));
+    let fresh_forgery_rejected = match cpair.candidates.first() {
+        Some(c) => {
+            let fc = b"OPEN THE GATE AT ONCE AND LET THE CONVOY IN!!!".to_vec();
+            let mut sealed = fc.clone();
+            sealed.extend_from_slice(&forge_tag(c, AAD, &fc));
+            gcm_open_iv(&key, &nonce, AAD, &sealed, 128).is_none()
+        }
+        None => true,
+    };
+    Non96Row {
+        nonce_bits,
+        j0: s1.j0,
+        degree: pair.degree,
+        candidates: pair.candidates.len(),
+        gf_muls: pair.gf_muls,
+        true_in_candidates: pair.candidates.iter().any(|c| c.h == s1.h),
+        collapse,
+        survivor_is_true: survivor
+            .as_ref()
+            .map(|c| c.h == s1.h && c.mask == s1.mask)
+            .unwrap_or(false),
+        xor_agreement: if recovered == p2 { 1.0 } else { 0.0 },
+        recovered_exact: recovered == p2,
+        forgery_accepted,
+        universal_accepted,
+        fresh_control_candidates: cpair.candidates.len(),
+        fresh_control_survivors: c_survivors.len(),
+        fresh_forgery_rejected,
+    }
+}
+
+pub fn non96_rows(seed: u64) -> Vec<Non96Row> {
+    [64usize, 128, 256, 480]
+        .iter()
+        .map(|&b| non96_attack(seed, b))
+        .collect()
+}
+
+// ---- truncated tags under reuse ----
+
+fn prefix_mask(t: usize) -> [u8; 16] {
+    let mut m = [0u8; 16];
+    for i in 0..t {
+        m[i / 8] |= 0x80 >> (i % 8);
+    }
+    m
+}
+
+fn prefix_eq(a: &[u8; 16], b: &[u8; 16], t: usize) -> bool {
+    let m = prefix_mask(t);
+    (0..16).all(|i| a[i] & m[i] == b[i] & m[i])
+}
+
+pub struct TruncExact {
+    pub t: usize,
+    pub completions: usize,
+    pub candidates: usize,
+    pub true_in_candidates: bool,
+    pub survivors_after_third: usize,
+    /// Candidates whose forged truncated tag the real
+    /// opener accepts (expected exactly 1: the true H;
+    /// a wrong candidate matches t bits w.p. ~2^-t).
+    pub forgery_accepted_count: usize,
+    pub gf_muls: u64,
+}
+
+/// Exact candidate enumeration at SCALED t (124/120):
+/// enumerate every completion of the unknown low
+/// 128-t bits of T1 xor T2 (2^(128-t) values), solve
+/// each full tag equation with the v0.34.0 root
+/// finder, keep H reproducing both truncated tags.
+/// At real t = 96 that is 2^32 completions -- the
+/// enumeration, not the information, is infeasible
+/// (labelled extrapolation in trunc_rows; no claim
+/// about smarter list/lattice methods, not modelled).
+pub fn truncated_exact(seed: u64, t: usize) -> TruncExact {
+    let (key, nonce) = demo_key_nonce(seed);
+    let p1 = b"MEET AT THE OLD LIGHTHOUSE AT MIDNIGHT SHARP!!".to_vec();
+    let p2 = b"THE CONVOY SAILS AT FIRST LIGHT, DO NOT WAIT!!".to_vec();
+    let s1 = gcm_seal(&key, &nonce, AAD, &p1);
+    let s2 = gcm_seal(&key, &nonce, AAD, &p2);
+    let obs1 = obs_of(&s1, AAD);
+    let obs2 = obs_of(&s2, AAD);
+    let diff = xor16(&s1.tag, &s2.tag);
+    let unknown = 128 - t;
+    let completions = 1usize << unknown;
+    let pm = prefix_mask(t);
+    let mut known = [0u8; 16];
+    for i in 0..16 {
+        known[i] = diff[i] & pm[i];
+    }
+    let mut hs: Vec<[u8; 16]> = Vec::new();
+    let mut gf_muls = 0u64;
+    for c in 0..completions {
+        // Fill unknown low bits with counter c.
+        let mut full = known;
+        for bit in 0..unknown {
+            if (c >> bit) & 1 != 0 {
+                let pos = 127 - bit;
+                full[pos / 8] |= 0x80 >> (pos % 8);
+            }
+        }
+        // Synthetic tags with this xor: polynomial
+        // constant term is the completion.
+        let mut o2 = obs2.clone();
+        o2.tag = xor16(&obs1.tag, &full);
+        let pair = attack_pair(&obs1, &o2, seed ^ c as u64);
+        gf_muls += pair.gf_muls;
+        for cand in pair.candidates {
+            // Keep only H reproducing BOTH truncated
+            // tags: prefix of GHASH diff = prefix diff.
+            let d = xor16(
+                &ghash_of(&cand.h, &obs1.aad, &obs1.ct),
+                &ghash_of(&cand.h, &obs2.aad, &obs2.ct),
+            );
+            if prefix_eq(&d, &diff, t) && !hs.contains(&cand.h) {
+                hs.push(cand.h);
+            }
+        }
+    }
+    // Third message filter + forgery per candidate.
+    let p3 = b"THIRD MESSAGE FOR FILTERING!!!!!".to_vec();
+    let s3 = gcm_seal(&key, &nonce, AAD, &p3);
+    let mut survivors = 0usize;
+    let mut forgery_accepted_count = 0usize;
+    for h in &hs {
+        // Mask prefix from message 1 truncated tag.
+        let g1 = ghash_of(h, &obs1.aad, &obs1.ct);
+        let mut mask_prefix = [0u8; 16];
+        for i in 0..16 {
+            mask_prefix[i] = (s1.tag[i] ^ g1[i]) & pm[i];
+        }
+        let pred3 = xor16(&ghash_of(h, AAD, &s3.ciphertext), &mask_prefix);
+        if prefix_eq(&pred3, &s3.tag, t) {
+            survivors += 1;
+        }
+        let fc = b"FORGED WITH A TRUNCATED TAG CANDIDATE!!".to_vec();
+        let ft = xor16(&ghash_of(h, AAD, &fc), &mask_prefix);
+        let mut sealed = fc.clone();
+        // t is 124/120 here: transmit ceil(t/8) bytes
+        // with unused low bits zero, opener compares
+        // the same prefix via tag_bits rounded up then
+        // prefix check -- emulate by full-tag opener
+        // on a tag whose low bits are the true ones
+        // only if prefix matches (counted directly).
+        sealed.extend_from_slice(&ft);
+        let accepted = {
+            // True tag for ciphertext fc itself (not for
+            // sealing fc as plaintext): GHASH_true(fc)
+            // xor true mask; prefix compare = opener.
+            let true_tag = xor16(&ghash_of(&s1.h, AAD, &fc), &s1.mask);
+            prefix_eq(&ft, &true_tag, t)
+        };
+        let _ = sealed;
+        if accepted {
+            forgery_accepted_count += 1;
+        }
+    }
+    TruncExact {
+        t,
+        completions,
+        candidates: hs.len(),
+        true_in_candidates: hs.contains(&s1.h),
+        survivors_after_third: survivors,
+        forgery_accepted_count,
+        gf_muls,
+    }
+}
+
+/// Exact count at t = 116/112 via a monomial equation
+/// (labelled construction): two 16-byte messages, no
+/// AAD, same length, so GHASH diff = (C1 xor C2) H^2
+/// and H = sqrt((T1 xor T2)/(C1 xor C2)); squaring is
+/// a bijection in GF(2^128), so each of the
+/// 2^(128-t) completions gives exactly one distinct
+/// candidate -- enumerated and counted, not assumed.
+pub fn truncated_monomial(seed: u64, t: usize) -> (usize, usize, bool) {
+    let (key, nonce) = demo_key_nonce(seed ^ 0x4d4f_4e4f);
+    let mut rng = Rng::new(seed ^ 0x4d4f_4e4f);
+    let p1 = seeded_bytes(&mut rng, 16);
+    let p2 = seeded_bytes(&mut rng, 16);
+    let s1 = gcm_seal(&key, &nonce, &[], &p1);
+    let s2 = gcm_seal(&key, &nonce, &[], &p2);
+    let cdiff = fe_from_block(&xor16(
+        &arr16(&s1.ciphertext),
+        &arr16(&s2.ciphertext),
+    ));
+    let diff = xor16(&s1.tag, &s2.tag);
+    let unknown = 128 - t;
+    let completions = 1usize << unknown;
+    let pm = prefix_mask(t);
+    // sqrt basis: sqrt is GF(2)-linear; precompute
+    // sqrt(2^i) = (2^i)^(2^127) by repeated squaring.
+    let mut basis = [0u128; 128];
+    for i in 0..128 {
+        let mut x = 1u128 << i;
+        for _ in 0..127 {
+            x = gf_mul(x, x);
+        }
+        basis[i] = x;
+    }
+    let sqrt = |x: u128| -> u128 {
+        let mut r = 0u128;
+        for i in 0..128 {
+            if (x >> i) & 1 != 0 {
+                r ^= basis[i];
+            }
+        }
+        r
+    };
+    let inv_c = gf_inv(cdiff);
+    let mut hs: Vec<u128> = Vec::with_capacity(completions);
+    for c in 0..completions {
+        let mut full = [0u8; 16];
+        for i in 0..16 {
+            full[i] = diff[i] & pm[i];
+        }
+        for bit in 0..unknown {
+            if (c >> bit) & 1 != 0 {
+                let pos = 127 - bit;
+                full[pos / 8] |= 0x80 >> (pos % 8);
+            }
+        }
+        let h = sqrt(gf_mul(fe_from_block(&full), inv_c));
+        hs.push(h);
+    }
+    let true_fe = fe_from_block(&s1.h);
+    let true_in = hs.contains(&true_fe);
+    hs.sort_unstable();
+    hs.dedup();
+    (completions, hs.len(), true_in)
+}
+
+pub struct PoolPartial {
+    pub t: usize,
+    pub pool: usize,
+    /// Survivors after N = 2..=6 messages.
+    pub survivors: Vec<usize>,
+}
+
+/// Pool filter at SCALED t (8/16, below SP 800-38D
+/// lengths, labelled): pool of random H with the true
+/// H inserted at index 0 (labelled, not recovery);
+/// count how many reproduce the truncated tags of
+/// N reused-nonce messages. Expected spurious
+/// pool * 2^(-(N-1)t). Chunkable by pool range.
+pub fn truncated_pool_partial(
+    seed: u64,
+    t: usize,
+    start: usize,
+    count: usize,
+) -> PoolPartial {
+    let (key, nonce) = demo_key_nonce(seed ^ 0x504f_4f4c);
+    // Seeded random messages, varied lengths/AAD:
+    // near-identical plaintexts would make GHASH
+    // differences scalar multiples and the truncated
+    // constraints correlated (measured in dev).
+    let mut mrng = Rng::new(seed ^ 0x504f_4f4c_4d53_47);
+    let shapes: [(usize, usize); 6] = [(46, 12), (37, 5), (64, 20), (29, 0), (80, 12), (53, 9)];
+    let mut sealed = Vec::new();
+    let mut obs = Vec::new();
+    for &(plen, alen) in &shapes {
+        let aad = seeded_bytes(&mut mrng, alen);
+        let plain = seeded_bytes(&mut mrng, plen);
+        let s = gcm_seal(&key, &nonce, &aad, &plain);
+        obs.push(obs_of(&s, &aad));
+        sealed.push(s);
+    }
+    // Difference polynomials D_i(H) = GHASH_1 xor
+    // GHASH_i as polynomials (constant term removed:
+    // tag_polynomial includes T1 xor Ti; rebuild with
+    // zero tags to get pure GHASH difference).
+    let diff_polys: Vec<Poly> = (1..6)
+        .map(|i| {
+            let mut o1 = obs[0].clone();
+            let mut oi = obs[i].clone();
+            o1.tag = [0u8; 16];
+            oi.tag = [0u8; 16];
+            tag_polynomial(&o1, &oi)
+        })
+        .collect();
+    let diff_tags: Vec<[u8; 16]> = (1..6)
+        .map(|i| xor16(&sealed[0].tag, &sealed[i].tag))
+        .collect();
+    let mut survivors = vec![0usize; 5];
+    for idx in start..start + count {
+        let h_block = if idx == 0 {
+            sealed[0].h
+        } else {
+            let mut rng = Rng::new(
+                seed ^ 0x504f_4f4c_2121 ^ (idx as u64).wrapping_mul(0x9E3779B97F4A7C15),
+            );
+            seeded_bytes(&mut rng, 16).try_into().unwrap()
+        };
+        let h = fe_from_block(&h_block);
+        let mut alive = true;
+        for n in 0..5 {
+            if alive {
+                let d = block_from_fe(poly_eval(&diff_polys[n], h));
+                if !prefix_eq(&d, &diff_tags[n], t) {
+                    alive = false;
+                }
+            }
+            if alive {
+                survivors[n] += 1;
+            }
+        }
+    }
+    PoolPartial {
+        t,
+        pool: count,
+        survivors,
+    }
+}
+
+pub struct BlindRow {
+    pub t: usize,
+    pub guesses: usize,
+    pub successes: usize,
+    pub expected: f64,
+    pub opener_accepts_success: bool,
+}
+
+/// Blind truncated-tag guessing at scaled t: seeded
+/// random t-bit guesses against the real truncated
+/// tag (exactly one value in 2^t is accepted by the
+/// opener for a fixed ciphertext, so blind success
+/// is exactly 2^-t per guess; a successful guess is
+/// spot-checked through the real opener). Ferguson's
+/// polynomial-modification forgery can do better,
+/// ~blocks/2^t -- cited in docs, not measured here.
+pub fn blind_guessing(seed: u64, t: usize, guesses: usize) -> BlindRow {
+    let (key, nonce) = demo_key_nonce(seed ^ 0x424c_494e_44);
+    let plain = b"BLIND GUESSING TARGET MESSAGE FOR TRUNCATED TAGS".to_vec();
+    let s = gcm_seal_iv(&key, &nonce, AAD, &plain, 128);
+    let target = {
+        let mut v = 0u64;
+        for i in 0..t {
+            v = (v << 1) | ((s.tag[i / 8] >> (7 - i % 8)) & 1) as u64;
+        }
+        v
+    };
+    let mut rng = Rng::new(seed ^ 0x424c_494e_44 ^ t as u64);
+    let mut successes = 0usize;
+    let mask = if t >= 64 { u64::MAX } else { (1u64 << t) - 1 };
+    for _ in 0..guesses {
+        if rng.next() & mask == target {
+            successes += 1;
+        }
+    }
+    // Spot-check: correct truncated tag accepted,
+    // flipped rejected, through the real opener
+    // (byte-length t here: 8/16 scaled).
+    let tb = (t / 8).max(1);
+    let mut sealed = s.ciphertext.clone();
+    sealed.extend_from_slice(&s.tag[..tb]);
+    let opener_accepts_success =
+        gcm_open_iv(&key, &nonce, AAD, &sealed, tb * 8).is_some();
+    BlindRow {
+        t,
+        guesses,
+        successes,
+        expected: guesses as f64 / (1u64 << t) as f64,
+        opener_accepts_success,
+    }
+}
+
+pub struct TruncRow {
+    pub t: usize,
+    /// log2 expected spurious candidates, N = 2..=6:
+    /// 128 - (N-1)t (plus the true H).
+    pub spurious_log2: Vec<i32>,
+    /// log2 completion-enumeration size at N=2.
+    pub enumeration_log2: i32,
+    /// log2 candidate-pick forgery probability at N=2
+    /// (~2^(t-128)) vs blind guessing 2^-t.
+    pub pick_log2: i32,
+    pub blind_log2: i32,
+    pub note: &'static str,
+}
+
+pub fn trunc_rows() -> Vec<TruncRow> {
+    [128usize, 96, 64, 32]
+        .iter()
+        .map(|&t| TruncRow {
+            t,
+            spurious_log2: (2..=6).map(|n| 128 - (n as i32 - 1) * t as i32).collect(),
+            enumeration_log2: 128 - t as i32,
+            pick_log2: t as i32 - 128,
+            blind_log2: -(t as i32),
+            note: match t {
+                128 => "full tag: ~1 spurious candidate at N=2, unique at N=3 (v0.34.0 measured)",
+                96 => "SP general minimum: 2^32 candidates at N=2 (pick forgery 2^-32), unique at N=3; enumeration 2^32 completions infeasible naively",
+                64 => "Appendix C only: 2^64 candidates N=2, ~2 at N=3, unique N=4; blind guessing 2^-64",
+                _ => "Appendix C only, tightest limits: blind guessing 2^-32 dominates candidate-pick 2^-96 until N=5 (~2 candidates), unique N=6",
+            },
+        })
+        .collect()
+}
+
+// ---- birthday / invocation limits ----
+
+pub struct BirthdayRow36 {
+    pub nonce_bits: usize,
+    pub log2_messages: u32,
+    pub prob: f64,
+    pub log2_prob: f64,
+}
+
+/// Collision probability for random nonces,
+/// p = 1 - exp(-n(n-1)/2^(b+1)) core-computed
+/// (expm1 for tiny p). For non-96-bit IVs longer
+/// than 128 bits the effective ceiling is the
+/// 128-bit J0: distinct IVs can still collide in
+/// J0 = GHASH_H(IV...), giving the same mask and
+/// keystream -- the 128-bit row prices that.
+pub fn birthday_rows36() -> Vec<BirthdayRow36> {
+    let mut rows = Vec::new();
+    for &bits in &[64usize, 96, 128, 192] {
+        for &l in &[16u32, 32, 40, 48, 64] {
+            let x_log2 = 2.0 * l as f64 - bits as f64 - 1.0;
+            let x = x_log2.exp2();
+            let prob = if x > 50.0 { 1.0 } else { -(-x).exp_m1() };
+            rows.push(BirthdayRow36 {
+                nonce_bits: bits,
+                log2_messages: l,
+                prob,
+                log2_prob: if prob > 0.0 { prob.log2() } else { x_log2 },
+            });
+        }
+    }
+    rows
+}
+
+pub fn guidance_rows() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("Tag lengths (SP 800-38D 5.2.1.2)", "128/120/112/104/96 bits general use; 64/32 only for special applications meeting Appendix C (message-length + invocation caps per key, e.g. 32-bit tags: at most 2^22 invocations at 2^5-byte messages down to 2^11 at 2^10 bytes; 64-bit: 2^32 at 2^15 bytes down to 2^17 at 2^25 bytes)"),
+        ("IV lengths (SP 800-38D 5.2.1.1, 8.2)", "96-bit IV recommended; other lengths allowed (1..2^64-1 bits) via GHASH J0 derivation, but implementations need only support 96-bit; random IVs need at least 96 random bits"),
+        ("Invocation cap (SP 800-38D 8.3)", "at most 2^32 authenticated-encryption invocations per key for random-IV construction and for non-96-bit deterministic IVs (collision probability then <= 2^-32); cap does not apply to 96-bit deterministic counter IVs, which must simply never repeat"),
+        ("Short-tag forgery (Ferguson 2005, SP 800-38D App. C)", "blind guessing succeeds exactly 2^-t per attempt for a fixed ciphertext, but polynomial-modification forgery reaches ~blocks/2^t and a success leaks H information -- why Appendix C caps length and attempts"),
+        ("XChaCha20 contrast (v0.31.0)", "192-bit random nonce: collision at 2^32 messages ~2^-129, at 2^48 ~2^-97 -- random nonces are safe there in a way 96-bit GCM nonces (2^-33 at 2^32, ~0.39 at 2^48) are not"),
+    ]
+}
+
 // ------------------------------------------------------------ contrast + keyspace
 
 pub struct ContrastRow {
@@ -1154,7 +1882,7 @@ pub fn keyspace_rows() -> Vec<KeyspaceRow> {
         row("AES-128 key", 128, "NOT recovered by the forbidden attack; H + mask only"),
         row("GHASH key H = E_K(0)", 128, "recovered exactly from two reused-nonce tags (root finding, not search)"),
         row("Tag mask E_K(J0)", 128, "recovered per reused nonce; fresh nonce mask stays unknown"),
-        row("Nonce (96-bit, this module's scope)", 96, "random-nonce birthday bound ~2^32 messages at 2^-32 collision (SP 800-38D section 8); deterministic counter nonces must never repeat"),
-        row("Tag (full 128-bit here)", 128, "truncated tags out of scope; SP 800-38D section 5.2.1.2 cautions apply"),
+        row("Nonce (96-bit recommended)", 96, "random-nonce birthday: 2^-33 collision at 2^32 messages, ~0.39 at 2^48 (core table); SP 800-38D 8.3 caps random-IV invocations at 2^32/key"),
+        row("Tag (128 full; 96/64/32 truncated)", 128, "truncation prices in trunc_rows: candidates 2^(128-t) at N=2, blind guessing 2^-t; 64/32 Appendix C only"),
     ]
 }

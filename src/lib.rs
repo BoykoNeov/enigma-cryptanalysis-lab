@@ -5086,6 +5086,96 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
     }
 
 
+
+    // AES-GCM other nonce lengths + truncated tags
+    // (v0.36.0). Boyko chose scope completion;
+    // measurement/forgery only, construction trace
+    // stays in Cryptographer.
+    {
+        use gcm as gm;
+        let v = gm::gcm_vectors_non96();
+        push(
+            "AES-128-GCM non-96-bit IV vectors (McGrew-Viega 5-6) + truncated tags",
+            v.detail.clone(),
+            "case5 64-bit IV and case6 480-bit IV published exact; 128/256-bit IV and t96/64/32 prefixes cross-checked OpenSSL 3.0.13 EVP identical (labelled); J0 = GHASH_H(IV||pad||[len]_64) SP 800-38D 7.1",
+            v.ok,
+        );
+        let rows = gm::non96_rows(2006);
+        push(
+            "Forbidden attack at 64/128/256/480-bit IVs: H recovered, forgery accepted",
+            rows.iter().map(|r| format!(
+                "{}-bit IV: degree {}, {} candidate(s), collapse {:?}, survivor=true {}, XOR {:.4}, forgery {}, universal {}, fresh-IV control {} candidate(s)/{} survivor(s)/rejected {}",
+                r.nonce_bits, r.degree, r.candidates, r.collapse, r.survivor_is_true,
+                r.xor_agreement, r.forgery_accepted, r.universal_accepted,
+                r.fresh_control_candidates, r.fresh_control_survivors, r.fresh_forgery_rejected
+            )).collect::<Vec<_>>().join("; "),
+            "J0 depends on H for non-96 IVs, but equal (key,IV) gives equal J0/mask/keystream so tag equation in H is unchanged, no extra candidates; attacker never computes J0; fresh-IV control 0 survivors",
+            rows.iter().all(|r| r.true_in_candidates && r.survivor_is_true
+                && r.recovered_exact && r.forgery_accepted && r.universal_accepted
+                && r.fresh_control_survivors == 0 && r.fresh_forgery_rejected
+                && r.collapse.last() == Some(&1)),
+        );
+        let e124 = gm::truncated_exact(2006, 124);
+        let e120 = gm::truncated_exact(2006, 120);
+        let (m116c, m116n, m116t) = gm::truncated_monomial(2006, 116);
+        let (m112c, m112n, m112t) = gm::truncated_monomial(2006, 112);
+        push(
+            "Truncated-tag candidates exact at scaled t=124/120/116/112 (labelled scaled)",
+            format!(
+                "general messages t124: {} completions, {} candidates, true {}, survivors after 3rd {}, forgery-accepted candidates {}; t120: {} completions, {} candidates, true {}, survivors {}, forgery-accepted {}; monomial t116: {}/{} distinct true {}; t112: {}/{} distinct true {}",
+                e124.completions, e124.candidates, e124.true_in_candidates,
+                e124.survivors_after_third, e124.forgery_accepted_count,
+                e120.completions, e120.candidates, e120.true_in_candidates,
+                e120.survivors_after_third, e120.forgery_accepted_count,
+                m116n, m116c, m116t, m112n, m112c, m112t
+            ),
+            "candidate count ~2^(128-t) at N=2 (true H + spurious); third message collapses scaled t to 1; exactly one candidate forges an accepted tag; real t=96/64/32 counts are analytic extrapolation (2^32/2^64/2^96 candidates), naive completion enumeration infeasible there, no smarter-method impossibility claimed",
+            e124.true_in_candidates && e120.true_in_candidates
+                && e124.survivors_after_third == 1 && e120.survivors_after_third == 1
+                && e124.forgery_accepted_count == 1 && e120.forgery_accepted_count == 1
+                && e124.candidates >= 8 && e124.candidates <= 32
+                && e120.candidates >= 128 && e120.candidates <= 512
+                && m116n == m116c && m112n == m112c && m116t && m112t,
+        );
+        let pool8 = gm::truncated_pool_partial(2006, 8, 0, 262_144);
+        let pool16 = gm::truncated_pool_partial(2006, 16, 0, 262_144);
+        let blind8 = gm::blind_guessing(2006, 8, 65_536);
+        let blind12 = gm::blind_guessing(2006, 12, 65_536);
+        let blind16 = gm::blind_guessing(2006, 16, 65_536);
+        push(
+            "Truncated-tag pool collapse N=2..6 + blind guessing (scaled t, labelled)",
+            format!(
+                "pool 262144 (true H inserted, labelled) t8 survivors N=2..6 {:?} (expected spurious 1024/4/0.016..), t16 {:?} (expected 4/0.00006..); blind guessing 65536 seeded: t8 {}/expected {:.0}, t12 {}/{:.0}, t16 {}/{:.0}, opener spot-check {}",
+                pool8.survivors, pool16.survivors,
+                blind8.successes, blind8.expected, blind12.successes, blind12.expected,
+                blind16.successes, blind16.expected, blind16.opener_accepts_success
+            ),
+            "multi-message collapse follows 2^(128-(N-1)t) spurious (analytic rows t128/96/64/32 in stats); blind success exactly 2^-t per guess for fixed ciphertext, Ferguson ~blocks/2^t modification forgery cited not measured; SP 800-38D 96-bit general minimum, 64/32 Appendix C only",
+            pool8.survivors[0] > 512 && pool8.survivors[0] < 2048
+                && pool8.survivors[2] <= 3 && pool8.survivors[4] == 1
+                && pool16.survivors[0] >= 1 && pool16.survivors[0] <= 16
+                && pool16.survivors[4] == 1
+                && (blind8.successes as f64 - 256.0).abs() < 80.0
+                && (blind12.successes as f64 - 16.0).abs() < 20.0
+                && blind16.successes <= 6
+                && blind8.opener_accepts_success,
+        );
+        let b = gm::birthday_rows36();
+        let get = |bits: usize, l: u32| b.iter().find(|r| r.nonce_bits == bits && r.log2_messages == l).unwrap().prob;
+        push(
+            "Random-nonce birthday: 96-bit GCM vs 192-bit XChaCha + SP 800-38D caps",
+            format!(
+                "collision prob: 64-bit nonce at 2^32 {:.4}; 96-bit at 2^32 {:.3e}, 2^40 {:.3e}, 2^48 {:.4}; 128-bit J0 ceiling at 2^48 {:.3e}; 192-bit at 2^32 {:.3e}, 2^48 {:.3e}, 2^64 {:.4}",
+                get(64,32), get(96,32), get(96,40), get(96,48), get(128,48),
+                get(192,32), get(192,48), get(192,64)
+            ),
+            "core-computed 1-exp(-n(n-1)/2^(b+1)); SP 800-38D 8.3 caps random-IV and non-96 deterministic invocations at 2^32/key (collision <=2^-32); IVs longer than 128 bits still collide in 128-bit J0; XChaCha 192-bit rows match v0.31.0",
+            (get(96,32) - 1.164e-10).abs() < 0.1e-10
+                && (get(96,48) - 0.3935).abs() < 0.01
+                && get(192,32) < 1e-38 && get(64,32) > 0.39,
+        );
+    }
+
     // Reduced-round margin anchors (v0.35.0). Boyko
     // chose XChaCha12/8 + ChaCha12/8 reduced-round
     // diffusion/bias measurement (Salsa20/8/12
@@ -12062,10 +12152,14 @@ pub fn call(input: &str) -> String {
             let text = if text.is_empty() {
                 "HELLO GCM THIS MESSAGE USES A FRESH NONCE".to_string()
             } else { text };
-            let d = gm::demo(seed, &text);
+            let nonce_bits: usize = get("nonce_bits").parse().unwrap_or(96);
+            let tag_bits: usize = get("tag_bits").parse().unwrap_or(128);
+            let d = gm::demo_iv(seed, &text, nonce_bits, tag_bits);
             let mut lines = vec![
                 format!("key={}", aes_siv::hex(&d.key)),
                 format!("nonce={}", aes_siv::hex(&d.nonce)),
+                format!("nonce_bits={}", d.nonce_bits),
+                format!("tag_bits={}", d.tag_bits),
                 format!("aad={}", String::from_utf8_lossy(&d.aad)),
                 format!("h={}", aes_siv::hex(&d.sealed.h)),
                 format!("j0={}", aes_siv::hex(&d.sealed.j0)),
@@ -12073,7 +12167,8 @@ pub fn call(input: &str) -> String {
                 format!("ghash_result={}", aes_siv::hex(&d.sealed.ghash_result)),
                 format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
                 format!("cipher_hex={}", aes_siv::hex(&d.sealed.ciphertext)),
-                format!("tag={}", aes_siv::hex(&d.sealed.tag)),
+                format!("tag={}", aes_siv::hex(&d.sealed.tag_out)),
+                format!("tag_full={}", aes_siv::hex(&d.sealed.tag)),
                 format!("sealed_hex={}", aes_siv::hex(&d.sealed.sealed)),
                 format!("opened_ok={}", d.opened_ok),
                 format!(
@@ -12121,6 +12216,19 @@ pub fn call(input: &str) -> String {
             }
             for r in gm::keyspace_rows() {
                 lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.push(format!("vector36={}|{}|{}", gm::gcm_vectors_non96().name, gm::gcm_vectors_non96().ok, gm::gcm_vectors_non96().detail));
+            for r in gm::non96_rows(seed) {
+                lines.push(format!("non96={}|{}|{}|{}|{}|{}|{}|{}", r.nonce_bits, r.degree, r.candidates, r.collapse.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","), r.survivor_is_true, r.forgery_accepted, r.universal_accepted, r.fresh_control_survivors));
+            }
+            for r in gm::trunc_rows() {
+                lines.push(format!("trunc={}|{}|{}|{}|{}|{}", r.t, r.spurious_log2.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","), r.enumeration_log2, r.pick_log2, r.blind_log2, r.note));
+            }
+            for r in gm::birthday_rows36() {
+                lines.push(format!("birthday={}|{}|{:.6e}|{:.2}", r.nonce_bits, r.log2_messages, r.prob, r.log2_prob));
+            }
+            for (a,b) in gm::guidance_rows() {
+                lines.push(format!("guidance={}|{}", a, b));
             }
             lines.join("\n")
         }
@@ -12211,6 +12319,70 @@ pub fn call(input: &str) -> String {
                     ("survivors_eq1".into(), part.survivors_eq1.to_string()),
                     ("forgery_accepted".into(), part.forgery_accepted.to_string()),
                     ("gf_muls_total".into(), part.gf_muls_total.to_string()),
+                ])
+            } else if chunk == 13 {
+                let packed = gm::non96_rows(seed).iter().map(|r| format!(
+                    "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    r.nonce_bits, r.degree, r.candidates,
+                    r.collapse.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","),
+                    r.survivor_is_true, r.forgery_accepted, r.universal_accepted,
+                    r.fresh_control_candidates, r.fresh_control_survivors, r.gf_muls
+                )).collect::<Vec<_>>().join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "non-96-bit IV reuse attack (64/128/256/480)".into()),
+                    ("non96_rows".into(), packed),
+                    ("vector36".into(), gm::gcm_vectors_non96().detail),
+                ])
+            } else if chunk == 14 {
+                let e = gm::truncated_exact(seed, 124);
+                let (c116,n116,t116) = gm::truncated_monomial(seed, 116);
+                let (c112,n112,t112) = gm::truncated_monomial(seed, 112);
+                out_fields(vec![
+                    ("chunk_label".into(), "truncated-tag exact enumeration scaled t=124/116/112".into()),
+                    ("trunc_exact".into(), format!("{}|{}|{}|{}|{}|{}|{}", e.t, e.completions, e.candidates, e.true_in_candidates, e.survivors_after_third, e.forgery_accepted_count, e.gf_muls)),
+                    ("monomial".into(), format!("116|{}|{}|{};112|{}|{}|{}", c116,n116,t116,c112,n112,t112)),
+                ])
+            } else if chunk == 15 {
+                let e = gm::truncated_exact(seed, 120);
+                out_fields(vec![
+                    ("chunk_label".into(), "truncated-tag exact enumeration scaled t=120 (256 completions)".into()),
+                    ("trunc_exact".into(), format!("{}|{}|{}|{}|{}|{}|{}", e.t, e.completions, e.candidates, e.true_in_candidates, e.survivors_after_third, e.forgery_accepted_count, e.gf_muls)),
+                ])
+            } else if chunk <= 23 {
+                // 16..=19 pool t=8 quarters, 20..=23 pool t=16.
+                let t = if chunk <= 19 { 8 } else { 16 };
+                let start = ((chunk - 16) % 4) * 65_536;
+                let part = gm::truncated_pool_partial(seed, t, start, 65_536);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("truncated pool t={} range {}-{}", t, start+1, start+65_536)),
+                    ("pool_t".into(), t.to_string()),
+                    ("pool_count".into(), part.pool.to_string()),
+                    ("pool_survivors".into(), part.survivors.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
+                ])
+            } else if chunk == 24 {
+                let packed = [8usize,12,16].iter().map(|&t| {
+                    let r = gm::blind_guessing(seed, t, 65_536);
+                    format!("{}|{}|{}|{:.1}|{}", r.t, r.guesses, r.successes, r.expected, r.opener_accepts_success)
+                }).collect::<Vec<_>>().join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "blind truncated-tag guessing scaled t=8/12/16".into()),
+                    ("blind_rows".into(), packed),
+                ])
+            } else if chunk == 25 {
+                let trunc = gm::trunc_rows().iter().map(|r| format!(
+                    "{}|{}|{}|{}|{}|{}", r.t,
+                    r.spurious_log2.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","),
+                    r.enumeration_log2, r.pick_log2, r.blind_log2, r.note
+                )).collect::<Vec<_>>().join("\u{1e}");
+                let bday = gm::birthday_rows36().iter().map(|r| format!(
+                    "{}|{}|{:.6e}|{:.2}", r.nonce_bits, r.log2_messages, r.prob, r.log2_prob
+                )).collect::<Vec<_>>().join("\u{1e}");
+                let guide = gm::guidance_rows().iter().map(|(a,b)| format!("{}|{}",a,b)).collect::<Vec<_>>().join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "truncated-tag analytic rows + birthday + SP 800-38D guidance".into()),
+                    ("trunc_rows".into(), trunc),
+                    ("birthday_rows".into(), bday),
+                    ("guidance_rows".into(), guide),
                 ])
             } else {
                 let packed = gm::contrast_rows()
