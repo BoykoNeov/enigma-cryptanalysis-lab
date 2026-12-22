@@ -1315,3 +1315,71 @@ single restarts, progress + cancel). CLI: kryha
 Protocol kryha_liliput_info/enc/stats/attack. Five
 new anchors (173 with --hill, 170 without), six new
 tests (198 total). Version 0.24.0; checkpoint updated.
+
+## D106 -- Boyko's choice + Cryptographer no-overlap check
+
+Boyko chose "Model A5/2 + COMP128 weakenings"
+2026-12-21 23:48 CET from the post-publication menu.
+Per his standing rule (same night: reuse Cryptographer
+resources, do not develop the same topics twice,
+variations/different angles ok), overlap checked
+against CRYPTOGRAPHER-OVERLAP.md: Cryptographer is a
+modern-crypto trace explorer (AES/ChaCha20/SHA/RSA/
+ML-KEM etc., essentially no attacks); A5/2 and
+COMP128 are absent there -- zero overlap. No verbatim
+BNCL code into this MIT lab; only public-standard
+vectors/constants and documented algorithm structure,
+Rust written for this lab.
+
+## D107 -- A5/2 model + provenance
+
+Implemented exactly as published by Briceno-Goldberg-
+Wagner (1999 pedagogical implementation, authors state
+verified against official test vectors): R1/R2/R3 as
+A5/1, 17-bit R4 clock control (x^17+x^12+1, primitive
+verified in core), majority-of-R4-bits-10/3/7 clocking,
+majority output functions delayed one clock, forced
+bits R1.15/R2.16/R3.18/R4.10 on last frame load, 100
+warm-up, 228 bits/frame. Anchored to BGW vector
+key 00fcffffffffffff frame 0x21 bursts
+f4512cac13593764460b722dadd500 /
+4800d4328e16a14dcd7b9722265100 exact. Export-variant
+history stated as documented (designed weaker;
+withdrawn 2006-07), not embellished.
+
+## D108 -- COMP128-1 model + provenance
+
+Implemented as documented/leaked (1988 GSM security
+study; BGW 1998 verified against a real SIM): Ki+RAND,
+7 full rounds + final compression, butterfly tables
+T0-T4 transcribed from public documentation of the
+leaked algorithm, SRES 32 bits, Kc low 10 bits zero
+(54-bit entropy, factor 1,024 weakening). Anchored to
+two published vectors exact (04a66ba8/f87eb8222cea3400
+and ba2d7182). COMP128-2 (still 54-bit Kc) and
+COMP128-3 (full 64) noted, not modelled.
+
+## D109 -- Measured attacks, scopes, packaging v0.25.0
+
+A5/2: schedule separability measured (same-R4
+agreement exactly 1.0000, different-R4 0.2584); hinge
+R4 unique exact over full 2^17 at 114 bits (rest
+given), R1 component exact full 2^19 (schedule known);
+quadratic system counted 227 equations / 719 monomials
+-- naive linearization underdetermined, BBK refinement
+and real-time break cited not claimed. COMP128: Kc
+truncation exact over 200 trials, diffusion 43.0/86,
+narrow-pipe max 15; SRES birthday collision query
+89,536 (chosen RANDs, SRES only); Kc enumeration exact
+at 14 unknown bits, full 2^54 by truncation arithmetic;
+Wagner-Goldberg cloning cited not claimed. Wrong-key
+controls at chance both. GSM weakening contrast +
+keyspace tables from core. UI: Electronic tab extended
+(A5/2 + COMP128 cards + chunked attack cards 32 and
+up-to-36 chunks, progress/cancel). CLI: enigma
+a52|comp128 demo|encipher|attack|stats. Seven new
+anchors (180 with --hill, 177 without), nine new tests
+(207 total). Version 0.25.0; publish tree synced locally, push
+awaiting approval (approval card timed out
+2026-12-22, repo head unchanged 760e50a); checkpoint
+updated.

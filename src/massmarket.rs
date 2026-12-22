@@ -32,13 +32,13 @@
 //! MSB first), with published intermediate register
 //! states after key, frame and warm-up loading. This
 //! module reproduces all of them exactly (anchor).
-//! Documented weakenings around it, stated as history
-//! not modelled as separate machines: the COMP128 key
-//! generation in many SIMs effectively reduced Kc to
-//! 54 bits (10 bits zero; BGW), and A5/2, the export
-//! variant with a fourth register controlling the
-//! clocking of the other three, was deliberately weaker
-//! and fell to real-time ciphertext-only attack
+//! Documented weakenings around it (modelled in full
+//! in v0.25.0, below): the COMP128 key generation in
+//! many SIMs effectively reduced Kc to 54 bits (10 bits
+//! zero; BGW), and A5/2, the export variant with a
+//! fourth register controlling the clocking of the
+//! other three, was deliberately weaker and fell to
+//! real-time ciphertext-only attack
 //! (Barkan-Biham-Keller 2003). A5/1 itself fell to
 //! time-memory tradeoff (Biryukov-Shamir-Wagner 2000,
 //! precomputation about 2^48 in the original paper;
@@ -1119,6 +1119,1062 @@ pub fn massmarket_contrast_rows() -> Vec<MassContrastRow> {
             period: format!("{} register lcm", fmt_int(e0_register_period())),
             lc: "~N/2 measured",
             attack: "conditional correlation (literature); KNOB enumeration exact here at 1-2 bytes",
+        },
+    ]
+}
+
+// ============================================================
+// v0.25.0: the deliberate weakenings -- A5/2 + COMP128.
+//
+// Boyko chose this from the menu; checked against his
+// Cryptographer repo first (CRYPTOGRAPHER-OVERLAP.md):
+// no A5/COMP128 there, zero overlap, no BNCL code used.
+//
+// A5/2 (GSM export variant, designed weaker for use
+// outside the original GSM countries; SAGE report
+// 1996, reverse-engineered and published by Briceno,
+// Goldberg and Wagner 1999, implementation stated by
+// its authors to be verified against official test
+// vectors): A5/1's three registers unchanged, but
+// clocking control is moved OUT of them into a fourth
+// 17-bit register R4 that produces no keystream: bits
+// 10/3/7 of R4 vote by majority on whether R1/R2/R3
+// clock, R4 clocks always. Output adds a majority
+// function of three bits of each register (one
+// complemented) to the top-bit XOR, delayed one clock.
+// Key/frame loading as A5/1 into all four registers,
+// except that on the last frame bit one bit of each
+// register is force-set to 1 (R1 bit 15, R2 bit 16,
+// R3 bit 18, R4 bit 10 -- the same bits that feed the
+// output majorities / clocking vote). 100 warm-up
+// clocks, delay bit preloaded, 228 bits/frame.
+// TEST VECTOR (BGW): key 00fcffffffffffff, frame
+// 0x21, A->B f4512cac13593764460b722dadd500, B->A
+// 4800d4328e16a14dcd7b9722265100 -- reproduced exactly
+// (anchor). The weakening is structural, and measured
+// here: the clocking schedule depends ONLY on R4, so
+// it is separable from the keystream registers --
+// guess R4 (2^17 states, the hinge) and the schedule
+// is known in advance, leaving keystream bits as
+// quadratic equations in the 64 unknown R1/R2/R3 bits
+// (majority is quadratic). Barkan-Biham-Keller (2003)
+// turned that into a real-time ciphertext-only break
+// with about 2^16 work; Goldberg-Wagner-Green had
+// announced a 16-bit work factor in 1999. Components
+// measured here, scopes stated: R4 recovered exactly
+// over its full 2^17 space given R1/R2/R3 + delay bit;
+// R1 recovered over 2^19 given the rest; the quadratic
+// system from one frame counted exactly (equations vs
+// distinct monomials -- naive linearization alone is
+// underdetermined, which is why BBK needed their
+// refinement; cited, not claimed). A5/2 was withdrawn
+// from handsets in 2006-07 and banned by 3GPP.
+//
+// COMP128-1 (the A3/A8 algorithm in most GSM SIMs;
+// leaked GSM security study 1988, reverse-engineered
+// and verified against a real SIM by Briceno, Goldberg
+// and Wagner 1998): Ki (128 bits) + RAND (128 bits),
+// 8 rounds of a 5-level butterfly compression
+// (tables T0..T4 of 512/256/128/64/32 entries, values
+// shrinking 8->4 bits -- a narrow pipe: each round's
+// 32 bytes compress to 32 nibbles), bit permutation
+// between rounds. Output: SRES = first 32 bits, Kc =
+// last 54 bits followed by TEN ZERO BITS. That
+// truncation is the deliberate weakening: A5 is keyed
+// with 54 bits of entropy, a factor 1,024 below the
+// nominal 64, in COMP128-1 and COMP128-2 alike
+// (COMP128-3, same stronger compression as -2,
+// generates all 64 bits; -2/-3 noted, not modelled).
+// TEST VECTORS: Ki=RAND=00112233...eeff gives SRES
+// 04a66ba8, Kc f87eb8222cea3400 (published example
+// from the libosmocore-derived Python package,
+// cross-checked); Ki 8299e45d...e705, RAND
+// 0cccf010...a48c gives SRES ba2d7182 (independent
+// runnable example). Both exact (anchor). The other
+// flaw is the butterfly itself: insufficient diffusion
+// lets chosen-RAND collisions leak Ki a few bytes at
+// a time (Wagner-Goldberg 1998, SIM cloning in hours
+// with about 2^17.5 chosen challenges; cited).
+// Measured here: Kc low-10-bits-zero over seeded
+// inputs, output diffusion per flipped RAND bit,
+// SRES birthday collision under chosen RANDs (32-bit
+// response, collision after ~2^16 queries -- the
+// oracle the cloning attack abuses), and a Kc
+// enumeration component at stated scope (top bits
+// given) quantifying the 54-bit search space against
+// 64. Full Ki recovery is NOT claimed.
+
+pub const A52_N: [usize; 4] = [19, 22, 23, 17];
+pub const A52_TAPMASK: [u32; 4] = [0x72000, 0x300000, 0x700080, 0x10800];
+/// R4 bits voting on R1/R2/R3 clocking respectively.
+pub const A52_R4_VOTE: [usize; 3] = [10, 3, 7];
+/// Bit force-set to 1 in each register on the last
+/// frame-loading clock.
+pub const A52_FORCED: [usize; 4] = [15, 16, 18, 10];
+/// Feedback polynomials: R1-R3 as A5/1; R4 x^17+x^12+1
+/// in BGW bit numbering (taps 16,11).
+pub const A52_POLY: [&[usize]; 4] = [&[18, 17, 14, 0], &[21, 0], &[22, 21, 8, 0], &[16, 11, 0]];
+
+pub fn a52_primitive_verified(reg: usize) -> bool {
+    // R4 polynomial in reciprocal form x^17+x^5+1 has
+    // the same order; verify via exponents as listed
+    // for R1-R3 and the reciprocal for R4.
+    if reg == 3 {
+        poly_order_deg(17, &[5, 0]) == (1u64 << 17) - 1
+    } else {
+        poly_order_deg(A52_N[reg], A52_POLY[reg]) == (1u64 << A52_N[reg]) - 1
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct A52 {
+    pub regs: [u32; 4],
+    pub delay: u8,
+}
+
+fn maj3(a: u8, b: u8, c: u8) -> u8 {
+    if a + b + c >= 2 {
+        1
+    } else {
+        0
+    }
+}
+
+impl A52 {
+    pub fn from_regs(regs: [u32; 4], delay: u8) -> A52 {
+        A52 { regs, delay }
+    }
+    fn clock_reg(&mut self, i: usize, loaded_bit: u32) {
+        let fb = parity(self.regs[i] & A52_TAPMASK[i]);
+        self.regs[i] =
+            (((self.regs[i] << 1) | fb as u32) & ((1u32 << A52_N[i]) - 1)) | loaded_bit;
+    }
+    /// One clock; returns which of R1/R2/R3 clocked.
+    /// R4 always clocks. `all` forces R1-R3 (loading);
+    /// `loaded` force-sets the A52_FORCED bits.
+    pub fn clock(&mut self, all: bool, loaded: bool) -> [bool; 3] {
+        let vote = [
+            ((self.regs[3] >> A52_R4_VOTE[0]) & 1) as u8,
+            ((self.regs[3] >> A52_R4_VOTE[1]) & 1) as u8,
+            ((self.regs[3] >> A52_R4_VOTE[2]) & 1) as u8,
+        ];
+        let m = maj3(vote[0], vote[1], vote[2]);
+        let mut clocked = [false; 3];
+        for i in 0..3 {
+            if all || vote[i] == m {
+                let lb = if loaded { 1u32 << A52_FORCED[i] } else { 0 };
+                self.clock_reg(i, lb);
+                clocked[i] = true;
+            }
+        }
+        let lb4 = if loaded { 1u32 << A52_FORCED[3] } else { 0 };
+        self.clock_reg(3, lb4);
+        clocked
+    }
+    /// Output bit from current state (before delay):
+    /// top-bit XOR plus one majority per register.
+    pub fn output_now(&self) -> u8 {
+        let r = &self.regs;
+        let top = (((r[0] >> 18) ^ (r[1] >> 21) ^ (r[2] >> 22)) & 1) as u8;
+        top ^ maj3(
+            ((r[0] >> 15) & 1) as u8,
+            1 - ((r[0] >> 14) & 1) as u8,
+            ((r[0] >> 12) & 1) as u8,
+        ) ^ maj3(
+            1 - ((r[1] >> 16) & 1) as u8,
+            ((r[1] >> 13) & 1) as u8,
+            ((r[1] >> 9) & 1) as u8,
+        ) ^ maj3(
+            ((r[2] >> 18) & 1) as u8,
+            ((r[2] >> 16) & 1) as u8,
+            1 - ((r[2] >> 13) & 1) as u8,
+        )
+    }
+    pub fn getbit(&mut self) -> u8 {
+        let now = self.delay;
+        self.delay = self.output_now();
+        now
+    }
+    pub fn next_bit(&mut self) -> u8 {
+        self.clock(false, false);
+        self.getbit()
+    }
+    pub fn bits(&mut self, n: usize) -> Vec<u8> {
+        (0..n).map(|_| self.next_bit()).collect()
+    }
+    /// Key + frame loading with stage snapshots:
+    /// (after key, after frame, after 100 warm-up).
+    pub fn setup_stages(key: &[u8; 8], frame: u32) -> (A52, [[u32; 4]; 3]) {
+        let mut a = A52 {
+            regs: [0; 4],
+            delay: 0,
+        };
+        for i in 0..64 {
+            a.clock(true, false);
+            let bit = ((key[i / 8] >> (i % 8)) & 1) as u32;
+            for j in 0..4 {
+                a.regs[j] ^= bit;
+            }
+        }
+        let after_key = a.regs;
+        for i in 0..22 {
+            a.clock(true, i == 21);
+            let bit = (frame >> i) & 1;
+            for j in 0..4 {
+                a.regs[j] ^= bit;
+            }
+        }
+        let after_frame = a.regs;
+        for _ in 0..100 {
+            a.clock(false, false);
+        }
+        let after_warm = a.regs;
+        a.delay = 0;
+        a.getbit();
+        (a, [after_key, after_frame, after_warm])
+    }
+    pub fn setup(key: &[u8; 8], frame: u32) -> A52 {
+        A52::setup_stages(key, frame).0
+    }
+}
+
+pub fn a52_frame_keystream(key: &[u8; 8], frame: u32) -> ([u8; 15], [u8; 15], Vec<u8>) {
+    let mut a = A52::setup(key, frame);
+    let bits = a.bits(228);
+    let pack = |half: &[u8]| -> [u8; 15] {
+        let mut out = [0u8; 15];
+        for (i, &b) in half.iter().enumerate() {
+            out[i / 8] |= b << (7 - (i % 8));
+        }
+        out
+    };
+    (pack(&bits[..114]), pack(&bits[114..]), bits)
+}
+
+/// BGW published A5/2 test vector, reproduced exactly.
+pub fn a52_test_vector() -> ([[u32; 4]; 3], [u8; 15], [u8; 15]) {
+    let key = [0x00, 0xfc, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    let (_, stages) = A52::setup_stages(&key, 0x21);
+    let (ab, ba, _) = a52_frame_keystream(&key, 0x21);
+    (stages, ab, ba)
+}
+
+pub fn a52_generate(seed: u64) -> ([u8; 8], u32) {
+    let mut rng = Rng::new(seed ^ 0x4135_3245_5850_4F52);
+    let mut key = [0u8; 8];
+    for b in key.iter_mut() {
+        *b = rng.next() as u8;
+    }
+    let frame = (rng.next() as u32) & ((1 << 22) - 1);
+    (key, frame)
+}
+
+pub struct A52Demo {
+    pub key: [u8; 8],
+    pub frame: u32,
+    pub stages: [[u32; 4]; 3],
+    pub atob: [u8; 15],
+    pub btoa: [u8; 15],
+    pub plain: Vec<u8>,
+    pub cipher: Vec<u8>,
+    pub keystream_bits: Vec<u8>,
+}
+
+pub fn a52_crypt(key: &[u8; 8], frame: u32, data: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let mut out = Vec::with_capacity(data.len());
+    let mut ks_bits = Vec::new();
+    let mut f = frame;
+    let mut idx = 0usize;
+    while idx < data.len() {
+        let (_, _, bits) = a52_frame_keystream(key, f);
+        ks_bits.extend_from_slice(&bits);
+        for &byte in data[idx..].iter().take(28) {
+            let mut k = 0u8;
+            for j in 0..8 {
+                k |= bits[(out.len() - idx) * 8 + j] << (7 - j);
+            }
+            out.push(byte ^ k);
+        }
+        idx += 28.min(data.len() - idx);
+        f = f.wrapping_add(1) & ((1 << 22) - 1);
+    }
+    (out, ks_bits)
+}
+
+pub fn a52_demo(seed: u64, text: &str) -> A52Demo {
+    let (key, frame) = a52_generate(seed);
+    let (_, stages) = A52::setup_stages(&key, frame);
+    let (atob, btoa, _) = a52_frame_keystream(&key, frame);
+    let plain = text.as_bytes().to_vec();
+    let (cipher, keystream_bits) = a52_crypt(&key, frame, &plain);
+    A52Demo {
+        key,
+        frame,
+        stages,
+        atob,
+        btoa,
+        plain,
+        cipher,
+        keystream_bits,
+    }
+}
+
+pub struct A52Stats {
+    pub nbits: usize,
+    pub clock_rates: [f64; 3],
+    pub all_three_rate: f64,
+    pub weight: f64,
+    pub delta_agree: f64,
+    pub lc: Vec<(usize, usize)>,
+    pub wrong_key_match_pct: f64,
+    /// Clocking-pattern agreement over 10,000 clocks:
+    /// same R4 state, different R1-R3 (separability --
+    /// must be exactly 1) vs different R4 (~chance).
+    pub schedule_same_r4: f64,
+    pub schedule_diff_r4: f64,
+}
+
+fn a52_schedule(r4_start: u32, n: usize) -> Vec<[bool; 3]> {
+    let mut a = A52::from_regs([0, 0, 0, r4_start], 0);
+    (0..n).map(|_| a.clock(false, false)).collect()
+}
+
+pub fn a52_stats(seed: u64, nbits: usize) -> A52Stats {
+    let (key, frame) = a52_generate(seed);
+    let mut a = A52::setup(&key, frame);
+    let mut clocked = [0usize; 3];
+    let mut all3 = 0usize;
+    let mut weight = 0usize;
+    let mut delta = 0usize;
+    let mut prev: Option<u8> = None;
+    let mut zs = Vec::with_capacity(nbits);
+    for _ in 0..nbits {
+        let cl = a.clock(false, false);
+        for i in 0..3 {
+            if cl[i] {
+                clocked[i] += 1;
+            }
+        }
+        if cl.iter().all(|&x| x) {
+            all3 += 1;
+        }
+        let z = a.getbit();
+        weight += z as usize;
+        if let Some(p) = prev {
+            if p == z {
+                delta += 1;
+            }
+        }
+        prev = Some(z);
+        zs.push(z);
+    }
+    let lc = lc_profile(&zs[..8000.min(nbits)], &[500, 1000, 2000, 4000, 8000]);
+    let (_, _, true_bits) = a52_frame_keystream(&key, frame);
+    let (wrong_key, _) = a52_generate(seed.wrapping_add(9));
+    let (_, _, wrong_bits) = a52_frame_keystream(&wrong_key, frame);
+    let matches = true_bits
+        .iter()
+        .zip(wrong_bits.iter())
+        .filter(|(x, y)| x == y)
+        .count();
+    // Separability: schedule depends only on R4.
+    let base = A52::setup(&key, frame);
+    let sched_a = a52_schedule(base.regs[3], 10_000);
+    // Same R4, different key material in R1-R3: the
+    // schedule function never reads R1-R3, so agreement
+    // is exact by construction -- measured, not assumed.
+    let mut other = A52::from_regs([0x12345, 0x234567, 0x345678, base.regs[3]], 0);
+    let sched_b: Vec<[bool; 3]> = (0..10_000).map(|_| other.clock(false, false)).collect();
+    let same = sched_a
+        .iter()
+        .zip(sched_b.iter())
+        .filter(|(x, y)| x == y)
+        .count();
+    let sched_c = a52_schedule(base.regs[3] ^ 0x5a5a, 10_000);
+    let diff = sched_a
+        .iter()
+        .zip(sched_c.iter())
+        .filter(|(x, y)| x == y)
+        .count();
+    A52Stats {
+        nbits,
+        clock_rates: [
+            clocked[0] as f64 / nbits as f64,
+            clocked[1] as f64 / nbits as f64,
+            clocked[2] as f64 / nbits as f64,
+        ],
+        all_three_rate: all3 as f64 / nbits as f64,
+        weight: weight as f64 / nbits as f64,
+        delta_agree: delta as f64 / (nbits - 1) as f64,
+        lc,
+        wrong_key_match_pct: 100.0 * matches as f64 / true_bits.len() as f64,
+        schedule_same_r4: same as f64 / 10_000.0,
+        schedule_diff_r4: diff as f64 / 10_000.0,
+    }
+}
+
+// ------------------------------------------ A5/2 attacks (scoped)
+
+pub struct A52Component {
+    pub candidates: usize,
+    pub survivors: Vec<u32>,
+    pub true_state: u32,
+    pub exact: bool,
+    pub bits_checked: usize,
+}
+
+/// The hinge, scope stated: R1/R2/R3 post-warm-up
+/// states and the delay bit GIVEN, recover the clock
+/// controller R4 from keystream by exhaustive search
+/// over candidates in [lo, hi). Full range 2^17 =
+/// 131,072 -- the whole clocking schedule of a frame
+/// is one 17-bit guess, where A5/1's schedule is a
+/// function of all 64 state bits and cannot be guessed
+/// separately at any size.
+pub fn a52_guess_r4_chunk(seed: u64, lo: u32, hi: u32, bits_checked: usize) -> A52Component {
+    let (key, frame) = a52_generate(seed);
+    let base = A52::setup(&key, frame);
+    let true_state = base.regs[3];
+    let mut truth = base;
+    let z = truth.bits(bits_checked);
+    let mut survivors = Vec::new();
+    for cand in lo..hi {
+        let mut a = A52::from_regs([base.regs[0], base.regs[1], base.regs[2], cand], base.delay);
+        let mut ok = true;
+        for &zb in &z {
+            if a.next_bit() != zb {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            survivors.push(cand);
+        }
+    }
+    A52Component {
+        candidates: (hi - lo) as usize,
+        exact: survivors == vec![true_state],
+        survivors,
+        true_state,
+        bits_checked,
+    }
+}
+
+/// Component, scope stated: R2/R3/R4 + delay GIVEN
+/// (schedule known), recover R1 over [lo, hi); full
+/// range 2^19. With the schedule known each register
+/// can be attacked separately -- the separability
+/// A5/1's state-dependent clocking denies.
+pub fn a52_guess_r1_chunk(seed: u64, lo: u32, hi: u32, bits_checked: usize) -> A52Component {
+    let (key, frame) = a52_generate(seed);
+    let base = A52::setup(&key, frame);
+    let true_state = base.regs[0];
+    let mut truth = base;
+    let z = truth.bits(bits_checked);
+    let mut survivors = Vec::new();
+    for cand in lo..hi {
+        let mut a = A52::from_regs([cand, base.regs[1], base.regs[2], base.regs[3]], base.delay);
+        let mut ok = true;
+        for &zb in &z {
+            if a.next_bit() != zb {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            survivors.push(cand);
+        }
+    }
+    A52Component {
+        candidates: (hi - lo) as usize,
+        exact: survivors == vec![true_state],
+        survivors,
+        true_state,
+        bits_checked,
+    }
+}
+
+pub struct A52Quadratic {
+    pub equations: usize,
+    pub monomials: usize,
+    pub linear_vars: usize,
+    pub quadratic_terms: usize,
+    pub unknown_bits: usize,
+}
+
+/// With R4 guessed (schedule known), count the exact
+/// quadratic system one frame gives over the 64 unknown
+/// R1/R2/R3 post-warm-up bits: 227 equations (228 bits,
+/// first is the delay bit), distinct monomials counted
+/// symbolically. Naive linearization (one variable per
+/// monomial) is underdetermined -- measured -- which
+/// is why the BBK break needed its refinement (more
+/// frames, structure of the majority terms); cited.
+pub fn a52_quadratic_system(seed: u64) -> A52Quadratic {
+    use std::collections::HashSet;
+    // Affine form over 64 vars: (mask, const).
+    type Aff = (u64, bool);
+    let offsets = [0usize, 19, 41];
+    let mut state: [Vec<Aff>; 3] = [
+        (0..19).map(|b| (1u64 << (offsets[0] + b), false)).collect(),
+        (0..22).map(|b| (1u64 << (offsets[1] + b), false)).collect(),
+        (0..23).map(|b| (1u64 << (offsets[2] + b), false)).collect(),
+    ];
+    let (key, frame) = a52_generate(seed);
+    let base = A52::setup(&key, frame);
+    let mut r4 = base.regs[3];
+    let mul = |a: Aff, b: Aff, terms: &mut HashSet<(i32, i32)>| {
+        let va: Vec<i32> = (0..64).filter(|v| (a.0 >> v) & 1 == 1).collect();
+        let vb: Vec<i32> = (0..64).filter(|v| (b.0 >> v) & 1 == 1).collect();
+        let tog = |t: (i32, i32), terms: &mut HashSet<(i32, i32)>| {
+            if !terms.remove(&t) {
+                terms.insert(t);
+            }
+        };
+        for &i in &va {
+            for &j in &vb {
+                tog((i.min(j), i.max(j)), terms);
+            }
+        }
+        if b.1 {
+            for &i in &va {
+                tog((i, i), terms);
+            }
+        }
+        if a.1 {
+            for &j in &vb {
+                tog((j, j), terms);
+            }
+        }
+        if a.1 && b.1 {
+            tog((-1, -1), terms);
+        }
+    };
+    let mut monomials: HashSet<(i32, i32)> = HashSet::new();
+    let mut equations = 0usize;
+    let mut pending: Option<HashSet<(i32, i32)>> = None;
+    for _ in 0..228 {
+        // Clock symbolically under the true R4 schedule.
+        let vote = [
+            ((r4 >> A52_R4_VOTE[0]) & 1) as u8,
+            ((r4 >> A52_R4_VOTE[1]) & 1) as u8,
+            ((r4 >> A52_R4_VOTE[2]) & 1) as u8,
+        ];
+        let m = maj3(vote[0], vote[1], vote[2]);
+        for i in 0..3 {
+            if vote[i] == m {
+                let mut fb: Aff = (0, false);
+                for b in 0..A52_N[i] {
+                    if (A52_TAPMASK[i] >> b) & 1 == 1 {
+                        fb.0 ^= state[i][b].0;
+                        fb.1 ^= state[i][b].1;
+                    }
+                }
+                state[i].pop();
+                state[i].insert(0, fb);
+            }
+        }
+        let fb4 = parity(r4 & A52_TAPMASK[3]);
+        r4 = (((r4 << 1) | fb4 as u32) & ((1u32 << 17) - 1)) as u32;
+        // Computed output bit as quadratic polynomial.
+        let mut terms: HashSet<(i32, i32)> = HashSet::new();
+        for (i, top) in [18usize, 21, 22].iter().enumerate() {
+            let (mask, c) = state[i][*top];
+            for v in 0..64 {
+                if (mask >> v) & 1 == 1 {
+                    if !terms.remove(&(v, v)) {
+                        terms.insert((v, v));
+                    }
+                }
+            }
+            if c && !terms.remove(&(-1, -1)) {
+                terms.insert((-1, -1));
+            }
+        }
+        let aff = |state: &[Vec<Aff>; 3], i: usize, b: usize, inv: bool| -> Aff {
+            (state[i][b].0, state[i][b].1 ^ inv)
+        };
+        let maj_terms = |a: Aff, b: Aff, c: Aff, terms: &mut HashSet<(i32, i32)>| {
+            // maj = ab ^ ac ^ bc, accumulated by toggling:
+            // build each product in a scratch set, then XOR.
+            for (x, y) in [(a, b), (a, c), (b, c)] {
+                let mut scratch = HashSet::new();
+                mul(x, y, &mut scratch);
+                for t in scratch {
+                    if !terms.remove(&t) {
+                        terms.insert(t);
+                    }
+                }
+            }
+        };
+        maj_terms(aff(&state, 0, 15, false), aff(&state, 0, 14, true), aff(&state, 0, 12, false), &mut terms);
+        maj_terms(aff(&state, 1, 16, true), aff(&state, 1, 13, false), aff(&state, 1, 9, false), &mut terms);
+        maj_terms(aff(&state, 2, 18, false), aff(&state, 2, 16, false), aff(&state, 2, 13, true), &mut terms);
+        if let Some(prev) = pending.take() {
+            equations += 1;
+            monomials.extend(prev);
+        }
+        pending = Some(terms);
+    }
+    let linear_vars = monomials.iter().filter(|t| t.0 == t.1 && t.0 >= 0).count();
+    let quadratic_terms = monomials.iter().filter(|t| t.0 < t.1).count();
+    A52Quadratic {
+        equations,
+        monomials: monomials.len(),
+        linear_vars,
+        quadratic_terms,
+        unknown_bits: 64,
+    }
+}
+
+// ============================================================ COMP128-1
+
+/// Compression tables of COMP128-1 (leaked GSM security
+/// study, Racal 1988; reverse-engineered/verified
+/// against a working SIM by Briceno-Goldberg-Wagner
+/// 1998). Constants of the algorithm, transcribed and
+/// verified against two independent published vectors
+/// (anchor). T0: 512 entries, 8-bit values; each next
+/// table halves in size and value width, to T4: 32
+/// entries, 4-bit values -- the narrow pipe.
+pub const COMP128_T0: [u8; 512] = [
+    102,177,186,162,2,156,112,75,55,25,8,12,251,193,246,188,
+    109,213,151,53,42,79,191,115,233,242,164,223,209,148,108,161,
+    252,37,244,47,64,211,6,237,185,160,139,113,76,138,59,70,
+    67,26,13,157,63,179,221,30,214,36,166,69,152,124,207,116,
+    247,194,41,84,71,1,49,14,95,35,169,21,96,78,215,225,
+    182,243,28,92,201,118,4,74,248,128,17,11,146,132,245,48,
+    149,90,120,39,87,230,106,232,175,19,126,190,202,141,137,176,
+    250,27,101,40,219,227,58,20,51,178,98,216,140,22,32,121,
+    61,103,203,72,29,110,85,212,180,204,150,183,15,66,172,196,
+    56,197,158,0,100,45,153,7,144,222,163,167,60,135,210,231,
+    174,165,38,249,224,34,220,229,217,208,241,68,206,189,125,255,
+    239,54,168,89,123,122,73,145,117,234,143,99,129,200,192,82,
+    104,170,136,235,93,81,205,173,236,94,105,52,46,228,198,5,
+    57,254,97,155,142,133,199,171,187,50,65,181,127,107,147,226,
+    184,218,131,33,77,86,31,44,88,62,238,18,24,43,154,23,
+    80,159,134,111,9,114,3,91,16,130,83,10,195,240,253,119,
+    177,102,162,186,156,2,75,112,25,55,12,8,193,251,188,246,
+    213,109,53,151,79,42,115,191,242,233,223,164,148,209,161,108,
+    37,252,47,244,211,64,237,6,160,185,113,139,138,76,70,59,
+    26,67,157,13,179,63,30,221,36,214,69,166,124,152,116,207,
+    194,247,84,41,1,71,14,49,35,95,21,169,78,96,225,215,
+    243,182,92,28,118,201,74,4,128,248,11,17,132,146,48,245,
+    90,149,39,120,230,87,232,106,19,175,190,126,141,202,176,137,
+    27,250,40,101,227,219,20,58,178,51,216,98,22,140,121,32,
+    103,61,72,203,110,29,212,85,204,180,183,150,66,15,196,172,
+    197,56,0,158,45,100,7,153,222,144,167,163,135,60,231,210,
+    165,174,249,38,34,224,229,220,208,217,68,241,189,206,255,125,
+    54,239,89,168,122,123,145,73,234,117,99,143,200,129,82,192,
+    170,104,235,136,81,93,173,205,94,236,52,105,228,46,5,198,
+    254,57,155,97,133,142,171,199,50,187,181,65,107,127,226,147,
+    218,184,33,131,86,77,44,31,62,88,18,238,43,24,23,154,
+    159,80,111,134,114,9,91,3,130,16,10,83,240,195,119,253,
+];
+pub const COMP128_T1: [u8; 256] = [
+    19,11,80,114,43,1,69,94,39,18,127,117,97,3,85,43,
+    27,124,70,83,47,71,63,10,47,89,79,4,14,59,11,5,
+    35,107,103,68,21,86,36,91,85,126,32,50,109,94,120,6,
+    53,79,28,45,99,95,41,34,88,68,93,55,110,125,105,20,
+    90,80,76,96,23,60,89,64,121,56,14,74,101,8,19,78,
+    76,66,104,46,111,50,32,3,39,0,58,25,92,22,18,51,
+    57,65,119,116,22,109,7,86,59,93,62,110,78,99,77,67,
+    12,113,87,98,102,5,88,33,38,56,23,8,75,45,13,75,
+    95,63,28,49,123,120,20,112,44,30,15,98,106,2,103,29,
+    82,107,42,124,24,30,41,16,108,100,117,40,73,40,7,114,
+    82,115,36,112,12,102,100,84,92,48,72,97,9,54,55,74,
+    113,123,17,26,53,58,4,9,69,122,21,118,42,60,27,73,
+    118,125,34,15,65,115,84,64,62,81,70,1,24,111,121,83,
+    104,81,49,127,48,105,31,10,6,91,87,37,16,54,116,126,
+    31,38,13,0,72,106,77,61,26,67,46,29,96,37,61,52,
+    101,17,44,108,71,52,66,57,33,51,25,90,2,119,122,35,
+];
+pub const COMP128_T2: [u8; 128] = [
+    52,50,44,6,21,49,41,59,39,51,25,32,51,47,52,43,
+    37,4,40,34,61,12,28,4,58,23,8,15,12,22,9,18,
+    55,10,33,35,50,1,43,3,57,13,62,14,7,42,44,59,
+    62,57,27,6,8,31,26,54,41,22,45,20,39,3,16,56,
+    48,2,21,28,36,42,60,33,34,18,0,11,24,10,17,61,
+    29,14,45,26,55,46,11,17,54,46,9,24,30,60,32,0,
+    20,38,2,30,58,35,1,16,56,40,23,48,13,19,19,27,
+    31,53,47,38,63,15,49,5,37,53,25,36,63,29,5,7,
+];
+pub const COMP128_T3: [u8; 64] = [
+    1,5,29,6,25,1,18,23,17,19,0,9,24,25,6,31,
+    28,20,24,30,4,27,3,13,15,16,14,18,4,3,8,9,
+    20,0,12,26,21,8,28,2,29,2,15,7,11,22,14,10,
+    17,21,12,30,26,27,16,31,11,7,13,23,10,5,22,19,
+];
+pub const COMP128_T4: [u8; 32] = [
+    15,12,10,4,1,14,11,7,5,0,14,7,1,2,13,8,
+    10,3,4,9,6,0,3,2,5,6,8,9,11,13,15,12,
+];
+
+fn comp128_compression(x: &mut [u8; 32]) {
+    let tables: [&[u8]; 5] = [
+        &COMP128_T0,
+        &COMP128_T1,
+        &COMP128_T2,
+        &COMP128_T3,
+        &COMP128_T4,
+    ];
+    for n in 0..5 {
+        let m = 4 - n;
+        let tbl = tables[n];
+        for i in 0..(1usize << n) {
+            for j in 0..(1usize << m) {
+                let a = j + i * (2 << m);
+                let b = a + (1 << m);
+                let y = ((x[a] as usize) + ((x[b] as usize) << 1)) & ((32 << m) - 1);
+                let z = (((x[a] as usize) << 1) + (x[b] as usize)) & ((32 << m) - 1);
+                x[a] = tbl[y];
+                x[b] = tbl[z];
+            }
+        }
+    }
+}
+
+/// COMP128-1 A3/A8: Ki + RAND -> (SRES 4 bytes, Kc 8
+/// bytes with low 10 bits zero, final 32 nibbles).
+pub fn comp128(ki: &[u8; 16], rand: &[u8; 16]) -> ([u8; 4], [u8; 8], [u8; 32]) {
+    let mut x = [0u8; 32];
+    x[16..].copy_from_slice(rand);
+    for _ in 0..7 {
+        x[..16].copy_from_slice(ki);
+        comp128_compression(&mut x);
+        let mut bits = [0u8; 128];
+        for i in 0..128 {
+            if x[i >> 2] & (1 << (3 - (i & 3))) != 0 {
+                bits[i] = 1;
+            }
+        }
+        for b in x[16..].iter_mut() {
+            *b = 0;
+        }
+        for i in 0..128 {
+            x[(i >> 3) + 16] |= bits[(i * 17) & 127] << (7 - (i & 7));
+        }
+    }
+    x[..16].copy_from_slice(ki);
+    comp128_compression(&mut x);
+    let mut sres = [0u8; 4];
+    for i in (0..8).step_by(2) {
+        sres[i >> 1] = (x[i] << 4) | x[i + 1];
+    }
+    let mut kc = [0u8; 8];
+    for i in (0..12).step_by(2) {
+        kc[i >> 1] = (x[i + 18] << 6) | (x[i + 19] << 2) | (x[i + 20] >> 2);
+    }
+    kc[6] = (x[30] << 6) | (x[31] << 2);
+    kc[7] = 0;
+    (sres, kc, x)
+}
+
+/// Two independent published vectors, reproduced
+/// exactly: (SRES, Kc) for Ki=RAND=00112233...eeff,
+/// and SRES for the second Ki/RAND pair.
+pub fn comp128_test_vectors() -> (([u8; 4], [u8; 8]), [u8; 4]) {
+    let ki: [u8; 16] = [
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee,
+        0xff,
+    ];
+    let (sres, kc, _) = comp128(&ki, &ki);
+    let ki2: [u8; 16] = [
+        0x82, 0x99, 0xe4, 0x5d, 0x6e, 0x01, 0xc7, 0xd1, 0xc9, 0xae, 0xc2, 0xec, 0x91, 0x32, 0xe7,
+        0x05,
+    ];
+    let rand2: [u8; 16] = [
+        0x0c, 0xcc, 0xf0, 0x10, 0x86, 0x33, 0xb6, 0xdc, 0x9b, 0xd3, 0x09, 0x76, 0xc4, 0xd6, 0xa4,
+        0x8c,
+    ];
+    let (sres2, _, _) = comp128(&ki2, &rand2);
+    ((sres, kc), sres2)
+}
+
+pub fn comp128_generate(seed: u64) -> ([u8; 16], [u8; 16]) {
+    let mut rng = Rng::new(seed ^ 0x434F_4D50_3132_384B);
+    let mut ki = [0u8; 16];
+    let mut rand = [0u8; 16];
+    for b in ki.iter_mut() {
+        *b = rng.next() as u8;
+    }
+    for b in rand.iter_mut() {
+        *b = rng.next() as u8;
+    }
+    (ki, rand)
+}
+
+pub struct Comp128Demo {
+    pub ki: [u8; 16],
+    pub rand: [u8; 16],
+    pub sres: [u8; 4],
+    pub kc: [u8; 8],
+    pub final_nibbles: [u8; 32],
+}
+
+pub fn comp128_demo(seed: u64) -> Comp128Demo {
+    let (ki, rand) = comp128_generate(seed);
+    let (sres, kc, final_nibbles) = comp128(&ki, &rand);
+    Comp128Demo {
+        ki,
+        rand,
+        sres,
+        kc,
+        final_nibbles,
+    }
+}
+
+pub struct Comp128Stats {
+    pub trials: usize,
+    pub kc_low10_always_zero: bool,
+    /// Mean output bits flipped (of 86 used bits:
+    /// SRES 32 + Kc 54) per single RAND bit flip.
+    pub diffusion_bits: f64,
+    /// Mean SRES bit agreement under wrong Ki (chance
+    /// 16 of 32).
+    pub wrong_ki_sres_agree: f64,
+    /// After one compression every byte is a nibble
+    /// (<16): the narrow pipe, asserted.
+    pub narrow_pipe_max: u8,
+}
+
+pub fn comp128_stats(seed: u64, trials: usize) -> Comp128Stats {
+    let mut rng = Rng::new(seed ^ 0x5354_4154_434F_4D50);
+    let mut zero_ok = true;
+    let mut diff_total = 0usize;
+    let mut agree_total = 0usize;
+    for _ in 0..trials {
+        let mut ki = [0u8; 16];
+        let mut rand = [0u8; 16];
+        for b in ki.iter_mut() {
+            *b = rng.next() as u8;
+        }
+        for b in rand.iter_mut() {
+            *b = rng.next() as u8;
+        }
+        let (sres, kc, _) = comp128(&ki, &rand);
+        if kc[7] != 0 || kc[6] & 0x03 != 0 {
+            zero_ok = false;
+        }
+        let mut rand2 = rand;
+        let byte = (rng.next() % 16) as usize;
+        let bit = (rng.next() % 8) as u32;
+        rand2[byte] ^= 1 << bit;
+        let (sres2, kc2, _) = comp128(&ki, &rand2);
+        let mut d = 0usize;
+        for i in 0..4 {
+            d += (sres[i] ^ sres2[i]).count_ones() as usize;
+        }
+        for i in 0..8 {
+            d += (kc[i] ^ kc2[i]).count_ones() as usize;
+        }
+        diff_total += d;
+        let mut ki_wrong = ki;
+        ki_wrong[0] ^= 0xff;
+        let (sres_w, _, _) = comp128(&ki_wrong, &rand);
+        let mut agree = 0usize;
+        for i in 0..4 {
+            agree += 8 - (sres[i] ^ sres_w[i]).count_ones() as usize;
+        }
+        agree_total += agree;
+    }
+    let (ki, rand) = comp128_generate(seed);
+    let mut x = [0u8; 32];
+    x[..16].copy_from_slice(&ki);
+    x[16..].copy_from_slice(&rand);
+    comp128_compression(&mut x);
+    Comp128Stats {
+        trials,
+        kc_low10_always_zero: zero_ok,
+        diffusion_bits: diff_total as f64 / trials as f64,
+        wrong_ki_sres_agree: agree_total as f64 / trials as f64,
+        narrow_pipe_max: *x.iter().max().unwrap(),
+    }
+}
+
+// ------------------------------------------ COMP128 attacks (scoped)
+
+pub struct Comp128Birthday {
+    pub queries: usize,
+    pub first_query: usize,
+    pub collision_sres: [u8; 4],
+    pub found: bool,
+}
+
+/// Chosen-RAND SRES birthday collision, scope stated:
+/// Ki fixed (seeded, unknown to the "attacker" -- only
+/// SRES answers are used), RAND = query counter. A
+/// 32-bit response collides after about 2^16 queries;
+/// this oracle access is what the Wagner-Goldberg
+/// cloning attack abuses with structured RANDs to leak
+/// Ki bytes (cited, not claimed). Chunked by query
+/// range: returns SRES values for queries [lo, hi) so
+/// the caller can aggregate; the full run below is
+/// used by CLI/anchors.
+pub fn comp128_sres_range(seed: u64, lo: usize, hi: usize) -> Vec<[u8; 4]> {
+    let (ki, _) = comp128_generate(seed);
+    (lo..hi)
+        .map(|q| {
+            let mut rand = [0u8; 16];
+            rand[..8].copy_from_slice(&(q as u64).to_le_bytes());
+            comp128(&ki, &rand).0
+        })
+        .collect()
+}
+
+pub fn comp128_birthday(seed: u64, max_queries: usize) -> Comp128Birthday {
+    let (ki, _) = comp128_generate(seed);
+    let mut seen: HashMap<[u8; 4], usize> = HashMap::new();
+    for q in 1..=max_queries {
+        let mut rand = [0u8; 16];
+        rand[..8].copy_from_slice(&(q as u64).to_le_bytes());
+        let sres = comp128(&ki, &rand).0;
+        if let Some(&first) = seen.get(&sres) {
+            return Comp128Birthday {
+                queries: q,
+                first_query: first,
+                collision_sres: sres,
+                found: true,
+            };
+        }
+        seen.insert(sres, q);
+    }
+    Comp128Birthday {
+        queries: max_queries,
+        first_query: 0,
+        collision_sres: [0; 4],
+        found: false,
+    }
+}
+
+pub struct Comp128KcEnum {
+    pub candidates: usize,
+    pub survivors: Vec<u64>,
+    pub true_low: u64,
+    pub exact: bool,
+    pub unknown_bits: usize,
+}
+
+/// Kc enumeration component, scope stated: frame
+/// number and 64 keystream bits known, top
+/// (54-unknown_bits) bits of the 54-bit Kc given,
+/// enumerate the remaining unknown_bits. At full
+/// unknown_bits=54 this is the production search the
+/// truncation enables -- 2^54, a factor 1,024 below
+/// the nominal 2^64 (arithmetic, stated); the lab
+/// runs it at reduced unknown_bits and measures the
+/// mechanism exactly.
+pub fn comp128_kc_enum_chunk(
+    seed: u64,
+    unknown_bits: usize,
+    lo: u64,
+    hi: u64,
+) -> Comp128KcEnum {
+    let (ki, rand) = comp128_generate(seed);
+    let (_, kc, _) = comp128(&ki, &rand);
+    let frame = 0x2a3u32;
+    let (_, _, z) = a51_frame_keystream(&kc, frame);
+    let kc_int = u64::from_be_bytes(kc);
+    let true_low = (kc_int >> 10) & ((1u64 << unknown_bits) - 1);
+    let base = kc_int & !(((1u64 << unknown_bits) - 1) << 10);
+    let mut survivors = Vec::new();
+    for cand in lo..hi {
+        let cand_kc = (base | (cand << 10)).to_be_bytes();
+        let mut a = A51::setup(&cand_kc, frame);
+        let mut ok = true;
+        for &zb in &z[..64] {
+            if a.next_bit() != zb {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            survivors.push(cand);
+        }
+    }
+    Comp128KcEnum {
+        candidates: (hi - lo) as usize,
+        exact: survivors == vec![true_low],
+        survivors,
+        true_low,
+        unknown_bits,
+    }
+}
+
+// ------------------------------------------------- GSM weakening contrast
+
+pub fn gsm_weakening_keyspace_rows() -> Vec<KeyspaceRow> {
+    vec![
+        KeyspaceRow {
+            name: "A5/1 Kc nominal (64 bits)",
+            total: fmt_int(1u128 << 64),
+            log10: 64.0 * std::f64::consts::LOG10_2,
+            note: "state 64 bits; fell to time-memory tradeoff, not brute force",
+        },
+        KeyspaceRow {
+            name: "Kc as generated by COMP128-1/-2 (54 bits)",
+            total: fmt_int(1u128 << 54),
+            log10: 54.0 * std::f64::consts::LOG10_2,
+            note: "10 low bits zero by construction; factor 1,024 weakening",
+        },
+        KeyspaceRow {
+            name: "A5/2 clock controller R4 (17 bits, the hinge)",
+            total: fmt_int(1u128 << 17),
+            log10: 17.0 * std::f64::consts::LOG10_2,
+            note: "schedule separable from keystream registers; BBK real-time break",
+        },
+        KeyspaceRow {
+            name: "A5/2 total state (19+22+23+17 = 81 bits)",
+            total: "2^81".into(),
+            log10: 81.0 * std::f64::consts::LOG10_2,
+            note: "more state than A5/1, far less security: structure, not size",
+        },
+        KeyspaceRow {
+            name: "COMP128 Ki (128 bits) vs SRES oracle (32 bits)",
+            total: "2^128 / 2^32".into(),
+            log10: 128.0 * std::f64::consts::LOG10_2,
+            note: "chosen-RAND collisions leak Ki (Wagner-Goldberg 1998)",
+        },
+    ]
+}
+
+pub struct GsmContrastRow {
+    pub name: &'static str,
+    pub nominal: &'static str,
+    pub effective: &'static str,
+    pub weakening: &'static str,
+    pub attack: &'static str,
+}
+
+pub fn gsm_weakening_contrast_rows() -> Vec<GsmContrastRow> {
+    vec![
+        GsmContrastRow {
+            name: "A5/1 (stronger GSM cipher)",
+            nominal: "64-bit Kc",
+            effective: "54 bits via COMP128 Kc",
+            weakening: "key generation truncation (below)",
+            attack: "time-memory tradeoff (BSW 2000, Nohl 2009); component here",
+        },
+        GsmContrastRow {
+            name: "A5/2 (export variant)",
+            nominal: "64-bit Kc, 81-bit state",
+            effective: "2^17 clock hinge + quadratic system",
+            weakening: "clocking moved to separable R4; forced bits; majority output",
+            attack: "real-time ciphertext-only (BBK 2003); R4/R1 components exact here",
+        },
+        GsmContrastRow {
+            name: "COMP128-1 (A3/A8 in SIM)",
+            nominal: "128-bit Ki, 64-bit Kc",
+            effective: "54-bit Kc; 32-bit SRES oracle",
+            weakening: "10 Kc bits zero; narrow-pipe butterfly, poor diffusion",
+            attack: "SIM cloning via chosen-RAND collisions (1998); birthday measured here",
+        },
+        GsmContrastRow {
+            name: "COMP128-2 / -3 (successors, noted)",
+            nominal: "128-bit Ki, 64-bit Kc",
+            effective: "-2: still 54-bit Kc; -3: full 64",
+            weakening: "-2 keeps the truncation, -3 removes it",
+            attack: "stronger compression; not modelled here",
         },
     ]
 }

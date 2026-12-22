@@ -1972,13 +1972,11 @@ key 1223456789abcdef, frame 0x134, intermediate stages
 4030d/1fa05c/3668e1 -> 64a2/2bc0e5/72df8d ->
 1da4b/2cb2f9/8be5f, bursts 534eaa582fe8151ab6e1855a728c00
 and 24fd35a35d5fb6526d32f906df1ac0 -- reproduced exactly
-(anchor). Documented weakenings stated as history, not
-modelled as machines: COMP128 key generation in many
-SIMs effectively reduced Kc to 54 bits (10 bits zero,
-BGW); A5/2, the export variant with a fourth register
-controlling clocking, was deliberately weaker and fell
-to real-time ciphertext-only attack (Barkan-Biham-Keller
-2003). A5/1 fell to time-memory tradeoff
+(anchor). Documented weakenings around it -- COMP128 key
+generation effectively reducing Kc to 54 bits, and
+A5/2, the deliberately weaker export variant -- are
+modelled as machines in the v0.25.0 section below.
+A5/1 fell to time-memory tradeoff
 (Biryukov-Shamir-Wagner 2000, precomputation about 2^48;
 Nohl 2009 rainbow tables about 2 TB, recovery from
 seconds of known keystream as lookup).
@@ -2062,6 +2060,113 @@ work, first 24 bits of about 2^23.8 frames) -- cited,
 not claimed. Mass-market contrast table (Geffe /
 alternating-step / A5/1 / E0: key bits, period, LC,
 attack) computed in core.
+
+## Deliberate weakenings: A5/2 + COMP128-1 (v0.25.0)
+
+Boyko chose this expansion (2026-12-21). Zero overlap
+with his Cryptographer repo (checked 2026-12-21,
+CRYPTOGRAPHER-OVERLAP.md; no verbatim BNCL code into
+this MIT lab). Both algorithms implemented exactly as
+documented/leaked in `src/massmarket.rs`, anchored to
+published test vectors reproduced bit for bit.
+
+A5/2 (GSM export variant, designed weaker for use
+outside the original GSM countries; Briceno-Goldberg-
+Wagner 1999 describe heavy intelligence-agency input
+to ensure breakability): R1/R2/R3 as A5/1 (19/22/23,
+same polynomials), plus a 17-bit clock-control
+register R4 (polynomial x^17+x^12+1, primitive
+verified in core) that produces no keystream.
+Majority of R4 bits 10/3/7 votes whether R1/R2/R3
+clock respectively; R4 clocks always. Output: top-bit
+XOR plus majority functions maj(R1.15, ~R1.14, R1.12),
+maj(~R2.16, R2.13, R2.9), maj(R3.18, R3.16, ~R3.13),
+delayed one clock (delay bit preloaded after
+warm-up). Loading: 64-bit key + 22-bit frame clocked
+into all four registers under regular clocking; on
+the last frame bit, R1 bit 15, R2 bit 16, R3 bit 18,
+R4 bit 10 force-set; 100 warm-up clocks; 228 bits
+per frame. TEST VECTOR (BGW pedagogical
+implementation, stated by its authors verified
+against official vectors): key 00fcffffffffffff,
+frame 0x21, bursts f4512cac13593764460b722dadd500
+and 4800d4328e16a14dcd7b9722265100 -- reproduced
+exactly (anchor). The weakening is structural, not
+size: total state 81 bits exceeds A5/1's 64, but the
+clocking schedule depends ONLY on R4 and is
+separable from the keystream registers.
+
+Measured (seed 1999, 200,000 bits): clock rates
+0.7502/0.7492/0.7500 (theory 0.75), all-three 0.2494,
+weight 0.5003, delta agreement 0.5012; LC profile
+500->250 ... 8000->3999 (~N/2); wrong-key match
+50.0%. Schedule separability: clocking-pattern
+agreement over 10,000 clocks is exactly 1.0000 for
+same R4 with different R1-R3, vs 0.2584 for different
+R4 -- in A5/1 the schedule is a function of all 64
+state bits and cannot be guessed separately at any
+size. Attacks, scopes stated: hinge guess-and-
+determine (R1/R2/R3 + delay given, 114 keystream
+bits) recovers R4 uniquely over the full
+2^17 = 131,072 space; component (R2/R3/R4 given,
+schedule known) recovers R1 uniquely over full 2^19.
+Quadratic system with R4 guessed, one frame, counted
+symbolically: 227 equations, 719 distinct monomials
+(64 linear, 655 quadratic) over 64 unknown R1/R2/R3
+bits -- naive linearization underdetermined
+(measured), which is why Barkan-Biham-Keller (2003)
+needed their refinement to reach the real-time
+ciphertext-only break at about 2^16 work (announced
+1999 at a 16-bit work factor). Full key recovery
+cited, not claimed. A5/2 withdrawn from handsets
+2006-07.
+
+COMP128-1 (GSM A3/A8 in the SIM; leaked 1988 GSM
+security study, reverse-engineered and verified
+against a real SIM by BGW 1998): 128-bit Ki + 128-bit
+RAND, 8 rounds of butterfly compression -- 7 rounds
+{reset x[0..16]=Ki, compress 32 bytes through five
+table levels T0[512]/T1[256]/T2[128]/T3[64]/T4[32]
+with pair combination y=(x[a]+2x[b]) mod 2^(9-n),
+z=(2x[a]+x[b]) mod 2^(9-n), bits-from-bytes, and
+permutation bits[(i*17)&127] into x[16..32]}, final
+round compression only. SRES = first 8 nibbles; Kc
+from nibbles 18..32 shifted so kc[7]=0 and kc[6] low
+2 bits zero: the low 10 bits are zero by
+construction, 54-bit entropy, a factor 1,024 below
+nominal 64-bit Kc. COMP128-2 keeps the 54-bit Kc;
+COMP128-3 generates all 64 bits (noted, not
+modelled). Tables/structure transcribed from public
+documentation of the leaked algorithm; Rust code
+written for this lab. TEST VECTORS: Ki=RAND=
+00112233445566778899aabbccddeeff -> SRES 04a66ba8,
+Kc f87eb8222cea3400 (published example); second pair
+Ki 8299e45d6e01c7d1c9aec2ec9132e705, RAND
+0cccf0108633b6dc9bd30976c4d6a48c -> SRES ba2d7182
+(independent published example) -- both exact
+(anchor).
+
+Measured (seed 1998): Kc low 10 bits always zero
+over 200 trials; diffusion 43.0 of 86 output bits
+flipped per RAND bit flip (~half: the flaw is not
+output avalanche); wrong-Ki SRES agreement 15.9 of
+32 (chance); narrow pipe: after one compression the
+maximum byte is 15 (<16, nibbles -- each round
+squeezes 32 bytes through 32 nibbles). Attacks,
+scopes stated: chosen-RAND SRES birthday (Ki fixed,
+only SRES answers, RAND = counter) collides at query
+89,536 (first at 29,733, SRES 49642ee0) -- 32-bit
+response, birthday scale about 2^16; structured
+chosen RANDs turn collisions into Ki leakage
+(Wagner-Goldberg 1998 SIM cloning, about 2^17.5
+challenges -- cited, not claimed). Kc enumeration
+component (frame + 64 keystream bits known, top 40
+of 54 Kc bits given) recovers the remaining 14 bits
+exactly over 16,384 candidates -- mechanism of the
+full 2^54 search the truncation enables, at labelled
+reduced scope. GSM weakening contrast + keyspace
+tables (A5/1 vs A5/2 vs COMP128-1 vs -2/-3: nominal,
+effective, weakening, attack) computed in core.
 
 ## Puzzle game
 

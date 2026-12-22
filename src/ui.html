@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1334,6 +1334,51 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="e0AttackBar"></div></div>
 <div class="status" id="e0AttackStatus">65 chunks: 1 KNOB 1-byte + 32 KNOB 2-byte ranges + 32 LFSR1 ranges.</div>
 <div id="e0AttackOut"></div>
+</div>
+<div class="card"><h2>Deliberate weakening I &mdash; A5/2 (GSM export variant)</h2>
+<p>A5/1 was the stronger GSM cipher; <b>A5/2</b> was the export variant, designed weaker for use outside the original GSM countries, with (in Briceno&ndash;Goldberg&ndash;Wagner's 1999 words) heavy intelligence-agency input to ensure breakability. Same three registers as A5/1, but clocking control is moved <b>out</b> of them into a fourth 17-bit register <b>R4</b> that produces no keystream: bits 10/3/7 of R4 vote by majority on whether R1/R2/R3 clock, R4 clocks always. Output adds a majority function of three bits of each register to the top-bit XOR, delayed one clock; one bit of each register is force-set on the last frame-loading clock. Implemented exactly as published (BGW 1999, verified by its authors against official vectors) and anchored to their test vector (key <span class="mono">00fcffffffffffff</span>, frame 33, bursts <span class="mono">f4512cac&hellip;</span> / <span class="mono">4800d432&hellip;</span>). The weakening is structural: the clocking schedule depends <b>only</b> on R4, so it is separable &mdash; guess 17 bits and the schedule is known, leaving quadratic equations in the other 64. <b>Barkan&ndash;Biham&ndash;Keller (2003)</b> made that a real-time ciphertext-only break at about 2<sup>16</sup> work. A5/2 was withdrawn from handsets in 2006&ndash;07.</p>
+<div class="row">
+<div><label>Seed (key)</label><input type="number" id="a52Seed" value="1999" style="width:90px"></div>
+<div><label>Message</label><input type="text" id="a52Text" value="HELLO GSM THIS CALL USES THE EXPORT CIPHER" style="width:280px"></div>
+<button class="act" id="a52EncBtn">Encipher frame</button>
+<button class="ghost" id="a52StatsBtn">Statistics + contrast</button></div>
+<div class="status" id="a52Status">Encipher a message, or load clocking/separability statistics (all numbers from the core).</div>
+<div id="a52Info"></div>
+<div id="a52Regs"></div>
+<p class="small muted">Post-warm-up register states, bit 0 at left; underlined cells are feedback taps. R4 (17 bits, right) controls clocking and outputs nothing &mdash; the hinge. R1 19, R2 22, R3 23 bits, all primitive polynomials, verified in the core.</p>
+<div id="a52Streams"></div>
+<div id="a52StatsOut"></div>
+</div>
+
+<div class="card"><h2>A5/2 attacks: the hinge, measured</h2>
+<p>Scope, stated plainly. <b>Hinge guess:</b> given R1/R2/R3 post-warm-up states and the delay bit, recover the clock controller R4 from 114 keystream bits over its full 2<sup>17</sup> = 131,072 space, chunked in 16 ranges &mdash; the whole clocking schedule is one 17-bit guess, where A5/1's schedule is a function of all 64 state bits and cannot be guessed separately at any size. <b>Component:</b> given R2/R3/R4 (schedule known), recover R1 over 2<sup>19</sup>, chunked in 16 ranges &mdash; with the schedule known each register separates. The quadratic system one frame yields with R4 guessed is counted in Statistics: naive linearization alone is underdetermined (measured), which is why BBK needed their refinement &mdash; the full real-time break is cited, not claimed here.</p>
+<div class="row">
+<button class="act" id="a52AttackBtn">Run A5/2 attacks</button>
+<button class="ghost" id="a52AttackCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="a52AttackBar"></div></div>
+<div class="status" id="a52AttackStatus">32 chunks: 16 R4 ranges + 16 R1 ranges.</div>
+<div id="a52AttackOut"></div>
+</div>
+
+<div class="card"><h2>Deliberate weakening II &mdash; COMP128-1 (SIM A3/A8)</h2>
+<p>The SIM's authentication/key-generation algorithm: 128-bit <b>Ki</b> + 128-bit challenge <b>RAND</b> through 8 rounds of butterfly compression (tables shrinking 512&rarr;32 entries, values 8&rarr;4 bits &mdash; a <b>narrow pipe</b>: each round's 32 bytes compress to 32 nibbles), giving 32-bit <b>SRES</b> and session key <b>Kc</b>. The deliberate weakening is in the output stage: Kc is the last 54 bits <b>followed by ten zero bits</b> &mdash; A5 is keyed with 54 bits of entropy, a factor 1,024 below nominal, in COMP128-1 and COMP128-2 alike (COMP128-3 generates all 64; noted, not modelled). Leaked 1988 GSM security study, reverse-engineered and verified against a real SIM by Briceno&ndash;Goldberg&ndash;Wagner (1998), who also showed chosen-RAND collisions leak Ki and clone SIMs. Anchored to two published vectors (Ki=RAND=<span class="mono">00112233&hellip;eeff</span> &rarr; SRES <span class="mono">04a66ba8</span>, Kc <span class="mono">f87eb8222cea3400</span>).</p>
+<div class="row">
+<div><label>Seed (Ki/RAND)</label><input type="number" id="c128Seed" value="1998" style="width:90px"></div>
+<button class="act" id="c128EncBtn">Run A3/A8</button>
+<button class="ghost" id="c128StatsBtn">Statistics + contrast</button></div>
+<div class="status" id="c128Status">Run A3/A8 on seeded Ki/RAND, or load truncation/diffusion statistics.</div>
+<div id="c128Info"></div>
+<div id="c128StatsOut"></div>
+</div>
+
+<div class="card"><h2>COMP128 attacks: birthday oracle + Kc enumeration</h2>
+<p>Scope, stated plainly. <b>SRES birthday:</b> Ki fixed, only SRES answers used, RAND = query counter, chunked in 20 ranges of 20,000 chosen challenges (stops at the first collision) &mdash; a 32-bit response collides at birthday scale, about 2<sup>16</sup> queries; structured chosen RANDs turn such collisions into Ki leakage (Wagner&ndash;Goldberg 1998 SIM cloning, about 2<sup>17.5</sup> challenges &mdash; cited, not claimed). <b>Kc enumeration component:</b> frame and 64 keystream bits known, top 40 of the 54 Kc bits given, enumerate the remaining 14 (16,384 candidates, chunked in 16 ranges) &mdash; the mechanism of the full 2<sup>54</sup> search the truncation enables, at labelled reduced scope.</p>
+<div class="row">
+<button class="act" id="c128AttackBtn">Run COMP128 attacks</button>
+<button class="ghost" id="c128AttackCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="c128AttackBar"></div></div>
+<div class="status" id="c128AttackStatus">Up to 36 chunks: 20 SRES query ranges (early stop on collision) + 16 Kc ranges.</div>
+<div id="c128AttackOut"></div>
 </div>
 </section>
 <section class="tab" id="tab-history">
@@ -5249,7 +5294,7 @@ elRenderRegs(null,null,null);
 // Mass-market A5/1 + E0 (v0.23.0): documented/leaked
 // algorithms, published vectors; all numbers from the
 // core via a51_*/e0_* ops, attacks chunked finely.
-let mm={a51cancel:false,e0cancel:false};
+let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false};
 function mmRegCells(state,n,taps,mark){
   let cells="";
   for(let b=0;b<n;b++){
@@ -5416,6 +5461,164 @@ $("e0AttackBtn").onclick=async()=>{
     "<p class='small muted'>Scope: KNOB enumeration at forced 1-2 byte effective length (address/clock public, 64 known keystream bits) and component recovery with the rest given. Full-length E0 attacks are conditional correlation over many frames (literature, about 2^38 work); not claimed here.</p>";
   $("e0AttackStatus").textContent=mm.e0cancel?"Attacks cancelled.":"Attacks complete.";
   $("e0AttackBtn").disabled=false; $("e0AttackCancel").disabled=true;
+};
+
+// Deliberate weakenings A5/2 + COMP128 (v0.25.0):
+// documented/leaked algorithms, published vectors;
+// all numbers from the core via a52_*/comp128_* ops.
+function gsmContrastKs(r){
+  let html="<h3>GSM weakening contrast</h3><div class='gscroll'><table><tr><th>Machine</th><th>Nominal</th><th>Effective</th><th>Weakening</th><th>Attack</th></tr>";
+  for(const row of lzMulti(r,"gcontrast")){
+    const p=row.split("|");
+    html+="<tr><td>"+p[0]+"</td><td>"+p[1]+"</td><td>"+p[2]+"</td><td class='small'>"+p[3]+"</td><td class='small'>"+p[4]+"</td></tr>";
+  }
+  html+="</table></div><h3>Keyspace</h3><div class='gscroll'><table><tr><th>Component</th><th>Total</th><th>log10</th><th>Note</th></tr>";
+  for(const row of lzMulti(r,"ks")){
+    const p=row.split("|");
+    html+="<tr><td>"+p[0]+"</td><td class='mono small'>"+p[1]+"</td><td>"+p[2]+"</td><td class='small'>"+p[3]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+const A52_REGS=[{name:"R1",n:19,taps:[13,16,17,18],clock:-1},{name:"R2",n:22,taps:[20,21],clock:-1},{name:"R3",n:23,taps:[7,20,21,22],clock:-1},{name:"R4 clock control",n:17,taps:[11,16],clock:10}];
+$("a52EncBtn").onclick=async()=>{
+  const r=await core({op:"a52_enc",seed:+$("a52Seed").value||1999,text:$("a52Text").value});
+  const stages=r.stages.split(";");
+  $("a52Info").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Key Kc / frame</td><td class='mono'>"+r.key+" / "+r.frame+"</td></tr>"+
+    "<tr><td>Stages (after key / frame / warm-up)</td><td class='mono small'>"+stages.join(" &rarr; ")+"</td></tr>"+
+    "<tr><td>Round trip</td><td><b>"+r.round_trip+"</b></td></tr>"+
+    "<tr><td>Published BGW vector</td><td class='mono small'>"+r.vector+"</td></tr></table></div>";
+  const warm=stages[2].split("/").map(x=>parseInt(x,16));
+  $("a52Regs").innerHTML="<div class='lzwheels'>"+A52_REGS.map((reg,i)=>
+    "<div class='lzwheel'><h4>"+reg.name+" &middot; "+reg.n+" bits</h4><div>"+
+    mmRegCells(warm[i],reg.n,reg.taps,reg.clock)+"</div></div>").join("")+"</div>";
+  $("a52Streams").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>A&rarr;B burst (114 bits)</td><td class='mono small'>"+r.atob+"</td></tr>"+
+    "<tr><td>B&rarr;A burst (114 bits)</td><td class='mono small'>"+r.btoa+"</td></tr>"+
+    "<tr><td>Keystream bits</td><td class='mono small'>"+r.keystream_bits+"</td></tr></table></div>";
+  $("a52Status").textContent="Frame enciphered in the core; bursts and stages above.";
+};
+$("a52StatsBtn").onclick=async()=>{
+  $("a52Status").textContent="Computing clocking rates (200,000 bits), separability and quadratic system in the core…";
+  const r=await core({op:"a52_stats",seed:+$("a52Seed").value||1999});
+  const p=r.a52stats.split(",");
+  const sched=r.schedule.split(",");
+  const quad=r.quadratic.split(",");
+  let html="<h3>R4-controlled clocking + bias (200,000 bits)</h3><div class='gscroll'><table><tr><th>R1 clock</th><th>R2 clock</th><th>R3 clock</th><th>All three</th><th>Weight</th><th>P(z_t=z_t+1)</th><th>Wrong-key match %</th></tr>"+
+    "<tr>"+p.map(v=>"<td>"+(+v).toFixed(4)+"</td>").join("")+"</tr></table></div>"+
+    "<p class='small muted'>Clocking-pattern agreement over 10,000 clocks: same R4, different R1-R3: <b>"+sched[0]+"</b> (separable, exactly 1); different R4: <b>"+sched[1]+"</b>. In A5/1 the schedule is a function of all 64 state bits and cannot be guessed separately.</p>"+
+    "<h3>Quadratic system with R4 guessed (one frame)</h3><div class='gscroll'><table><tr><th>Equations</th><th>Distinct monomials</th><th>Linear vars</th><th>Quadratic terms</th><th>Unknown bits</th></tr>"+
+    "<tr><td>"+quad[0]+"</td><td><b>"+quad[1]+"</b></td><td>"+quad[2]+"</td><td>"+quad[3]+"</td><td>64</td></tr></table></div>"+
+    "<p class='small muted'>Naive linearization is underdetermined (monomials &gt;&gt; equations) &mdash; measured. BBK's refinement closes the gap; cited, not claimed.</p>";
+  html+="<h3>Linear complexity profile</h3><div class='gscroll'><table><tr><th>Bits</th><th>LC</th><th></th></tr>";
+  for(const row of lzMulti(r,"lc")){
+    const q=row.split(",");
+    html+="<tr><td>"+q[1]+"</td><td><b>"+q[2]+"</b></td><td><div class='tbar'><div style='width:"+Math.min(100,Math.round(100*q[2]/4000))+"%'></div></div></td></tr>";
+  }
+  html+="</table></div>"+gsmContrastKs(r);
+  $("a52StatsOut").innerHTML=html;
+  $("a52Status").textContent="Statistics loaded from the core.";
+};
+$("a52AttackCancel").onclick=()=>{mm.a52cancel=true;};
+$("a52AttackBtn").onclick=async()=>{
+  mm.a52cancel=false;
+  $("a52AttackBtn").disabled=true; $("a52AttackCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const totalChunks=32; let done=0;
+  const progress=label=>{
+    done++;
+    $("a52AttackBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("a52AttackStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  let rows="";
+  let surv4=[],true4="",cand4=0;
+  for(let chunk=0;chunk<=15&&!mm.a52cancel;chunk++){
+    const r=await core({op:"a52_attack",seed:+$("a52Seed").value||1999,chunk:chunk});
+    true4=r.true_state; cand4+=+r.candidates;
+    if(r.survivors)surv4=surv4.concat(r.survivors.split(","));
+    progress("R4 range "+(chunk+1)+"/16");
+    await tick();
+  }
+  if(cand4)rows+="<tr><td>Hinge guess R4 (R1/R2/R3 + delay given, 114 keystream bits)</td><td>"+cand4.toLocaleString()+" candidates, survivors <b>"+(surv4.join(",")||"none")+"</b> vs true R4 <b>"+true4+"</b>, exact: <b>"+(surv4.length===1&&surv4[0]===true4)+"</b></td></tr>";
+  let surv1=[],true1="",cand1=0;
+  for(let chunk=100;chunk<=115&&!mm.a52cancel;chunk++){
+    const r=await core({op:"a52_attack",seed:+$("a52Seed").value||1999,chunk:chunk});
+    true1=r.true_state; cand1+=+r.candidates;
+    if(r.survivors)surv1=surv1.concat(r.survivors.split(","));
+    progress("R1 range "+(chunk-99)+"/16");
+    await tick();
+  }
+  if(cand1)rows+="<tr><td>Component R1 (R2/R3/R4 given, schedule known, 114 bits)</td><td>"+cand1.toLocaleString()+" candidates, survivors <b>"+(surv1.join(",")||"none")+"</b> vs true R1 <b>"+true1+"</b>, exact: <b>"+(surv1.length===1&&surv1[0]===true1)+"</b></td></tr>";
+  $("a52AttackBar").style.width=mm.a52cancel?"0%":"100%";
+  $("a52AttackOut").innerHTML="<div class='gscroll'><table><tr><th>Attack</th><th>Result</th></tr>"+rows+"</table></div>"+
+    "<p class='small muted'>Scope: hinge and component recovery with the rest given. Production A5/2 fell to real-time ciphertext-only attack (Barkan-Biham-Keller 2003, about 2^16 work) by guessing R4 and solving the quadratic system with their refinement; full key recovery is not claimed here.</p>";
+  $("a52AttackStatus").textContent=mm.a52cancel?"Attacks cancelled.":"Attacks complete.";
+  $("a52AttackBtn").disabled=false; $("a52AttackCancel").disabled=true;
+};
+$("c128EncBtn").onclick=async()=>{
+  const r=await core({op:"comp128_enc",seed:+$("c128Seed").value||1998});
+  $("c128Info").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Ki</td><td class='mono small'>"+r.ki+"</td></tr>"+
+    "<tr><td>RAND</td><td class='mono small'>"+r.rand+"</td></tr>"+
+    "<tr><td>SRES (32 bits)</td><td class='mono'>"+r.sres+"</td></tr>"+
+    "<tr><td>Kc (54 bits + ten zero bits)</td><td class='mono'>"+r.kc+"</td></tr>"+
+    "<tr><td>Final 32 nibbles</td><td class='mono small'>"+r.nibbles+"</td></tr>"+
+    "<tr><td>Published vectors</td><td class='mono small'>"+r.vector+"</td></tr></table></div>";
+  $("c128Status").textContent="A3/A8 run in the core; note Kc ends in zero bits by construction.";
+};
+$("c128StatsBtn").onclick=async()=>{
+  $("c128Status").textContent="Computing truncation/diffusion statistics in the core…";
+  const r=await core({op:"comp128_stats",seed:+$("c128Seed").value||1998});
+  const p=r.comp128stats.split(",");
+  let html="<h3>Truncation + diffusion (200 seeded trials)</h3><div class='gscroll'><table><tr><th>Kc low 10 bits always zero</th><th>Diffusion (of 86 bits)</th><th>Wrong-Ki SRES agreement (of 32)</th><th>Narrow-pipe max byte</th></tr>"+
+    "<tr><td><b>"+p[0]+"</b></td><td>"+p[1]+"</td><td>"+p[2]+"</td><td>"+p[3]+" (&lt;16: nibbles)</td></tr></table></div>"+
+    "<p class='small muted'>Diffusion is about half the output bits &mdash; the flaw is not avalanche at the output, it is the narrow pipe inside (each round compresses to 32 nibbles) plus the truncated Kc.</p>";
+  html+=gsmContrastKs(r);
+  $("c128StatsOut").innerHTML=html;
+  $("c128Status").textContent="Statistics loaded from the core.";
+};
+$("c128AttackCancel").onclick=()=>{mm.c128cancel=true;};
+$("c128AttackBtn").onclick=async()=>{
+  mm.c128cancel=false;
+  $("c128AttackBtn").disabled=true; $("c128AttackCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const totalChunks=36; let done=0;
+  const progress=label=>{
+    done++;
+    $("c128AttackBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("c128AttackStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  let rows="";
+  const seen=new Map(); let collision=null;
+  for(let chunk=0;chunk<=19&&!mm.c128cancel&&!collision;chunk++){
+    const r=await core({op:"comp128_attack",seed:+$("c128Seed").value||1998,chunk:chunk});
+    const list=r.sres_list?r.sres_list.split(","):[];
+    for(let i=0;i<list.length;i++){
+      const q=+r.lo+i;
+      if(seen.has(list[i])){collision={q:q,first:seen.get(list[i]),sres:list[i]};break;}
+      seen.set(list[i],q);
+    }
+    progress("SRES queries "+r.lo+"-"+(+r.lo+19999));
+    await tick();
+  }
+  if(collision)rows+="<tr><td>SRES birthday (chosen RANDs, Ki fixed)</td><td>collision at query <b>"+collision.q.toLocaleString()+"</b> (first at "+collision.first.toLocaleString()+"), SRES <b class='mono'>"+collision.sres+"</b></td></tr>";
+  else if(!mm.c128cancel)rows+="<tr><td>SRES birthday</td><td>no collision in 400,000 queries</td></tr>";
+  let survK=[],trueK="",candK=0;
+  for(let chunk=100;chunk<=115&&!mm.c128cancel;chunk++){
+    const r=await core({op:"comp128_attack",seed:+$("c128Seed").value||1998,chunk:chunk});
+    trueK=r.true_low; candK+=+r.candidates;
+    if(r.survivors)survK=survK.concat(r.survivors.split(","));
+    progress("Kc range "+(chunk-99)+"/16");
+    await tick();
+  }
+  if(candK)rows+="<tr><td>Kc enumeration (top 40 of 54 bits given, 64 keystream bits)</td><td>"+candK.toLocaleString()+" candidates, survivors <b>"+(survK.join(",")||"none")+"</b> vs true low bits <b>"+trueK+"</b>, exact: <b>"+(survK.length===1&&survK[0]===trueK)+"</b></td></tr>";
+  $("c128AttackBar").style.width=mm.c128cancel?"0%":"100%";
+  $("c128AttackOut").innerHTML="<div class='gscroll'><table><tr><th>Attack</th><th>Result</th></tr>"+rows+"</table></div>"+
+    "<p class='small muted'>Scope: birthday oracle at measured scale and enumeration mechanism at reduced unknown bits. Full Kc search is 2^54 by truncation (factor 1,024 below nominal 2^64); SIM cloning via structured chosen-RAND collisions (Wagner-Goldberg 1998) is cited, not claimed.</p>";
+  $("c128AttackStatus").textContent=mm.c128cancel?"Attacks cancelled.":"Attacks complete.";
+  $("c128AttackBtn").disabled=false; $("c128AttackCancel").disabled=true;
 };
 
 // boot

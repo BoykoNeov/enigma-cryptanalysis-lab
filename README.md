@@ -1,31 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.24.0
-
-**Live:** https://boykoneov.github.io/enigma-cryptanalysis-lab/ ·
-**Source:** https://github.com/BoykoNeov/enigma-cryptanalysis-lab ·
-MIT licensed.
-
-Interactive cipher-machine cryptanalysis lab spanning the rotor era to
-mass-market stream ciphers: Enigma family, Lorenz/Tunny, T52, Hagelin,
-Japanese colour family, Typex/SIGABA/CCM, Fialka, Nema, KL-7, Kryha and
-Hebern origins, a representative electronic generator of the KL-51/RACE
-generation, and A5/1 + E0 — each with measured attacks. One zero-crate
-Rust core serves desktop and browser (WASM), so surfaces cannot drift.
-173/173 validation anchors, 198/198 tests.
-
-Honest caveats: where historical wiring is classified or unpublished
-(Purple/Red/Coral/Jade, Lorenz/T52/Hagelin details, Typex, SIGABA
-26-contact rotors, Fialka lab series, CCM, KL-7, Kryha/Hebern), the lab
-uses seeded reconstructions, labelled as such in UI and docs; published
-wiring is used where attributable (Enigma family, Abwehr G, K/Swiss K,
-Nema, Fialka 3K/6K, SIGABA index wiring). The KL-51 algorithm is
-classified — the electronic tab models a representative LFSR generator
-of that generation, not KL-51 internals. The Kryha Diplomat is a
-modelled interpretation with no evidence of operational use. Language
-corpora for scoring attacks are lab-composed. Attack results are
-measured under stated budgets/scopes; "never broken in service" is
-labelled narrative, not a claim. Windows executables are cross-compiled
-and not yet run on physical Windows. Full model and decision record:
-`docs/MODEL.md`, `docs/DECISIONS.md` (D1–D105).
+# Enigma + Cryptanalysis Lab v0.25.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -126,7 +99,15 @@ time-memory tradeoff demo at labelled scale) and E0
 data set 4 reproduced exactly; combiner bias/LC
 measured, KNOB key-length enumeration exact at 1-2
 bytes, LFSR1 component exact) with a mass-market
-contrast table.
+contrast table, and the deliberate weakenings: A5/2
+(GSM export variant: separable 17-bit clock controller
+R4, BGW test vector exact; schedule separability,
+hinge/component searches and quadratic-system size
+measured) and COMP128-1 (SIM A3/A8: 8 compression
+rounds, Kc truncated to 54 bits with ten zero bits,
+two published vectors exact; SRES birthday and Kc
+enumeration measured) with a GSM weakening contrast
+table.
 
 One zero-crate Rust core serves every surface (house pattern, same as the
 other labs): Windows desktop CLI + GUI, and a single-file browser app running
@@ -134,8 +115,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 
 ## Run
 
-- **Browser:** open `index.html` (single file, WASM embedded, offline),
-  or use the live link above.
+- **Browser:** open `web/index.html` (single file, WASM embedded, offline).
 - **Windows:** double-click `enigma-gui.exe` for the GUI, or use `enigma.exe`
   in a terminal. (Cross-compiled; not run on physical Windows yet.)
 - **From source:** `cargo build --release`, then
@@ -144,7 +124,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (173 with --hill, 170 without)
+enigma validate [--hill]     validation anchors (180 with --hill, 177 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -255,6 +235,23 @@ enigma electronic demo|encipher|attack|stats
      --trials N]  (alias kl51)  KL-51/RACE generation:
      representative 3-LFSR generator (NOT classified
      KL-51 algorithm); BM + correlation attacks
+enigma a51 demo|encipher|attack|stats [--seed N --text TEXT]
+                               A5/1 GSM majority-clocked
+                               LFSRs, BGW vector exact;
+                               R3 component + TMTO demo
+enigma e0 demo|encipher|attack|stats [--seed N --text TEXT]
+                               E0 Bluetooth summation
+                               combiner, spec sample data
+                               exact; KNOB enumeration
+enigma a52 demo|encipher|attack|stats [--seed N --text TEXT]
+                               A5/2 GSM export variant:
+                               separable R4 clock control,
+                               BGW vector exact; hinge +
+                               quadratic system measured
+enigma comp128 demo|encipher|attack|stats [--seed N]
+                               COMP128-1 A3/A8: Ki+RAND ->
+                               SRES+Kc, Kc truncated to
+                               54 bits; birthday + enum.
 enigma fialka demo|encipher|attack|stats|steptable
     [--seed N --len N --text TEXT --fixed
      --series 3k|6k|lab
@@ -464,11 +461,17 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   and correlation divide-and-conquer attacks.
 - `src/massmarket.rs` -- A5/1 GSM (majority-clocked
   19/22/23 LFSRs, BGW test vector exact, clocking/LC
-  measured, R3 component + TMTO demo labelled scale;
-  A5/2/COMP128 documented) and E0 Bluetooth (summation
-  combiner, specification sample set 4 exact, bias/LC
-  measured, KNOB enumeration + LFSR1 component exact),
-  mass-market contrast table.
+  measured, R3 component + TMTO demo labelled scale)
+  and E0 Bluetooth (summation combiner, specification
+  sample set 4 exact, bias/LC measured, KNOB
+  enumeration + LFSR1 component exact), mass-market
+  contrast table; plus deliberate weakenings A5/2
+  (separable R4 clock control, BGW vector exact,
+  hinge/component/quadratic-system measured) and
+  COMP128-1 (A3/A8 butterfly compression, Kc truncated
+  to 54 bits, two published vectors exact, SRES
+  birthday + Kc enumeration measured), GSM weakening
+  contrast table.
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -498,16 +501,17 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 tab: register diagrams, step-through,
-  bias/LC/contrast panels, chunked BM/correlation,
-  component, TMTO and KNOB attacks). Every number it shows comes
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 tab: register
+  diagrams, step-through, bias/LC/contrast panels,
+  chunked BM/correlation, component, TMTO, KNOB,
+  hinge, birthday and enumeration attacks). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
   limitations. `docs/DECISIONS.md` — numbered decision log.
 
 ## Validation
 
-`enigma validate --hill`: 173/173 anchors (170/170 without), including the published vector
+`enigma validate --hill`: 180/180 anchors (177/177 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -810,6 +814,31 @@ block (full 2^25 in CLI/UI). Provenance: documented/
 leaked algorithms, published vectors; literature
 attack costs cited with scope, production key recovery
 not claimed.
+Deliberate-weakening anchors (v0.25.0): A5/2 BGW test
+vector exact (key 00fcffffffffffff frame 33, bursts
+f4512cac13593764460b722dadd500 /
+4800d4328e16a14dcd7b9722265100, primitive polys incl.
+R4), clock rates 0.7502/0.7492/0.7500 vs theory 0.75,
+all-three 0.2494, weight 0.5003, LC ~N/2 (8000->3999),
+schedule agreement same R4 exactly 1.0000 vs different
+R4 0.2584 (separable hinge), R4 hinge unique exact over
+full 2^17 = 131,072 at 114 bits, R1 component exact
+(block in anchor, full 2^19 in CLI/UI), quadratic
+system 227 equations / 719 monomials (64 linear, 655
+quadratic) over 64 unknown bits -- naive linearization
+underdetermined; COMP128-1 two published vectors exact
+(Ki=RAND=00112233...eeff: SRES 04a66ba8, Kc
+f87eb8222cea3400; second pair SRES ba2d7182), Kc low
+10 bits always zero over 200 trials, diffusion 43.0 of
+86 output bits, wrong-Ki SRES agreement 15.9 of 32,
+narrow-pipe max byte 15, SRES birthday collision at
+query 89,536 (first 29,733), Kc enumeration exact at
+14 unknown bits (full 2^54 by truncation, factor 1,024
+below nominal). Provenance: documented/leaked
+algorithms, published vectors; BBK real-time A5/2 break
+and Wagner-Goldberg SIM cloning cited with scope, not
+claimed. Zero overlap with Boyko's Cryptographer repo
+(checked 2026-12-21).
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.

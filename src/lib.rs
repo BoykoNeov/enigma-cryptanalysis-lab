@@ -3948,6 +3948,117 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && comp_e.exact,
         );
     }
+    // Deliberate weakenings: A5/2 + COMP128 (v0.25.0).
+    // Zero overlap with Boyko's Cryptographer repo
+    // (checked 2026-12-21, CRYPTOGRAPHER-OVERLAP.md).
+    {
+        use massmarket as mm;
+        let (stages, ab, ba) = mm::a52_test_vector();
+        let prim: Vec<bool> = (0..4).map(mm::a52_primitive_verified).collect();
+        push(
+            "A5/2 published test vector (BGW) + primitive polys",
+            format!(
+                "stages key {:05x}/{:06x}/{:06x}/{:05x} frame {:05x}/{:06x}/{:06x}/{:05x} warm {:05x}/{:06x}/{:06x}/{:05x}; A->B {} B->A {}; primitive {:?}",
+                stages[0][0], stages[0][1], stages[0][2], stages[0][3],
+                stages[1][0], stages[1][1], stages[1][2], stages[1][3],
+                stages[2][0], stages[2][1], stages[2][2], stages[2][3],
+                mm::hex_bytes(&ab), mm::hex_bytes(&ba), prim
+            ),
+            "key 00fcffffffffffff frame 0x21: bursts f4512cac13593764460b722dadd500 / 4800d4328e16a14dcd7b9722265100 exact; all primitive",
+            mm::hex_bytes(&ab) == "f4512cac13593764460b722dadd500"
+                && mm::hex_bytes(&ba) == "4800d4328e16a14dcd7b9722265100"
+                && prim.iter().all(|&p| p),
+        );
+        let st = mm::a52_stats(1999, 200_000);
+        push(
+            "A5/2 clocking, bias, LC, schedule separability",
+            format!(
+                "clock rates {:.4}/{:.4}/{:.4} (theory 0.75), all-three {:.4}, weight {:.4}, delta {:.4}; LC {:?}; wrong-key match {:.1}%; schedule agreement same R4 {:.4} different R4 {:.4} (10,000 clocks)",
+                st.clock_rates[0], st.clock_rates[1], st.clock_rates[2],
+                st.all_three_rate, st.weight, st.delta_agree, st.lc,
+                st.wrong_key_match_pct, st.schedule_same_r4, st.schedule_diff_r4
+            ),
+            "rates ~0.75, LC ~N/2, schedule depends ONLY on R4 (same-R4 agreement exactly 1, different-R4 well below)",
+            st.clock_rates.iter().all(|r| (r - 0.75).abs() < 0.01)
+                && (st.weight - 0.5).abs() < 0.01
+                && (st.lc[4].1 as f64 - 4000.0).abs() < 400.0
+                && st.wrong_key_match_pct > 35.0
+                && st.wrong_key_match_pct < 65.0
+                && st.schedule_same_r4 == 1.0
+                && st.schedule_diff_r4 < 0.6,
+        );
+        let r4 = mm::a52_guess_r4_chunk(1999, 0, 1 << 17, 114);
+        let (key2, frame2) = mm::a52_generate(1999);
+        let base2 = mm::A52::setup(&key2, frame2);
+        let block1 = 1u32 << 17;
+        let lo1 = base2.regs[0] & !(block1 - 1);
+        let r1 = mm::a52_guess_r1_chunk(1999, lo1, lo1 + block1, 114);
+        push(
+            "A5/2 hinge: R4 guess (full 2^17) + R1 component",
+            format!(
+                "R4: {} candidates, survivors {:?}, true {}, exact {} (scope: R1/R2/R3 + delay given, 114 bits); R1 block {} candidates exact {} (scope: R2/R3/R4 given; full 2^19 in CLI/UI)",
+                r4.candidates, r4.survivors, r4.true_state, r4.exact,
+                r1.candidates, r1.exact
+            ),
+            "R4 unique exact over full space -- whole clocking schedule is a 17-bit guess; R1 exact in block",
+            r4.exact && r4.candidates == 131_072 && r1.exact,
+        );
+        let q = mm::a52_quadratic_system(1999);
+        push(
+            "A5/2 quadratic system size (R4 guessed, one frame)",
+            format!(
+                "{} equations, {} distinct monomials ({} linear vars, {} quadratic terms) over {} unknown R1/R2/R3 bits",
+                q.equations, q.monomials, q.linear_vars, q.quadratic_terms, q.unknown_bits
+            ),
+            "227 equations, monomials >> equations: naive linearization underdetermined (BBK refinement cited, not claimed)",
+            q.equations == 227 && q.linear_vars == 64 && q.monomials > q.equations * 2,
+        );
+        let ((sres, kc), sres2) = mm::comp128_test_vectors();
+        push(
+            "COMP128-1 published vectors (SRES + Kc)",
+            format!(
+                "Ki=RAND=00112233...eeff: SRES {} Kc {}; second pair SRES {}",
+                mm::hex_bytes(&sres),
+                mm::hex_bytes(&kc),
+                mm::hex_bytes(&sres2)
+            ),
+            "SRES 04a66ba8 Kc f87eb8222cea3400 (low 10 bits zero); second SRES ba2d7182; both exact",
+            mm::hex_bytes(&sres) == "04a66ba8"
+                && mm::hex_bytes(&kc) == "f87eb8222cea3400"
+                && mm::hex_bytes(&sres2) == "ba2d7182",
+        );
+        let cs = mm::comp128_stats(1998, 200);
+        push(
+            "COMP128 Kc truncation, diffusion, narrow pipe",
+            format!(
+                "{} trials: Kc low 10 bits always zero {}; diffusion {:.1} of 86 output bits per RAND bit flip; wrong-Ki SRES agreement {:.1} of 32; max byte after one compression {}",
+                cs.trials, cs.kc_low10_always_zero, cs.diffusion_bits,
+                cs.wrong_ki_sres_agree, cs.narrow_pipe_max
+            ),
+            "truncation exact (54-bit Kc), diffusion ~half of 86, wrong Ki ~chance, narrow pipe max <16",
+            cs.kc_low10_always_zero
+                && cs.diffusion_bits > 34.0
+                && cs.diffusion_bits < 52.0
+                && cs.wrong_ki_sres_agree > 12.0
+                && cs.wrong_ki_sres_agree < 20.0
+                && cs.narrow_pipe_max < 16,
+        );
+        let bd = mm::comp128_birthday(1998, 400_000);
+        let enum14 = mm::comp128_kc_enum_chunk(1998, 14, 0, 1 << 14);
+        push(
+            "COMP128 SRES birthday + Kc enumeration component",
+            format!(
+                "chosen-RAND SRES collision at query {} (first {}, SRES {}); Kc enumeration {} candidates (14 unknown bits, top 40 given) exact {} (full space 2^54, factor 1,024 below nominal 2^64)",
+                bd.queries,
+                bd.first_query,
+                mm::hex_bytes(&bd.collision_sres),
+                enum14.candidates,
+                enum14.exact
+            ),
+            "32-bit SRES collides at birthday scale (~2^16 queries); enumeration mechanism exact at stated scope",
+            bd.found && bd.queries > 1_000 && bd.queries < 400_000 && enum14.exact,
+        );
+    }
     // Hill-climbing recovery (optional: it takes seconds).
     if include_hill {
         let (true_s, true_plain, cipher) = hill_demo(t);
@@ -8950,6 +9061,207 @@ pub fn call(input: &str) -> String {
                     ),
                     ("true_remainder".into(), r.true_remainder.to_string()),
                     ("exact".into(), r.exact.to_string()),
+                ])
+            }
+        }
+        "a52_info" | "a52_enc" => {
+            use massmarket as mm;
+            let seed: u64 = get("seed").parse().unwrap_or(1999);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO GSM THIS CALL USES THE EXPORT CIPHER".to_string()
+            } else {
+                text
+            };
+            let d = mm::a52_demo(seed, &text);
+            let (back, _) = mm::a52_crypt(&d.key, d.frame, &d.cipher);
+            let mut lines = vec![
+                format!("key={}", mm::hex_bytes(&d.key)),
+                format!("frame={}", d.frame),
+                format!(
+                    "stages={:05x}/{:06x}/{:06x}/{:05x};{:05x}/{:06x}/{:06x}/{:05x};{:05x}/{:06x}/{:06x}/{:05x}",
+                    d.stages[0][0], d.stages[0][1], d.stages[0][2], d.stages[0][3],
+                    d.stages[1][0], d.stages[1][1], d.stages[1][2], d.stages[1][3],
+                    d.stages[2][0], d.stages[2][1], d.stages[2][2], d.stages[2][3]
+                ),
+                format!("atob={}", mm::hex_bytes(&d.atob)),
+                format!("btoa={}", mm::hex_bytes(&d.btoa)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", mm::hex_bytes(&d.cipher)),
+                format!(
+                    "keystream_bits={}",
+                    mm::bits_msb_string(&d.keystream_bits[..d.keystream_bits.len().min(228)])
+                ),
+                format!("round_trip={}", back == d.plain),
+            ];
+            let (vstages, vab, vba) = mm::a52_test_vector();
+            lines.push(format!(
+                "vector=key 00fcffffffffffff frame 33 warm {:05x}/{:06x}/{:06x}/{:05x} atob {} btoa {}",
+                vstages[2][0], vstages[2][1], vstages[2][2], vstages[2][3],
+                mm::hex_bytes(&vab), mm::hex_bytes(&vba)
+            ));
+            for r in mm::gsm_weakening_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "a52_stats" => {
+            use massmarket as mm;
+            let seed: u64 = get("seed").parse().unwrap_or(1999);
+            let st = mm::a52_stats(seed, 200_000);
+            let q = mm::a52_quadratic_system(seed);
+            let mut lines = vec![
+                format!(
+                    "a52stats={:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.1}",
+                    st.clock_rates[0], st.clock_rates[1], st.clock_rates[2],
+                    st.all_three_rate, st.weight, st.delta_agree, st.wrong_key_match_pct
+                ),
+                format!(
+                    "schedule={:.4},{:.4}",
+                    st.schedule_same_r4, st.schedule_diff_r4
+                ),
+                format!(
+                    "quadratic={},{},{},{}",
+                    q.equations, q.monomials, q.linear_vars, q.quadratic_terms
+                ),
+            ];
+            for (n, l) in &st.lc {
+                lines.push(format!("lc=a52,{n},{l}"));
+            }
+            for r in mm::gsm_weakening_contrast_rows() {
+                lines.push(format!(
+                    "gcontrast={}|{}|{}|{}|{}",
+                    r.name, r.nominal, r.effective, r.weakening, r.attack
+                ));
+            }
+            for r in mm::gsm_weakening_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "a52_attack" => {
+            // Chunked: 0..=15 = R4 ranges (8,192 each,
+            // full 2^17), 100..=115 = R1 ranges (32,768
+            // each, full 2^19).
+            use massmarket as mm;
+            let seed: u64 = get("seed").parse().unwrap_or(1999);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 15 {
+                let per = 1u32 << 13;
+                let lo = chunk as u32 * per;
+                let r = mm::a52_guess_r4_chunk(seed, lo, lo + per, 114);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("R4 range {}/16", chunk + 1)),
+                    ("candidates".into(), r.candidates.to_string()),
+                    (
+                        "survivors".into(),
+                        r.survivors.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                    ("true_state".into(), r.true_state.to_string()),
+                ])
+            } else {
+                let per = 1u32 << 15;
+                let lo = (chunk as u32 - 100) * per;
+                let r = mm::a52_guess_r1_chunk(seed, lo, lo + per, 114);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("R1 range {}/16", chunk - 99)),
+                    ("candidates".into(), r.candidates.to_string()),
+                    (
+                        "survivors".into(),
+                        r.survivors.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                    ("true_state".into(), r.true_state.to_string()),
+                ])
+            }
+        }
+        "comp128_info" | "comp128_enc" => {
+            use massmarket as mm;
+            let seed: u64 = get("seed").parse().unwrap_or(1998);
+            let d = mm::comp128_demo(seed);
+            let mut lines = vec![
+                format!("ki={}", mm::hex_bytes(&d.ki)),
+                format!("rand={}", mm::hex_bytes(&d.rand)),
+                format!("sres={}", mm::hex_bytes(&d.sres)),
+                format!("kc={}", mm::hex_bytes(&d.kc)),
+                format!(
+                    "nibbles={}",
+                    d.final_nibbles
+                        .iter()
+                        .map(|n| format!("{n:x}"))
+                        .collect::<Vec<_>>()
+                        .join("")
+                ),
+            ];
+            let ((vsres, vkc), vsres2) = mm::comp128_test_vectors();
+            lines.push(format!(
+                "vector=Ki=RAND=00112233...eeff SRES {} Kc {}; second pair SRES {}",
+                mm::hex_bytes(&vsres),
+                mm::hex_bytes(&vkc),
+                mm::hex_bytes(&vsres2)
+            ));
+            for r in mm::gsm_weakening_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "comp128_stats" => {
+            use massmarket as mm;
+            let seed: u64 = get("seed").parse().unwrap_or(1998);
+            let cs = mm::comp128_stats(seed, 200);
+            let mut lines = vec![format!(
+                "comp128stats={},{:.2},{:.2},{}",
+                cs.kc_low10_always_zero, cs.diffusion_bits, cs.wrong_ki_sres_agree,
+                cs.narrow_pipe_max
+            )];
+            for r in mm::gsm_weakening_contrast_rows() {
+                lines.push(format!(
+                    "gcontrast={}|{}|{}|{}|{}",
+                    r.name, r.nominal, r.effective, r.weakening, r.attack
+                ));
+            }
+            for r in mm::gsm_weakening_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "comp128_attack" => {
+            // Chunked: 0..=19 = SRES birthday query ranges
+            // (20,000 chosen RANDs each, SRES list returned
+            // for caller aggregation), 100..=115 = Kc
+            // enumeration ranges (1,024 each, 14 unknown
+            // bits, full 16,384).
+            use massmarket as mm;
+            let seed: u64 = get("seed").parse().unwrap_or(1998);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 19 {
+                let lo = chunk * 20_000 + 1;
+                let hi = lo + 20_000;
+                let sres_list = mm::comp128_sres_range(seed, lo, hi);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("SRES queries {}-{}", lo, hi - 1)),
+                    ("candidates".into(), sres_list.len().to_string()),
+                    (
+                        "sres_list".into(),
+                        sres_list
+                            .iter()
+                            .map(|s| mm::hex_bytes(s))
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    ),
+                    ("lo".into(), lo.to_string()),
+                ])
+            } else {
+                let per = 1u64 << 10;
+                let lo = (chunk as u64 - 100) * per;
+                let r = mm::comp128_kc_enum_chunk(seed, 14, lo, lo + per);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("Kc range {}/16", chunk - 99)),
+                    ("candidates".into(), r.candidates.to_string()),
+                    (
+                        "survivors".into(),
+                        r.survivors.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                    ("true_low".into(), r.true_low.to_string()),
                 ])
             }
         }

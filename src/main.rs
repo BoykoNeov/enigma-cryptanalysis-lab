@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.24.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.25.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -122,7 +122,18 @@ fn usage() {
            [--seed N --text TEXT --eff-len N]\n  \
                                     E0 Bluetooth: summation\n  \
                                     combiner, spec sample data;\n  \
-                                    KNOB enumeration + component\n\n  \
+                                    KNOB enumeration + component\n  \
+         enigma a52 demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]\n  \
+                                    A5/2 GSM export variant:\n  \
+                                    separable R4 clock control,\n  \
+                                    BGW vector; hinge + quadratic\n  \
+                                    system measured\n  \
+         enigma comp128 demo|encipher|attack|stats\n  \
+           [--seed N]\n  \
+                                    COMP128-1 A3/A8: Ki+RAND ->\n  \
+                                    SRES+Kc, Kc truncated to\n  \
+                                    54 bits; birthday + enum.\n\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
             --restarts N --iters N --trials N]\n  \
@@ -3493,6 +3504,139 @@ fn main() {
                         vtrace.loaded[0], vtrace.loaded[1], vtrace.loaded[2], vtrace.loaded[3],
                         mm::hex_bytes(&vtrace.z_octets), mm::hex_bytes(&vks));
                     println!("run `enigma e0 attack` / `stats`");
+                }
+            }
+        }
+        "a52" => {
+            use enigma::massmarket as mm;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map.get("seed").and_then(|v| v.parse().ok()).unwrap_or(1999);
+            let head = "A5/2 GSM export variant (deliberately weaker; R1/R2/R3 as A5/1, clocking controlled by separable 17-bit R4, majority output delayed one clock, forced bits on last frame load, 100 warm-up clocks, 228 bits/frame; BGW 1999)";
+            match sub {
+                "encipher" => {
+                    let text = map.get("text").cloned()
+                        .or_else(|| pos.get(1).cloned())
+                        .unwrap_or_else(|| "HELLO GSM THIS CALL USES THE EXPORT CIPHER".to_string());
+                    let d = mm::a52_demo(seed, &text);
+                    let (back, _) = mm::a52_crypt(&d.key, d.frame, &d.cipher);
+                    println!("{head}");
+                    println!("key {} frame {} (seed {seed})", mm::hex_bytes(&d.key), d.frame);
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", mm::hex_bytes(&d.cipher));
+                    println!("A->B burst {}  B->A burst {}", mm::hex_bytes(&d.atob), mm::hex_bytes(&d.btoa));
+                    println!("deciphered matches plain: {}", back == d.plain);
+                }
+                "stats" => {
+                    println!("{head}");
+                    let st = mm::a52_stats(seed, 200_000);
+                    println!("clock rates {:.4}/{:.4}/{:.4} (theory 0.75), all-three {:.4}, weight {:.4}, delta-agree {:.4} (200,000 bits)",
+                        st.clock_rates[0], st.clock_rates[1], st.clock_rates[2],
+                        st.all_three_rate, st.weight, st.delta_agree);
+                    println!("schedule agreement same R4 {:.4} (separable: exactly 1), different R4 {:.4} (10,000 clocks)",
+                        st.schedule_same_r4, st.schedule_diff_r4);
+                    let prof: Vec<String> = st.lc.iter().map(|(n, l)| format!("{n}->{l}")).collect();
+                    println!("linear complexity profile {} (~N/2)", prof.join(" "));
+                    let q = mm::a52_quadratic_system(seed);
+                    println!("quadratic system with R4 guessed: {} equations, {} monomials ({} linear, {} quadratic) over {} unknown bits -- naive linearization underdetermined",
+                        q.equations, q.monomials, q.linear_vars, q.quadratic_terms, q.unknown_bits);
+                    println!("wrong-key keystream match {:.1}% (chance 50%)", st.wrong_key_match_pct);
+                    println!("GSM weakening keyspace");
+                    for r in mm::gsm_weakening_keyspace_rows() {
+                        println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
+                    }
+                    println!("GSM weakening contrast");
+                    for r in mm::gsm_weakening_contrast_rows() {
+                        println!("  {:<34} nominal {:<28} effective {:<38} {}", r.name, r.nominal, r.effective, r.attack);
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    println!("hinge guess-and-determine (scope: R1/R2/R3 + delay given, recover clock controller R4 from 114 keystream bits, full 2^17 search)...");
+                    let t0 = Instant::now();
+                    let r4 = mm::a52_guess_r4_chunk(seed, 0, 1 << 17, 114);
+                    println!("  {} candidates, survivors {:?}, true R4 {}, exact {}, {:.2}s",
+                        r4.candidates, r4.survivors, r4.true_state, r4.exact, t0.elapsed().as_secs_f64());
+                    println!("component (scope: R2/R3/R4 + delay given, schedule known, recover R1, full 2^19 search)...");
+                    let t0 = Instant::now();
+                    let r1 = mm::a52_guess_r1_chunk(seed, 0, 1 << 19, 114);
+                    println!("  {} candidates, survivors {:?}, true R1 {}, exact {}, {:.2}s",
+                        r1.candidates, r1.survivors, r1.true_state, r1.exact, t0.elapsed().as_secs_f64());
+                    let q = mm::a52_quadratic_system(seed);
+                    println!("quadratic system (R4 guessed): {} equations / {} monomials over {} unknown bits; naive linearization underdetermined",
+                        q.equations, q.monomials, q.unknown_bits);
+                    println!("scope: production A5/2 fell to real-time ciphertext-only attack (Barkan-Biham-Keller 2003, about 2^16 work; announced 1999 at 16-bit work factor) by guessing R4 and solving the quadratic system with their refinement. Full key recovery is not claimed here; the hinge and system size are measured");
+                }
+                _ => {
+                    let d = mm::a52_demo(seed, "HELLO GSM THIS CALL USES THE EXPORT CIPHER");
+                    let (vstages, vab, vba) = mm::a52_test_vector();
+                    println!("{head}");
+                    println!("key {} frame {} (seed {seed})", mm::hex_bytes(&d.key), d.frame);
+                    println!("stages after key {:05x}/{:06x}/{:06x}/{:05x} after frame {:05x}/{:06x}/{:06x}/{:05x} after warm-up {:05x}/{:06x}/{:06x}/{:05x}",
+                        d.stages[0][0], d.stages[0][1], d.stages[0][2], d.stages[0][3],
+                        d.stages[1][0], d.stages[1][1], d.stages[1][2], d.stages[1][3],
+                        d.stages[2][0], d.stages[2][1], d.stages[2][2], d.stages[2][3]);
+                    println!("A->B burst {}  B->A burst {}", mm::hex_bytes(&d.atob), mm::hex_bytes(&d.btoa));
+                    println!("published BGW vector: key 00fcffffffffffff frame 33 warm {:05x}/{:06x}/{:06x}/{:05x} A->B {} B->A {} (exact, anchor)",
+                        vstages[2][0], vstages[2][1], vstages[2][2], vstages[2][3],
+                        mm::hex_bytes(&vab), mm::hex_bytes(&vba));
+                    println!("run `enigma a52 attack` / `stats`");
+                }
+            }
+        }
+        "comp128" => {
+            use enigma::massmarket as mm;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map.get("seed").and_then(|v| v.parse().ok()).unwrap_or(1998);
+            let head = "COMP128-1 GSM A3/A8 (Ki 128 bits + RAND 128 bits, 8 butterfly-compression rounds, SRES 32 bits, Kc last 54 bits + ten zero bits; leaked 1988 study, BGW 1998)";
+            match sub {
+                "encipher" => {
+                    // A3/A8 is not a cipher; show the triplet
+                    // and the Kc keying an A5/1 frame.
+                    let d = mm::comp128_demo(seed);
+                    let (ab, ba, _) = mm::a51_frame_keystream(&d.kc, 0x2a3);
+                    println!("{head}");
+                    println!("Ki {} RAND {} (seed {seed})", mm::hex_bytes(&d.ki), mm::hex_bytes(&d.rand));
+                    println!("SRES {} Kc {} (low 10 bits zero: 54-bit entropy)", mm::hex_bytes(&d.sres), mm::hex_bytes(&d.kc));
+                    println!("Kc keying A5/1 frame 675: A->B {} B->A {}", mm::hex_bytes(&ab), mm::hex_bytes(&ba));
+                }
+                "stats" => {
+                    println!("{head}");
+                    let cs = mm::comp128_stats(seed, 200);
+                    println!("{} trials: Kc low 10 bits always zero {}, diffusion {:.1} of 86 output bits per RAND bit flip, wrong-Ki SRES agreement {:.1} of 32, narrow-pipe max byte {}",
+                        cs.trials, cs.kc_low10_always_zero, cs.diffusion_bits, cs.wrong_ki_sres_agree, cs.narrow_pipe_max);
+                    println!("GSM weakening keyspace");
+                    for r in mm::gsm_weakening_keyspace_rows() {
+                        println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
+                    }
+                    println!("GSM weakening contrast");
+                    for r in mm::gsm_weakening_contrast_rows() {
+                        println!("  {:<34} nominal {:<28} effective {:<38} {}", r.name, r.nominal, r.effective, r.attack);
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    println!("chosen-RAND SRES birthday (scope: Ki fixed seeded, only SRES answers used, RAND = counter)...");
+                    let t0 = Instant::now();
+                    let bd = mm::comp128_birthday(seed, 400_000);
+                    println!("  collision at query {} (first {}), SRES {}, found {}, {:.2}s (32-bit response: birthday scale about 2^16)",
+                        bd.queries, bd.first_query, mm::hex_bytes(&bd.collision_sres), bd.found, t0.elapsed().as_secs_f64());
+                    println!("Kc enumeration component (scope: frame + 64 keystream bits known, top 40 of 54 Kc bits given, enumerate 14)...");
+                    let t0 = Instant::now();
+                    let en = mm::comp128_kc_enum_chunk(seed, 14, 0, 1 << 14);
+                    println!("  {} candidates, survivors {:?}, true low {}, exact {}, {:.2}s",
+                        en.candidates, en.survivors, en.true_low, en.exact, t0.elapsed().as_secs_f64());
+                    println!("scope: full Kc search is 2^54 (factor 1,024 below nominal 2^64) by truncation arithmetic; SIM cloning via structured chosen-RAND collisions leaking Ki (Wagner-Goldberg 1998, about 2^17.5 challenges) is cited, not claimed. COMP128-2 keeps the 54-bit Kc, COMP128-3 generates all 64 bits (noted, not modelled)");
+                }
+                _ => {
+                    let d = mm::comp128_demo(seed);
+                    let ((vsres, vkc), vsres2) = mm::comp128_test_vectors();
+                    println!("{head}");
+                    println!("Ki {} RAND {} (seed {seed})", mm::hex_bytes(&d.ki), mm::hex_bytes(&d.rand));
+                    println!("SRES {} Kc {} (low 10 bits zero)", mm::hex_bytes(&d.sres), mm::hex_bytes(&d.kc));
+                    println!("final nibbles {}", d.final_nibbles.iter().map(|n| format!("{n:x}")).collect::<Vec<_>>().join(""));
+                    println!("published vectors: Ki=RAND=00112233...eeff SRES {} Kc {}; second pair SRES {} (exact, anchor)",
+                        mm::hex_bytes(&vsres), mm::hex_bytes(&vkc), mm::hex_bytes(&vsres2));
+                    println!("run `enigma comp128 attack` / `stats`");
                 }
             }
         }
