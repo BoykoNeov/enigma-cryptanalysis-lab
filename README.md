@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.25.0
+# Enigma + Cryptanalysis Lab v0.26.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -107,7 +107,18 @@ measured) and COMP128-1 (SIM A3/A8: 8 compression
 rounds, Kc truncated to 54 bits with ten zero bits,
 two published vectors exact; SRES birthday and Kc
 enumeration measured) with a GSM weakening contrast
-table.
+table, and ChaCha20 measured from the attack angle
+only (RFC 8439 vectors exact; avalanche saturating by
+round 3, reduced-round differential bias dying after
+round 3 at stated samples, Berlekamp-Massey and
+correlation instruments failing at chance, nonce
+reuse as an exact two-time pad) -- its construction
+trace is deliberately not duplicated here: that is
+[Boyko's Cryptographer repo](https://github.com/BoykoNeov/Cryptographer),
+the modern-crypto trace explorer this lab cross-links
+instead (division of labour: Cryptographer = how
+modern ciphers are built, this lab = measured
+cryptanalysis).
 
 One zero-crate Rust core serves every surface (house pattern, same as the
 other labs): Windows desktop CLI + GUI, and a single-file browser app running
@@ -124,7 +135,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (180 with --hill, 177 without)
+enigma validate [--hill]     validation anchors (186 with --hill, 183 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -252,6 +263,14 @@ enigma comp128 demo|encipher|attack|stats [--seed N]
                                COMP128-1 A3/A8: Ki+RAND ->
                                SRES+Kc, Kc truncated to
                                54 bits; birthday + enum.
+enigma chacha demo|encipher|attack|stats
+    [--seed N --text TEXT --rounds N]
+                               ChaCha20 ATTACK ANGLE only:
+                               avalanche, reduced-round
+                               bias, BM/correlation failure,
+                               nonce-reuse two-time pad.
+                               Construction trace: Boyko's
+                               Cryptographer repo (not here)
 enigma fialka demo|encipher|attack|stats|steptable
     [--seed N --len N --text TEXT --fixed
      --series 3k|6k|lab
@@ -472,6 +491,14 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   to 54 bits, two published vectors exact, SRES
   birthday + Kc enumeration measured), GSM weakening
   contrast table.
+- `src/chacha.rs` -- ChaCha20 attack angle only
+  (RFC 8439 implemented from the standard, vectors
+  exact; avalanche vs rounds, reduced-round
+  differential-bias scan, BM/correlation failure,
+  nonce-reuse two-time pad with crib drag, modern
+  Geffe/A5/1/ChaCha20 contrast table). Construction
+  trace deliberately absent: see
+  [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -501,17 +528,19 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
-  hinge, birthday and enumeration attacks). Every number it shows comes
+  hinge, birthday and enumeration attacks, ChaCha
+  avalanche/bias charts + reuse demo, cross-link to
+  Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
   limitations. `docs/DECISIONS.md` — numbered decision log.
 
 ## Validation
 
-`enigma validate --hill`: 180/180 anchors (177/177 without), including the published vector
+`enigma validate --hill`: 186/186 anchors (183/183 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -839,6 +868,25 @@ algorithms, published vectors; BBK real-time A5/2 break
 and Wagner-Goldberg SIM cloning cited with scope, not
 claimed. Zero overlap with Boyko's Cryptographer repo
 (checked 2026-12-21).
+ChaCha anchors (v0.26.0, attack angle only):
+RFC 8439 vectors exact (2.3.2 block, A.1 #1, 2.4.2
+sunscreen cipher 114 bytes), round-trip at every
+round count 1..20, avalanche mean flipped bits
+28.7/187.7/255.8 at rounds 1/2/3 and 255.2 at 20
+(512 trials, saturation round 3), differential bias
+max 0.5000 at rounds 1-2, 0.0577 at round 3, at/near
+0.0117 noise floor rounds 4-8 (16,384 samples, nonce
+bit 0, single output bits; ChaCha7 literature cited
+not claimed), LC profile 8000->4000 (~N/2), BM
+prediction 50.6% from 2,200 known bits, lag bias
+0.0012, input-output bias 0.0175, nonce-reuse xor
+identity byte-exact with crib-drag recovery at the
+true offset and wrong-nonce control. Provenance:
+implemented from RFC 8439 (public standard); no
+verbatim code from Boyko's Cryptographer repo (BNCL),
+whose ChaCha20 construction trace this lab
+deliberately does not duplicate -- cross-linked
+instead.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.

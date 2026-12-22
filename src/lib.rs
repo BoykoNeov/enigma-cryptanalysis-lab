@@ -7,6 +7,7 @@ pub mod analysis;
 pub mod attacks;
 pub mod bomba;
 pub mod ccm;
+pub mod chacha;
 pub mod electronic;
 pub mod enigma_g;
 pub mod enigma_k;
@@ -4057,6 +4058,138 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
             ),
             "32-bit SRES collides at birthday scale (~2^16 queries); enumeration mechanism exact at stated scope",
             bd.found && bd.queries > 1_000 && bd.queries < 400_000 && enum14.exact,
+        );
+    }
+
+    // ChaCha20 attack-angle anchors (v0.26.0). Boyko
+    // chose this; construction/trace is his
+    // Cryptographer repo's topic and is deliberately
+    // not duplicated here (CRYPTOGRAPHER-OVERLAP.md).
+    // Implemented from RFC 8439; vectors are the RFC's.
+    {
+        use chacha as cc;
+        let block_hex = cc::hex(&cc::rfc_block_vector());
+        let zero_hex = cc::hex(&cc::rfc_zero_vector());
+        let cipher_hex = cc::hex(&cc::rfc_encryption_vector());
+        push(
+            "ChaCha20 RFC 8439 test vectors exact (2.3.2, 2.4.2, A.1 #1)",
+            format!(
+                "block {}...; zero {}...; sunscreen cipher {}... ({} bytes)",
+                &block_hex[..32],
+                &zero_hex[..32],
+                &cipher_hex[..32],
+                cipher_hex.len() / 2
+            ),
+            "RFC 8439: block 10f1e7e4...503c4e, A.1#1 76b8e0ad...ee6586, 2.4.2 cipher 6e2e359a...2874d (114 bytes), all exact",
+            block_hex == cc::RFC_BLOCK_HEX.replace('\n', "")
+                && zero_hex == cc::RFC_ZERO_HEX.replace('\n', "")
+                && cipher_hex == cc::RFC_CIPHER_HEX.replace('\n', ""),
+        );
+        // Reduced-round consistency + round trip +
+        // nonce/counter sensitivity.
+        let (key, nonce) = cc::generate(2008);
+        let msg = b"REDUCED ROUND CONSISTENCY CHECK ACROSS ALL ROUND COUNTS 1 TO 20!!";
+        let mut rt_ok = true;
+        for r in 1..=20usize {
+            let c = cc::crypt_rounds(&key, &nonce, 1, msg, r);
+            rt_ok &= cc::crypt_rounds(&key, &nonce, 1, &c, r) == msg.to_vec();
+        }
+        let base = cc::keystream(&key, &nonce, 1, 64);
+        let mut nonce2 = nonce;
+        nonce2[0] ^= 1;
+        let alt_nonce = cc::keystream(&key, &nonce2, 1, 64);
+        let alt_counter = cc::keystream(&key, &nonce, 2, 64);
+        let agree = |a: &[u8], b: &[u8]| -> f64 {
+            a.iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x ^ y).count_ones() as f64)
+                .sum::<f64>()
+                / 512.0
+        };
+        push(
+            "ChaCha reduced rounds 1..20 round-trip; nonce/counter sensitivity",
+            format!(
+                "round-trip all rounds {}; one nonce bit flips {:.3} of output bits, counter+1 flips {:.3} (ideal 0.5)",
+                rt_ok,
+                agree(&base, &alt_nonce),
+                agree(&base, &alt_counter)
+            ),
+            "round-trip exact at every round count; sensitivity within 0.1 of 0.5 at 20 rounds",
+            rt_ok
+                && (agree(&base, &alt_nonce) - 0.5).abs() < 0.1
+                && (agree(&base, &alt_counter) - 0.5).abs() < 0.1,
+        );
+        let av = cc::avalanche(2008, 512);
+        let sat = cc::avalanche_saturation(&av, 250.0);
+        push(
+            "ChaCha avalanche vs rounds (one key bit flipped, 512 trials)",
+            format!(
+                "mean flipped output bits of 512: r1 {:.1} r2 {:.1} r3 {:.1} r4 {:.1} r7 {:.1} r12 {:.1} r20 {:.1}; saturation (>=250) at round {:?}",
+                av[1].mean_bits, av[2].mean_bits, av[3].mean_bits, av[4].mean_bits,
+                av[7].mean_bits, av[12].mean_bits, av[20].mean_bits, sat
+            ),
+            "r1 well below ideal, mean at ideal 256 by round 3-4 and at 20 (coarse instrument; bias scan is sharper)",
+            av[1].mean_bits < 80.0
+                && av[2].mean_bits > 120.0
+                && av[2].mean_bits < 240.0
+                && (av[3].mean_bits - 256.0).abs() < 12.0
+                && (av[20].mean_bits - 256.0).abs() < 12.0
+                && sat.map(|r| r <= 4).unwrap_or(false),
+        );
+        let bias = cc::bias_scan(2008, 16_384, 8);
+        push(
+            "ChaCha reduced-round differential bias (nonce bit 0, 16,384 samples)",
+            format!(
+                "max single-bit bias r1 {:.4} r2 {:.4} r3 {:.4} (bit {}) r4 {:.4} r5 {:.4} r7 {:.4} r8 {:.4}; noise floor {:.4}; mean |bias| r2 {:.4} r4 {:.4}",
+                bias[0].max_bias, bias[1].max_bias, bias[2].max_bias, bias[2].max_bit,
+                bias[3].max_bias, bias[4].max_bias, bias[6].max_bias, bias[7].max_bias,
+                bias[0].noise_floor, bias[1].mean_abs_bias, bias[3].mean_abs_bias
+            ),
+            "bias 0.5 at r1-r2, real residual at r3, at/below noise floor from r4 (one input difference, single output bits; ChaCha7 literature cited not claimed)",
+            bias[0].max_bias > 0.49
+                && bias[1].max_bias > 0.49
+                && bias[2].max_bias > 3.0 * bias[2].noise_floor
+                && bias[3].max_bias < 2.0 * bias[3].noise_floor
+                && bias[7].max_bias < 2.0 * bias[7].noise_floor,
+        );
+        let st = cc::stats(2008, 200_000);
+        push(
+            "ChaCha BM/correlation failure (Geffe instruments, opposite result)",
+            format!(
+                "weight {:.4} delta {:.4} lag max bias {:.4}; LC {:?}; BM train {} bits LC {} predict {} bits at {:.1}%; wrong-key match {:.1}%; input-output max bias {:.4} ({} samples)",
+                st.weight, st.delta_agree, st.lag_max_bias, st.lc,
+                st.bm_train_bits, st.bm_lc, st.bm_predict_bits, st.bm_predict_pct,
+                st.wrong_key_match_pct, st.io_max_bias, st.io_samples
+            ),
+            "LC ~N/2 no plateau (Geffe 1087), BM prediction ~50% (Geffe 100%), correlation bias ~0 (Geffe 0.75)",
+            (st.weight - 0.5).abs() < 0.01
+                && st.lag_max_bias < 0.01
+                && (st.lc[4].1 as f64 - 4000.0).abs() < 400.0
+                && st.bm_predict_pct > 40.0
+                && st.bm_predict_pct < 60.0
+                && st.wrong_key_match_pct > 35.0
+                && st.wrong_key_match_pct < 65.0
+                && st.io_max_bias < 0.03,
+        );
+        let ru = cc::reuse_demo(2008);
+        push(
+            "ChaCha nonce reuse = two-time pad (identity, crib drag, control)",
+            format!(
+                "C1 xor C2 == P1 xor P2 exact {}; crib {:?} true offset {} drag best {} recovered {:?} true {:?} score {} second {}; known-P1 recovery {:.1}%; wrong-nonce control best score {} printable {:.2}",
+                ru.identity_exact, ru.crib, ru.crib_offset, ru.drag_best_offset,
+                String::from_utf8_lossy(&ru.drag_recovered),
+                String::from_utf8_lossy(&ru.drag_true_fragment),
+                ru.drag_score, ru.drag_second_score,
+                ru.known_plain_recovery_pct, ru.control_best_score,
+                ru.control_printable_frac
+            ),
+            "identity exact, drag recovers true fragment at true offset uniquely, known plaintext recovers other message 100%, wrong-nonce drag finds nothing readable",
+            ru.identity_exact
+                && ru.drag_best_offset == ru.crib_offset
+                && ru.drag_recovered == ru.drag_true_fragment
+                && ru.drag_score > ru.drag_second_score
+                && ru.known_plain_recovery_pct == 100.0
+                && ru.control_best_score < ru.drag_score,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -9262,6 +9395,162 @@ pub fn call(input: &str) -> String {
                         r.survivors.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
                     ),
                     ("true_low".into(), r.true_low.to_string()),
+                ])
+            }
+        }
+
+        "chacha_info" | "chacha_enc" => {
+            use chacha as cc;
+            let seed: u64 = get("seed").parse().unwrap_or(cc::DEFAULT_SEED);
+            let rounds: usize = get("rounds").parse().unwrap_or(20usize).clamp(1, 20);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO CHACHA THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else {
+                text
+            };
+            let d = cc::demo(seed, &text, rounds);
+            let back = cc::crypt_rounds(&d.key, &d.nonce, d.counter, &d.cipher, rounds);
+            let mut lines = vec![
+                format!("key={}", cc::hex(&d.key)),
+                format!("nonce={}", cc::hex(&d.nonce)),
+                format!("counter={}", d.counter),
+                format!("rounds={}", d.rounds),
+                format!(
+                    "state={}",
+                    d.state
+                        .chunks(4)
+                        .map(|row| row
+                            .iter()
+                            .map(|w| format!("{w:08x}"))
+                            .collect::<Vec<_>>()
+                            .join(" "))
+                        .collect::<Vec<_>>()
+                        .join(";")
+                ),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", cc::hex(&d.cipher)),
+                format!("keystream_hex={}", cc::hex(&d.keystream)),
+                format!("round_trip={}", back == d.plain),
+                format!(
+                    "vector=RFC 8439 2.3.2 block {}; A.1#1 {}; 2.4.2 cipher {}... (114 bytes, exact in anchors)",
+                    cc::hex(&cc::rfc_block_vector()),
+                    cc::hex(&cc::rfc_zero_vector()),
+                    &cc::hex(&cc::rfc_encryption_vector())[..64]
+                ),
+            ];
+            for r in cc::chacha_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "chacha_stats" => {
+            use chacha as cc;
+            let seed: u64 = get("seed").parse().unwrap_or(cc::DEFAULT_SEED);
+            let st = cc::stats(seed, 200_000);
+            let mut lines = vec![format!(
+                "chachastats={:.4},{:.4},{:.4},{},{:.1},{:.1},{:.4},{}",
+                st.weight, st.delta_agree, st.lag_max_bias, st.bm_lc,
+                st.bm_predict_pct, st.wrong_key_match_pct, st.io_max_bias,
+                st.io_samples
+            )];
+            for (n, l) in &st.lc {
+                lines.push(format!("lc=chacha,{n},{l}"));
+            }
+            for r in cc::modern_contrast_rows() {
+                lines.push(format!(
+                    "mcontrast={}|{}|{}|{}|{}|{}",
+                    r.name, r.lc, r.correlation, r.bm_prediction, r.diffusion, r.attack
+                ));
+            }
+            for r in cc::chacha_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "chacha_attack" => {
+            // Chunked: 0..=15 avalanche trial ranges
+            // (32 trials each, 512 total, sums for rounds
+            // 0..=20); 100..=131 differential-bias sample
+            // ranges (rounds 1..=8 x 4 ranges of 4,096 =
+            // 16,384 samples/round, agreement counts for
+            // 512 output bits); 200 nonce-reuse demo;
+            // 201 BM/correlation failure summary.
+            use chacha as cc;
+            let seed: u64 = get("seed").parse().unwrap_or(cc::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 15 {
+                let sums = cc::avalanche_partial(seed, chunk * 32, 32);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("avalanche trials {}/16", chunk + 1)),
+                    ("trials".into(), "32".into()),
+                    (
+                        "avalanche_sums".into(),
+                        sums.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                ])
+            } else if (100..=131).contains(&chunk) {
+                let idx = chunk - 100;
+                let rounds = idx / 4 + 1;
+                let start = (idx % 4) * 4096;
+                let counts = cc::bias_partial(seed, start, 4096, rounds);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("bias round {} samples {}/4", rounds, idx % 4 + 1),
+                    ),
+                    ("rounds".into(), rounds.to_string()),
+                    ("samples".into(), "4096".into()),
+                    (
+                        "bias_counts".into(),
+                        counts.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    ),
+                ])
+            } else if chunk == 200 {
+                let ru = cc::reuse_demo(seed);
+                out_fields(vec![
+                    ("chunk_label".into(), "nonce-reuse two-time pad".into()),
+                    ("identity_exact".into(), ru.identity_exact.to_string()),
+                    ("plain1".into(), String::from_utf8_lossy(&ru.plain1).into_owned()),
+                    ("plain2".into(), String::from_utf8_lossy(&ru.plain2).into_owned()),
+                    ("cipher1_hex".into(), cc::hex(&ru.cipher1)),
+                    ("cipher2_hex".into(), cc::hex(&ru.cipher2)),
+                    ("xor_hex".into(), cc::hex(&ru.xor_cipher)),
+                    ("crib".into(), ru.crib.clone()),
+                    ("crib_offset".into(), ru.crib_offset.to_string()),
+                    ("drag_best_offset".into(), ru.drag_best_offset.to_string()),
+                    (
+                        "drag_recovered".into(),
+                        String::from_utf8_lossy(&ru.drag_recovered).into_owned(),
+                    ),
+                    (
+                        "drag_true".into(),
+                        String::from_utf8_lossy(&ru.drag_true_fragment).into_owned(),
+                    ),
+                    ("drag_score".into(), ru.drag_score.to_string()),
+                    ("drag_second".into(), ru.drag_second_score.to_string()),
+                    (
+                        "known_recovery_pct".into(),
+                        format!("{:.1}", ru.known_plain_recovery_pct),
+                    ),
+                    ("control_score".into(), ru.control_best_score.to_string()),
+                    (
+                        "control_printable".into(),
+                        format!("{:.2}", ru.control_printable_frac),
+                    ),
+                ])
+            } else {
+                let st = cc::stats(seed, 200_000);
+                out_fields(vec![
+                    ("chunk_label".into(), "BM/correlation failure".into()),
+                    ("bm_lc".into(), st.bm_lc.to_string()),
+                    ("bm_predict_pct".into(), format!("{:.1}", st.bm_predict_pct)),
+                    ("lag_max_bias".into(), format!("{:.4}", st.lag_max_bias)),
+                    ("io_max_bias".into(), format!("{:.4}", st.io_max_bias)),
+                    (
+                        "lc8000".into(),
+                        st.lc.last().map(|x| x.1.to_string()).unwrap_or_default(),
+                    ),
                 ])
             }
         }

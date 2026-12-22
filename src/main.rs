@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.25.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.26.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -134,6 +134,14 @@ fn usage() {
                                     COMP128-1 A3/A8: Ki+RAND ->\n  \
                                     SRES+Kc, Kc truncated to\n  \
                                     54 bits; birthday + enum.\n\n  \
+         enigma chacha demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT --rounds N]\n  \
+                                    ChaCha20 ATTACK ANGLE only:\n  \
+                                    avalanche, reduced-round\n  \
+                                    bias, BM/correlation failure,\n  \
+                                    nonce-reuse two-time pad.\n  \
+                                    Construction trace: Boyko's\n  \
+                                    Cryptographer repo (not here)\n\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
             --restarts N --iters N --trials N]\n  \
@@ -3637,6 +3645,186 @@ fn main() {
                     println!("published vectors: Ki=RAND=00112233...eeff SRES {} Kc {}; second pair SRES {} (exact, anchor)",
                         mm::hex_bytes(&vsres), mm::hex_bytes(&vkc), mm::hex_bytes(&vsres2));
                     println!("run `enigma comp128 attack` / `stats`");
+                }
+            }
+        }
+        "chacha" => {
+            use enigma::chacha as cc;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map
+                .get("seed")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(cc::DEFAULT_SEED);
+            let rounds: usize = map
+                .get("rounds")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(20)
+                .clamp(1, 20);
+            let head = "ChaCha20 attack angle only (Bernstein 2008; RFC 8439; construction trace is Boyko's Cryptographer repo -- not duplicated here)";
+            match sub {
+                "encipher" => {
+                    let text = map
+                        .get("text")
+                        .cloned()
+                        .or_else(|| pos.get(1).cloned())
+                        .unwrap_or_else(|| {
+                            "HELLO CHACHA THIS MESSAGE USES A FRESH NONCE".to_string()
+                        });
+                    let d = cc::demo(seed, &text, rounds);
+                    let back =
+                        cc::crypt_rounds(&d.key, &d.nonce, d.counter, &d.cipher, rounds);
+                    println!("{head}");
+                    println!(
+                        "key {} nonce {} counter {} rounds {} (seed {seed})",
+                        cc::hex(&d.key),
+                        cc::hex(&d.nonce),
+                        d.counter,
+                        d.rounds
+                    );
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", cc::hex(&d.cipher));
+                    println!("keystream {}", cc::hex(&d.keystream));
+                    println!("deciphered matches plain: {}", back == d.plain);
+                    if rounds < 20 {
+                        println!("note: ChaCha{rounds} is a reduced-round variant for measurement; deployed ChaCha20 uses 20 rounds");
+                    }
+                }
+                "stats" => {
+                    println!("{head}");
+                    let st = cc::stats(seed, 200_000);
+                    println!(
+                        "weight {:.4} delta-agree {:.4} lag max bias {:.4} (200,000 bits)",
+                        st.weight, st.delta_agree, st.lag_max_bias
+                    );
+                    let prof: Vec<String> =
+                        st.lc.iter().map(|(n, l)| format!("{n}->{l}")).collect();
+                    println!(
+                        "linear complexity profile {} (~N/2, no Geffe plateau at 1087)",
+                        prof.join(" ")
+                    );
+                    println!(
+                        "BM: train {} bits (LC {}) predict {} bits at {:.1}% (chance 50%; Geffe 100%)",
+                        st.bm_train_bits, st.bm_lc, st.bm_predict_bits, st.bm_predict_pct
+                    );
+                    println!(
+                        "input-output max correlation bias {:.4} over 256 key bits ({} samples); wrong-key match {:.1}%",
+                        st.io_max_bias, st.io_samples, st.wrong_key_match_pct
+                    );
+                    println!("keyspace (conventions stated)");
+                    for r in cc::chacha_keyspace_rows() {
+                        println!(
+                            "  {:<52} {:>24} log10 {:>6.2}  {}",
+                            r.name, r.total, r.log10, r.note
+                        );
+                    }
+                    println!("modern contrast (lab instruments)");
+                    for r in cc::modern_contrast_rows() {
+                        println!(
+                            "  {}\n    LC {} | correlation {} | BM {} | diffusion {}\n    attack: {}",
+                            r.name, r.lc, r.correlation, r.bm_prediction, r.diffusion,
+                            r.attack
+                        );
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    println!("avalanche: flip one random key bit, mean output bits flipped of 512 (512 trials)...");
+                    let t0 = Instant::now();
+                    let av = cc::avalanche(seed, 512);
+                    for r in &av {
+                        println!(
+                            "  rounds {:>2}: {:6.1} bits ({:.3} of output)",
+                            r.rounds,
+                            r.mean_bits,
+                            r.mean_bits / 512.0
+                        );
+                    }
+                    println!(
+                        "  saturation (>=250 bits) at round {:?}; ideal 256. Mean Hamming is coarse -- bias scan next ({:.2}s)",
+                        cc::avalanche_saturation(&av, 250.0),
+                        t0.elapsed().as_secs_f64()
+                    );
+                    println!("reduced-round differential bias: flip nonce bit 0, key random/unknown, scan 512 output bits (16,384 samples/round)...");
+                    let t0 = Instant::now();
+                    for b in cc::bias_scan(seed, 16_384, 8) {
+                        println!(
+                            "  rounds {}: max bias {:.4} at output bit {} (word {} bit {}), mean |bias| {:.4}, noise floor {:.4}",
+                            b.rounds,
+                            b.max_bias,
+                            b.max_bit,
+                            b.max_bit / 32,
+                            b.max_bit % 32,
+                            b.mean_abs_bias,
+                            b.noise_floor
+                        );
+                    }
+                    println!(
+                        "  scope: one input difference, single output bits. Published differential-linear literature reaches about ChaCha7 at infeasible complexity (cited, not claimed) ({:.2}s)",
+                        t0.elapsed().as_secs_f64()
+                    );
+                    let st = cc::stats(seed, 200_000);
+                    println!(
+                        "BM/correlation failure: LC profile {:?}, BM predict {:.1}% from {} known bits, lag bias {:.4}, input-output bias {:.4}",
+                        st.lc, st.bm_predict_pct, st.bm_train_bits, st.lag_max_bias,
+                        st.io_max_bias
+                    );
+                    let ru = cc::reuse_demo(seed);
+                    println!("nonce reuse (same key+nonce+counter): the one total break, protocol not cipher");
+                    println!("  P1 {}", String::from_utf8_lossy(&ru.plain1));
+                    println!("  P2 {}", String::from_utf8_lossy(&ru.plain2));
+                    println!(
+                        "  C1 xor C2 == P1 xor P2 exact: {}",
+                        ru.identity_exact
+                    );
+                    println!(
+                        "  crib {:?} dragged: best offset {} (true {}), recovered {:?} (true {:?}), score {} vs second {}",
+                        ru.crib,
+                        ru.drag_best_offset,
+                        ru.crib_offset,
+                        String::from_utf8_lossy(&ru.drag_recovered),
+                        String::from_utf8_lossy(&ru.drag_true_fragment),
+                        ru.drag_score,
+                        ru.drag_second_score
+                    );
+                    println!(
+                        "  known P1 recovers P2 {:.1}%; wrong-nonce control best score {} printable {:.2}",
+                        ru.known_plain_recovery_pct, ru.control_best_score,
+                        ru.control_printable_frac
+                    );
+                }
+                _ => {
+                    let d = cc::demo(
+                        seed,
+                        "HELLO CHACHA THIS MESSAGE USES A FRESH NONCE",
+                        rounds,
+                    );
+                    println!("{head}");
+                    println!(
+                        "key {} nonce {} counter {} rounds {} (seed {seed})",
+                        cc::hex(&d.key),
+                        cc::hex(&d.nonce),
+                        d.counter,
+                        d.rounds
+                    );
+                    println!("initial state (constants | key | counter | nonce; trace in Cryptographer, not here)");
+                    for row in d.state.chunks(4) {
+                        println!(
+                            "  {}",
+                            row.iter()
+                                .map(|w| format!("{w:08x}"))
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        );
+                    }
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", cc::hex(&d.cipher));
+                    println!(
+                        "RFC 8439 vectors (exact, anchors): 2.3.2 block {}; A.1#1 {}; 2.4.2 cipher {}... (114 bytes)",
+                        cc::hex(&cc::rfc_block_vector()),
+                        cc::hex(&cc::rfc_zero_vector()),
+                        &cc::hex(&cc::rfc_encryption_vector())[..64]
+                    );
+                    println!("run `enigma chacha attack` / `stats`");
                 }
             }
         }

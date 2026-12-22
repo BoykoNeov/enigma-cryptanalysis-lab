@@ -2168,6 +2168,110 @@ reduced scope. GSM weakening contrast + keyspace
 tables (A5/1 vs A5/2 vs COMP128-1 vs -2/-3: nominal,
 effective, weakening, attack) computed in core.
 
+## ChaCha20, attack angle only (v0.26.0)
+
+Boyko chose this expansion (2026-12-22) under his
+overlap rule (2026-12-21): his Cryptographer repo
+(github.com/BoykoNeov/Cryptographer) already develops
+ChaCha20's construction fully as a step-by-step trace
+explorer, so this lab deliberately does NOT duplicate
+that -- no quarter-round trace, no editable state, no
+round stepping. The division of labour: Cryptographer
+= how ChaCha20 is built; this lab = what measured
+cryptanalysis does to it. Implemented in
+`src/chacha.rs` from the public standard RFC 8439
+(Nir & Langley 2018; Bernstein 2008), sections
+2.1-2.4; no verbatim BNCL code from Cryptographer
+into this MIT lab. State: 4 constant words ("expand
+32-byte k"), 8 key words (256-bit key), counter word,
+3 nonce words (96-bit nonce), little-endian; rounds
+alternate column/diagonal quarter-rounds; feed-forward
+addition of the initial state; 64 keystream bytes per
+block; encryption is keystream XOR, counter from 1
+(counter 0 is reserved for the Poly1305 one-time key
+in the AEAD framing; Poly1305 is not modelled here --
+it is Cryptographer's topic). Reduced-round ChaChaR
+(R = 1..20) is the identical construction with R
+rounds, odd R ending on a column round, the
+convention behind the literature's "ChaCha7".
+
+TEST VECTORS (RFC 8439's own, anchors): section 2.3.2
+block function (key 00..1f, nonce 00000009 0000004a
+00000000, counter 1) =
+10f1e7e4...b5129cd1de164eb9cbd083e8a2503c4e;
+appendix A.1 #1 (all-zero key/nonce/counter) =
+76b8e0ada0f13d90...b669b2ee6586; section 2.4.2
+encryption of the 114-byte sunscreen plaintext =
+6e2e359a2568f980...0bbf74a35be6b40b8eedf2785e42874d
+-- all reproduced exactly. Round-trip asserted at
+every round count 1..20; one nonce bit / counter+1
+flips ~half the output bits at 20 rounds.
+
+Measured (seed 2008):
+- Avalanche (flip one random key bit, 512 trials,
+  mean output bits flipped of 512): round 0: 0.9,
+  1: 28.7, 2: 187.7, 3: 255.8, 4: 255.9, 7: 255.8,
+  12: 255.6, 20: 255.2 (ideal 256). Saturation
+  (>=250) at round 3. Lesson stated in UI/docs: mean
+  Hamming distance is a coarse instrument -- it looks
+  ideal long before the cipher is safe, which is why
+  the bias scan is the sharper measurement.
+- Reduced-round differential bias (flip nonce bit 0,
+  attacker-controlled difference, key random/unknown,
+  16,384 samples/round, scan all 512 output bits for
+  bias in P(bit unchanged); noise floor = 3 sigma of
+  the max over 512 bits = 0.0117): max bias round 1:
+  0.5000 (mean |bias| 0.4704), 2: 0.5000 (0.2291),
+  3: 0.0577 at output bit 107 (mean 0.0038), 4:
+  0.0121, 5: 0.0114, 6: 0.0132, 7: 0.0144, 8: 0.0120
+  (mean |bias| ~0.0031 from round 4, the pure-noise
+  expectation). Reading, stated plainly: at rounds
+  1-2 some output bits are untouched or
+  deterministically flipped; a real residual bias
+  survives at round 3; from round 4 no single output
+  bit stands out at this sample size. Scope: ONE
+  input difference, SINGLE output bits, no parity
+  combinations. The published differential /
+  differential-linear literature (Dey-Garai-Maitra,
+  IACR ToSC 2023; Dey, Sci. Rep. 2023) uses chosen
+  differences, linear approximations over parities and
+  enormous data to distinguish about 7 rounds at
+  infeasible complexity (~2^207 for the 7-round
+  distinguisher, 7.25-round distinguisher also
+  reported). Cited, not claimed. Nothing here touches
+  ChaCha20 as deployed: 20 rounds is margin, and this
+  section measures where the margin starts.
+- BM/correlation failure (the electronic tab's
+  instruments at the Geffe budget): keystream weight
+  0.4995, delta agreement 0.4993, lag max bias 0.0012
+  (k=1..8, 200,000 bits); linear-complexity profile
+  500->250, 1000->499, 2000->1003, 4000->1999,
+  8000->4000 (~N/2, no plateau; Geffe plateaued at
+  1087 with period 5.9e20); Berlekamp-Massey trained
+  on 2,200 known keystream bits (LC 1099) predicts
+  the next 1,000 at 50.6% (Geffe: 100%); input-output
+  linear correlation max bias 0.0175 over 256 key
+  bits (8,192 samples, consistent with the noise max;
+  Geffe agreement bias was 0.25); wrong-key keystream
+  match 49.8%.
+- Nonce reuse, the one total break (protocol failure,
+  not cipher failure): same key+nonce+counter for two
+  172-byte lab-composed messages gives C1 xor C2 =
+  P1 xor P2 asserted byte-exact; dragging the crib
+  "SAIL AT FIRST LIGHT" across the xor recovers the
+  other message's fragment " COAST IS DETERIORA" at
+  the true offset 16, uniquely best-scoring (38 vs
+  second 22); one known plaintext recovers the other
+  message 100%; wrong-nonce control drag best score
+  -45, printable fraction 0.26 -- nothing readable.
+  Lorenz depth mathematics unchanged; only the pad
+  generator changed.
+- Modern contrast table (Geffe / A5/1 / ChaCha20: LC,
+  correlation, BM prediction, diffusion, attack) and
+  keyspace rows (key 2^256 log10 77.06, nonce 2^96,
+  2^32 blocks per (key,nonce), reduced-round margin)
+  computed in core.
+
 ## Puzzle game
 
 Seeded generator; difficulty 1: known rotors/rings/start, unknown

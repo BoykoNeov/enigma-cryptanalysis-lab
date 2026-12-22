@@ -1383,3 +1383,71 @@ anchors (180 with --hill, 177 without), nine new tests
 awaiting approval (approval card timed out
 2026-12-22, repo head unchanged 760e50a); checkpoint
 updated.
+
+## D110 -- Boyko's choice + Cryptographer overlap rule applied
+
+Boyko chose "ChaCha20 attack-angle only" 2026-12-22
+from the post-v0.25.0 menu, under his standing rule
+(2026-12-21: reuse Cryptographer resources, do not
+develop the same topics twice, variations/different
+angles ok; CRYPTOGRAPHER-OVERLAP.md checked first).
+Cryptographer already develops ChaCha20 construction
+fully (quarter-round trace explorer, RFC 8439 vectors
+as defaults). Decision: lab version is attack/
+measurement angle ONLY -- diffusion/avalanche,
+reduced-round differential bias, BM/correlation
+failure vs the LFSR tab, nonce-reuse two-time pad --
+with a cross-link to Cryptographer for construction
+in UI, CLI and README. No quarter-round trace
+explorer, no step display beyond the labelled initial
+state. No verbatim BNCL code into this MIT lab;
+implemented from RFC 8439 (public standard), vectors
+cited as the RFC's.
+
+## D111 -- ChaCha model + provenance
+
+`src/chacha.rs`: RFC 8439 sections 2.1-2.4 exactly
+(constants/key/counter/nonce state, column/diagonal
+rounds, feed-forward, little-endian serialisation,
+counter from 1); reduced-round parameter 1..20 with
+odd counts ending on a column round (literature
+convention, so ChaCha7 means the same here).
+Anchored to RFC 8439 section 2.3.2 block vector,
+appendix A.1 #1 and section 2.4.2 sunscreen
+encryption (114 bytes), all exact. Poly1305/AEAD not
+modelled (Cryptographer's topic; counter-0 framing
+noted). Bernstein 2008 cited for the design.
+
+## D112 -- Measured attacks, scopes stated
+
+Avalanche (512 trials, one key bit): mean flipped
+bits 28.7/187.7/255.8 at rounds 1/2/3, 255.2 at 20 --
+saturation round 3, explicitly taught as a coarse
+instrument. Differential bias (nonce bit 0 flipped,
+key unknown, 16,384 samples, all 512 output bits):
+max bias 0.5000 rounds 1-2, 0.0577 round 3, at/near
+the 0.0117 noise floor rounds 4-8; scope one
+difference + single bits stated everywhere, ChaCha7
+differential-linear literature (Dey-Garai-Maitra
+2023; Dey 2023, ~2^207 distinguisher) cited not
+claimed. BM/correlation: LC profile ~N/2
+(8000->4000), BM 2,200-bit train predicts 50.6%,
+lag bias 0.0012, input-output bias 0.0175 -- Geffe
+instruments, opposite result, contrast table
+Geffe/A5/1/ChaCha20 from core. Nonce reuse: xor
+identity byte-exact, crib drag recovers fragment at
+true offset uniquely, known-plaintext 100%,
+wrong-nonce control unreadable. Plaintexts
+lab-composed, disclosed.
+
+## D113 -- Packaging v0.26.0
+
+UI: Electronic tab extended (ChaCha card + attack
+card, 50 chunks: 16 avalanche + 32 bias + reuse + BM,
+progress/cancel; avalanche and bias charts as tables
+with bars, numbers from core, chunk partials compose
+exactly and are test-asserted). CLI: enigma chacha
+demo|encipher|attack|stats [--rounds N]. Six new
+anchors (186 with --hill, 183 without), nine new
+tests (216 total). Version 0.26.0; checkpoint
+updated.
