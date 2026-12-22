@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.31.0
+# Enigma + Cryptanalysis Lab v0.32.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -128,7 +128,14 @@ and forging a third tag,
 AEAD nonce reuse as a compound keystream+MAC-key
 break with a forged message accepted, Bernstein
 forgery bound 8*ceil(L/16)/2^106 with truncated-tag
-guessing measured), and XSalsa20-Poly1305
+guessing measured; multi-message collapse N=2..8
+under one reused key measured abrupt -- clamp
+isolates r from the first pair, unclamped
+reproducing-all 4 -> 1 at N=3 -- and truncated-tag
+recovery by exact K enumeration at scaled
+t=124/120/116 with labelled extrapolation to
+t=64/32/16: information pins r long before
+enumeration can find it), and XSalsa20-Poly1305
 secretbox measured from the reuse-forgery angle
 only (HSalsa20 subkey derivation, 192-bit nonce;
 published NaCl secretbox vector exact, cross-checked
@@ -318,7 +325,7 @@ enigma salsa demo|encipher|attack|stats|compare
                                the same table). Construction
                                traces: Boyko's Cryptographer
                                repo (not here)
-enigma poly1305 demo|encipher|attack|stats
+enigma poly1305 demo|encipher|attack|multi|stats
     [--seed N --text TEXT]   (alias aead)
                                Poly1305 FORGERY angle +
                                ChaCha20-Poly1305 AEAD:
@@ -326,7 +333,10 @@ enigma poly1305 demo|encipher|attack|stats
                                recovery (general length,
                                Cantor-Zassenhaus), nonce-
                                reuse compound break, forgery
-                               bound + guessing measured.
+                               bound + guessing measured,
+                               multi-message collapse +
+                               truncated-tag enumeration
+                               (scaled) + extrapolation.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
 enigma xsalsa demo|encipher|attack|stats
@@ -601,7 +611,10 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   splitting, 16B-1KB measured) + third-tag
   forgery, AEAD nonce-reuse
   compound break, forgery bound + truncated-tag
-  guessing, MAC-vs-stream contrast table).
+  guessing, multi-message collapse N=2..8 +
+  truncated-tag K enumeration at scaled t with
+  pool filter and labelled extrapolation,
+  MAC-vs-stream contrast table).
   Construction trace deliberately absent: see
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/xsalsa.rs` -- XSalsa20-Poly1305 secretbox
@@ -672,7 +685,9 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   avalanche/bias charts + reuse demo, Salsa-vs-ChaCha
   comparison card (100 chunks, both ciphers), Poly1305/AEAD
   seal + bound/contrast panels, chunked key-reuse /
-  compound-break / tag-guessing attacks, secretbox
+  compound-break / tag-guessing attacks, 27-chunk
+  multi-message collapse + truncated-tag section,
+  secretbox
   seal + birthday/AEAD-contrast panels, 30-chunk
   reuse-forgery attack, XChaCha20 seal +
   birthday-pair/four-variant panels, 34-chunk
@@ -685,7 +700,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 210/210 anchors (207/207 without), including the published vector
+`enigma validate --hill`: 213/213 anchors (210/210 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1139,6 +1154,31 @@ subkey-prefix collision 6,318 derivations
 implemented from the draft text; construction
 trace stays in Boyko's Cryptographer repo --
 cross-linked instead.
+Poly1305 multi-message + truncated-tag anchors
+(v0.32.0): N=2..8 seeded messages (32..96 bytes,
+unequal) under one reused key -- pairwise clamped
+survivor 1 at every N, reproducing-all 4 -> 1 at
+N=3, root-set intersection 8 -> 1, clamped
+survivors 1 throughout = true r, s exact, forged
+tag accepted, cumulative 647,949 field muls;
+different-key control 0 survivors at every N
+(collapse abrupt with full tags, stated as
+measured). Truncated tags: exact K enumeration
+(10*2^(128-t)-1 values, derived) at scaled
+t=124/120/116 -- unique candidates 150/2,500/
+41,184, reproducing both truncated 53/1,032/
+16,503, clamped survivor = true r each time
+(scaled demo labelled); pool filter 262,144 seeded
+clamped r (true inserted, labelled) survivors
+1,030/63/5/1 at t=8/12/16/20 vs pool/2^t expected;
+extrapolation arithmetic labelled (spurious
+clamped 2^(106-(N-1)t): t=64 N=2 +42, N=3 -22,
+pick-a-candidate forgery 2^-42 vs blind 2^-64;
+K enumeration 2^67.3 at t=64 infeasible for this
+method, no impossibility claim for lattice methods
+not modelled). Provenance: Boyko chose this angle;
+construction trace stays in his Cryptographer
+repo -- cross-linked instead.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.

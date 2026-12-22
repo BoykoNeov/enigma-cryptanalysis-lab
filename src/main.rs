@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.31.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.32.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -142,7 +142,7 @@ fn usage() {
                                     nonce-reuse two-time pad.\n  \
                                     Construction trace: Boyko's\n  \
                                     Cryptographer repo (not here)\n  \
-         enigma poly1305 demo|encipher|attack|stats\n  \
+         enigma poly1305 demo|encipher|attack|multi|stats\n  \
            [--seed N --text TEXT]   (alias aead)\n  \
                                     Poly1305 FORGERY angle +\n  \
                                     ChaCha20-Poly1305 AEAD:\n  \
@@ -4023,6 +4023,19 @@ fn main() {
                         ka.no_root_found,
                         ka.degree16_found.len()
                     );
+                    println!("multi-message + truncated tags (v0.32.0; run `enigma poly1305 multi` for measured tables)");
+                    println!("  N=2..8 full tags under one reused key: clamped survivor is the true r from the first pair (clamp ~2^-24/random root); unclamped reproducing-all collapses at N=3; different-key control 0 survivors");
+                    for bits in pp::TRUNC_EXTRAP_BITS {
+                        println!(
+                            "  truncated t={:>3}: K enumeration 2^{:.1} values; expected spurious clamped log2 N=2 {:.0} N=3 {:.0} N=5 {:.0} N=8 {:.0}; pick forgery log2 (N=2) {:.1} vs blind -{} (extrapolation arithmetic, labelled)",
+                            bits, pp::trunc_k_log2(bits),
+                            pp::trunc_expected_spurious_log2(bits, 2),
+                            pp::trunc_expected_spurious_log2(bits, 3),
+                            pp::trunc_expected_spurious_log2(bits, 5),
+                            pp::trunc_expected_spurious_log2(bits, 8),
+                            pp::trunc_pick_log2(bits, 2), bits
+                        );
+                    }
                     println!("keyspace (conventions stated)");
                     for r in pp::poly_keyspace_rows() {
                         println!(
@@ -4139,6 +4152,82 @@ fn main() {
                         row.tag_bits, row.trials, row.successes, row.expected
                     );
                 }
+                "multi" => {
+                    println!("{head}");
+                    let t0 = Instant::now();
+                    let md = pp::multi_demo(seed);
+                    println!("multi-message collapse (v0.32.0): N=2..8 messages, lengths {:?} bytes, ONE reused one-time key (seed {seed}); pairwise difference vs message 1, general root finder", pp::MULTI_LENGTHS);
+                    println!("  true r {} (seeded key; recovery below uses tags only)", pp::fe_hex(&md.case.true_r));
+                    for r in &md.assessment.rows {
+                        println!(
+                            "  N={} (+{}B, pair degree {}): pairwise-only {} roots/{} unique ({} reproducing, {} clamped survivor) | root-set intersection {} | reproducing-all {} | clamped survivors {} | cumulative {} field muls",
+                            r.n, r.len_added, r.degree_pair, r.pairwise_roots, r.pairwise_unique,
+                            r.pairwise_reproducing, r.pairwise_clamped_survivors,
+                            r.intersection_unique, r.reproducing_all, r.clamped_survivors,
+                            r.cum_fe_muls
+                        );
+                    }
+                    println!(
+                        "  after N=8: recovered r matches {}, s matches {}, forged tag for {:?} == true {} accepted {}",
+                        md.assessment.r_matches, md.assessment.s_matches,
+                        String::from_utf8_lossy(&md.case.forge_msg),
+                        md.assessment.forged_tag == Some(md.case.true_forge_tag),
+                        md.assessment.forgery_accepted
+                    );
+                    println!("  reading: the clamp (~2^-24 per random root) already isolates r from one pair; the unclamped reproducing-all curve collapses abruptly at N=3 (a spurious candidate matching a third full 128-bit tag has probability ~2^-128) -- full tags leave no gradual narrowing");
+                    for r in &md.control.rows {
+                        println!(
+                            "  control N={}: pairwise {} unique ({} reproducing, {} clamped survivor) | intersection {} | reproducing-all {} | clamped survivors {}",
+                            r.n, r.pairwise_unique, r.pairwise_reproducing,
+                            r.pairwise_clamped_survivors, r.intersection_unique,
+                            r.reproducing_all, r.clamped_survivors
+                        );
+                    }
+                    println!(
+                        "  different-key control (messages 2..8 under another key): clamped survivors at N=8 {}, forgery accepted {} ({:.2}s)",
+                        md.control.rows.last().map(|r| r.clamped_survivors).unwrap_or(0),
+                        md.control.forgery_accepted,
+                        t0.elapsed().as_secs_f64()
+                    );
+                    println!("truncated tags: only low t bits observed; difference congruence P1-P2 = (u1-u2) + K*2^t (mod p), |K| <= 5*2^(128-t)-1, exactly 10*2^(128-t)-1 values");
+                    println!("  exact K enumeration at SCALED t (degree-2 messages; candidate counts degree-independent in expectation, work per K grows with degree under the general solver):");
+                    for bits in pp::TRUNC_ENUM_BITS {
+                        let t = Instant::now();
+                        let r = pp::trunc_enum(seed, bits);
+                        println!(
+                            "  t={:>3}: {} K values enumerated, {} roots, {} unique, {} reproducing both truncated tags, {} clamped reproducing, true r included {}, survivor is true r {}, {} field muls ({:.3}s)",
+                            r.bits, r.k_values, r.roots_found, r.unique_roots,
+                            r.reproducing_truncated, r.clamped_reproducing, r.true_included,
+                            r.survivor_is_true, r.fe_muls, t.elapsed().as_secs_f64()
+                        );
+                    }
+                    println!("  each bit removed doubles the K range and the candidate set; the clamp still isolates r at these scaled sizes because spurious clamped candidates ~2^(106-t) << 1");
+                    println!("  pool filter (constraint-strength measurement, NOT recovery: {} seeded random clamped r, true r inserted by construction and labelled; a real pool would need 2^106 entries):", pp::TRUNC_POOL_SIZE);
+                    for r in pp::trunc_pool_rows(seed) {
+                        println!(
+                            "  t={:>2}: pool survivors {} (expected {:.1} = pool/2^t), incl. inserted true {}, pick-a-survivor forgery {:.4} vs blind guessing 2^-{} = {:.6}",
+                            r.bits, r.survivors_pool, r.expected_pool, r.survivors_incl_true,
+                            r.pick_prob, r.bits, r.guess_prob
+                        );
+                    }
+                    println!("  extrapolation to real truncations (arithmetic, labelled -- NOT measured; enumeration infeasible for this method, no impossibility claim for smarter lattice/hidden-number methods, not modelled):");
+                    for bits in pp::TRUNC_EXTRAP_BITS {
+                        println!(
+                            "  t={:>3}: K range 2^{:.1} enumerations (~10^{:.1} years at a hypothetical 10^9/s); expected spurious clamped candidates log2: N=2 {:.0}, N=3 {:.0}, N=4 {:.0}, N=5 {:.0}, N=8 {:.0}; pick-a-candidate forgery log2 at N=2 {:.1} vs blind guessing -{}",
+                            bits,
+                            pp::trunc_k_log2(bits),
+                            pp::trunc_enum_years_log10(bits),
+                            pp::trunc_expected_spurious_log2(bits, 2),
+                            pp::trunc_expected_spurious_log2(bits, 3),
+                            pp::trunc_expected_spurious_log2(bits, 4),
+                            pp::trunc_expected_spurious_log2(bits, 5),
+                            pp::trunc_expected_spurious_log2(bits, 8),
+                            pp::trunc_pick_log2(bits, 2),
+                            bits
+                        );
+                    }
+                    println!("  reading: information vs computation -- at t=64 three tags already pin r in expectation (2^(106-128) spurious), but finding it by K enumeration needs ~2^67.3 polynomial solves and the N=2 candidate set itself has ~2^42 clamped members; truncation defeats this recovery method long before it defeats the information bound. Fresh one-time keys are untouched by all of the above.");
+                }
                 _ => {
                     let d = pp::demo(seed, "HELLO AEAD THIS MESSAGE USES A FRESH NONCE");
                     let (_, rfc_tag) = pp::rfc_poly_vector();
@@ -4158,7 +4247,7 @@ fn main() {
                         &pp::hex(&rfc_aead.ciphertext)[..64],
                         pp::hex(&rfc_aead.tag)
                     );
-                    println!("run `enigma poly1305 attack` / `stats`");
+                    println!("run `enigma poly1305 attack` / `multi` / `stats`");
                 }
             }
         }

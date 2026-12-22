@@ -4386,6 +4386,112 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && ctl.assessment.clamped_candidates == 0
                 && !ctl.assessment.forgery_accepted,
         );
+        // Multi-message collapse + truncated tags
+        // (v0.32.0, Boyko chose): N=2..8 under one
+        // reused key; exact K enumeration at scaled
+        // truncation; pool filter + extrapolation
+        // arithmetic labelled.
+        let md = pp::multi_demo(pp::DEFAULT_SEED);
+        let repro: Vec<usize> = md.assessment.rows.iter().map(|r| r.reproducing_all).collect();
+        let clamped: Vec<usize> =
+            md.assessment.rows.iter().map(|r| r.clamped_survivors).collect();
+        let inter: Vec<usize> =
+            md.assessment.rows.iter().map(|r| r.intersection_unique).collect();
+        let nonincreasing = |v: &[usize]| v.windows(2).all(|w| w[0] >= w[1]);
+        push(
+            "Poly1305 multi-message collapse N=2..8 (one reused key)",
+            format!(
+                "lengths {:?}; reproducing-all {:?}, clamped survivors {:?}, root-set intersection {:?}; pairwise-only clamped survivor 1 at every N; recovered r == true {}, s matches {}, forged tag == true {}, accepted {}; cumulative {} field muls; different-key control clamped survivors {:?}, forgery accepted {}",
+                pp::MULTI_LENGTHS,
+                repro,
+                clamped,
+                inter,
+                md.assessment.r_matches,
+                md.assessment.s_matches,
+                md.assessment.forged_tag == Some(md.case.true_forge_tag),
+                md.assessment.forgery_accepted,
+                md.assessment.rows.last().map(|r| r.cum_fe_muls).unwrap_or(0),
+                md.control.rows.iter().map(|r| r.clamped_survivors).collect::<Vec<_>>(),
+                md.control.forgery_accepted
+            ),
+            "seeded collapse sequence nonincreasing, ends at exactly 1 = true r (clamp isolates r from the first pair; unclamped reproducing-all collapses 4 -> 1 at N=3, full tags leave no gradual narrowing); s recovered, forgery accepted; control 0 survivors",
+            repro == vec![4, 1, 1, 1, 1, 1, 1]
+                && clamped == vec![1; 7]
+                && nonincreasing(&repro)
+                && nonincreasing(&clamped)
+                && nonincreasing(&inter)
+                && inter.last() == Some(&1)
+                && md.assessment.rows.iter().all(|r| r.pairwise_clamped_survivors == 1)
+                && md.assessment.r_matches
+                && md.assessment.s_matches
+                && md.assessment.forged_tag == Some(md.case.true_forge_tag)
+                && md.assessment.forgery_accepted
+                && md.control.rows.iter().all(|r| r.clamped_survivors == 0)
+                && !md.control.forgery_accepted,
+        );
+        let enum_rows: Vec<pp::TruncEnumRow> = pp::TRUNC_ENUM_BITS
+            .iter()
+            .map(|&bits| pp::trunc_enum(pp::DEFAULT_SEED, bits))
+            .collect();
+        push(
+            "Poly1305 truncated tags: exact K enumeration at scaled t=124/120/116",
+            format!(
+                "{}",
+                enum_rows
+                    .iter()
+                    .map(|r| format!(
+                        "t={}: {} K values, {} roots/{} unique, {} reproducing both truncated, {} clamped reproducing, true included {}, survivor is true {}, {} field muls",
+                        r.bits, r.k_values, r.roots_found, r.unique_roots,
+                        r.reproducing_truncated, r.clamped_reproducing,
+                        r.true_included, r.survivor_is_true, r.fe_muls
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
+            "K count exactly 10*2^(128-t)-1 (unknown high bits + delta range, derived in docs); candidate set grows ~x16 per 4 bits removed (seeded counts asserted); clamp still isolates true r at scaled sizes (spurious clamped ~2^(106-t) << 1); scaled demo labelled, real t=64/32/16 enumeration infeasible for this method",
+            enum_rows.iter().map(|r| r.k_values).collect::<Vec<_>>()
+                == vec![159, 2559, 40959]
+                && enum_rows.iter().map(|r| r.unique_roots).collect::<Vec<_>>()
+                    == vec![150, 2500, 41184]
+                && enum_rows
+                    .iter()
+                    .map(|r| r.reproducing_truncated)
+                    .collect::<Vec<_>>()
+                    == vec![53, 1032, 16503]
+                && enum_rows
+                    .iter()
+                    .all(|r| r.clamped_reproducing == 1 && r.true_included && r.survivor_is_true),
+        );
+        let pool = pp::trunc_pool_rows(pp::DEFAULT_SEED);
+        push(
+            "Poly1305 truncated tags: pool filter + extrapolation arithmetic",
+            format!(
+                "pool {} seeded clamped r (true inserted, labelled): {}; extrapolation (arithmetic, labelled): t=64 K range 2^{:.1}, spurious clamped log2 N=2 {:.0} N=3 {:.0}, pick forgery log2 {:.1} vs blind -64; t=32 spurious N=2 {:.0} N=5 {:.0}; t=16 spurious N=8 {:.0}",
+                pp::TRUNC_POOL_SIZE,
+                pool.iter()
+                    .map(|r| format!(
+                        "t={} survivors {} pool (expected {:.1}) +true={}",
+                        r.bits, r.survivors_pool, r.expected_pool, r.survivors_incl_true
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                pp::trunc_k_log2(64),
+                pp::trunc_expected_spurious_log2(64, 2),
+                pp::trunc_expected_spurious_log2(64, 3),
+                pp::trunc_pick_log2(64, 2),
+                pp::trunc_expected_spurious_log2(32, 2),
+                pp::trunc_expected_spurious_log2(32, 5),
+                pp::trunc_expected_spurious_log2(16, 8)
+            ),
+            "pool survivors fall as pool/2^t (seeded counts asserted; constraint-strength measurement, not recovery -- real pool 2^106); expected spurious clamped 2^(106-(N-1)t): t=64 pins r information-theoretically at N=3 while K enumeration needs ~2^67.3 solves (method infeasibility, no impossibility claim for lattice methods not modelled)",
+            pool.iter().map(|r| r.survivors_pool).collect::<Vec<_>>()
+                == vec![1030, 63, 5, 1]
+                && (pp::trunc_expected_spurious_log2(64, 2) - 42.0).abs() < 1e-9
+                && (pp::trunc_expected_spurious_log2(64, 3) + 22.0).abs() < 1e-9
+                && (pp::trunc_expected_spurious_log2(16, 8) + 6.0).abs() < 1e-9
+                && (pp::trunc_pick_log2(64, 2) + 42.0).abs() < 0.01
+                && (pp::trunc_k_log2(64) - 67.3).abs() < 0.05,
+        );
     }
 
     // Salsa20-vs-ChaCha comparison anchors (v0.29.0).
@@ -10595,6 +10701,195 @@ pub fn call(input: &str) -> String {
             }
         }
 
+        "poly_multi" => {
+            // Multi-message collapse + truncated tags
+            // (v0.32.0), chunked: 0..=6 pairwise root
+            // finding (1,i) i=2..8; 7..=13 different-key
+            // control pairs; 14 assessment from root
+            // hexes (roots/control_roots: ';'-separated
+            // groups, ','-separated hexes; pair_stats /
+            // control_stats likewise 'roots:degree:muls'
+            // per group) re-derived in the core;
+            // 15..=17 truncated K enumeration t=124/120/
+            // 116 (scaled, labelled); 18..=25 pool-filter
+            // ranges (32,768 each); 26 pool rows +
+            // extrapolation table from transported
+            // counts. No JS crypto/counting.
+            use poly1305 as pp;
+            let seed: u64 = get("seed").parse().unwrap_or(pp::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 13 {
+                let control = chunk >= 7;
+                let i = if control { chunk - 5 } else { chunk + 2 };
+                let rec = pp::multi_pair(seed, i, control);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!(
+                            "{}pair (1,{i}) root finding",
+                            if control { "control " } else { "" }
+                        ),
+                    ),
+                    ("i".into(), i.to_string()),
+                    ("control".into(), control.to_string()),
+                    ("len_added".into(), pp::MULTI_LENGTHS[i - 1].to_string()),
+                    ("degree".into(), rec.degree.to_string()),
+                    ("roots_found".into(), rec.roots_found.to_string()),
+                    (
+                        "root_hexes".into(),
+                        rec.candidates
+                            .iter()
+                            .map(|c| pp::fe_hex(&c.r))
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    ),
+                    ("fe_muls".into(), rec.work.fe_muls.to_string()),
+                ])
+            } else if chunk == 14 {
+                let parse_sets = |s: String| -> Vec<Vec<pp::Fe>> {
+                    s.split(';')
+                        .map(|g| {
+                            g.split(',')
+                                .filter(|h| !h.is_empty())
+                                .filter_map(|h| pp::fe_from_hex(h))
+                                .collect()
+                        })
+                        .collect()
+                };
+                let parse_stats = |s: String| -> Vec<(usize, usize, u64)> {
+                    s.split(';')
+                        .map(|g| {
+                            let mut it = g.split(':');
+                            (
+                                it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                                it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                                it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                            )
+                        })
+                        .collect()
+                };
+                let case = pp::multi_case(seed);
+                let a = pp::multi_assess(
+                    &case,
+                    false,
+                    &parse_sets(get("roots")),
+                    &parse_stats(get("pair_stats")),
+                );
+                let c = pp::multi_assess(
+                    &case,
+                    true,
+                    &parse_sets(get("control_roots")),
+                    &parse_stats(get("control_stats")),
+                );
+                let mut lines = vec![
+                    "chunk_label=multi-message assessment".to_string(),
+                    format!("true_r={}", pp::fe_hex(&case.true_r)),
+                    format!(
+                        "recovered_r={}",
+                        a.recovered_r.map(|r| pp::fe_hex(&r)).unwrap_or_default()
+                    ),
+                    format!("r_matches={}", a.r_matches),
+                    format!("s_matches={}", a.s_matches),
+                    format!(
+                        "forged_tag={}",
+                        a.forged_tag.map(|t| pp::hex(&t)).unwrap_or_default()
+                    ),
+                    format!("true_forge_tag={}", pp::hex(&case.true_forge_tag)),
+                    format!("forgery_accepted={}", a.forgery_accepted),
+                    format!("control_forgery_accepted={}", c.forgery_accepted),
+                ];
+                for r in &a.rows {
+                    lines.push(format!(
+                        "mrow={},{},{},{},{},{},{},{},{},{},{}",
+                        r.n, r.len_added, r.degree_pair, r.pairwise_roots,
+                        r.pairwise_unique, r.pairwise_reproducing,
+                        r.pairwise_clamped_survivors, r.intersection_unique,
+                        r.reproducing_all, r.clamped_survivors, r.cum_fe_muls
+                    ));
+                }
+                for r in &c.rows {
+                    lines.push(format!(
+                        "crow={},{},{},{},{},{},{}",
+                        r.n, r.pairwise_unique, r.pairwise_reproducing,
+                        r.pairwise_clamped_survivors, r.intersection_unique,
+                        r.reproducing_all, r.clamped_survivors
+                    ));
+                }
+                lines.join("\n")
+            } else if chunk <= 17 {
+                let bits = pp::TRUNC_ENUM_BITS[chunk - 15];
+                let r = pp::trunc_enum(seed, bits);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("truncated t={bits} K enumeration (scaled)"),
+                    ),
+                    ("bits".into(), r.bits.to_string()),
+                    ("k_values".into(), r.k_values.to_string()),
+                    ("roots_found".into(), r.roots_found.to_string()),
+                    ("unique_roots".into(), r.unique_roots.to_string()),
+                    (
+                        "reproducing_truncated".into(),
+                        r.reproducing_truncated.to_string(),
+                    ),
+                    (
+                        "clamped_reproducing".into(),
+                        r.clamped_reproducing.to_string(),
+                    ),
+                    ("true_included".into(), r.true_included.to_string()),
+                    ("survivor_is_true".into(), r.survivor_is_true.to_string()),
+                    ("fe_muls".into(), r.fe_muls.to_string()),
+                ])
+            } else if chunk <= 25 {
+                let idx = chunk - 18;
+                let counts = pp::trunc_pool_partial(seed, idx * 32_768, 32_768);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("pool filter range {}/8", idx + 1),
+                    ),
+                    (
+                        "pool_counts".into(),
+                        counts
+                            .iter()
+                            .map(|v| v.to_string())
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    ),
+                ])
+            } else {
+                let mut counts = [0usize; 4];
+                for (j, v) in get("pool_counts").split(',').enumerate() {
+                    if j < 4 {
+                        counts[j] = v.parse().unwrap_or(0);
+                    }
+                }
+                let mut lines = vec!["chunk_label=pool rows + extrapolation".to_string()];
+                for r in pp::trunc_pool_rows_from_counts(&counts) {
+                    lines.push(format!(
+                        "prow={},{},{},{},{:.1},{:.6},{:.6}",
+                        r.bits, r.pool_size, r.survivors_pool,
+                        r.survivors_incl_true, r.expected_pool, r.pick_prob,
+                        r.guess_prob
+                    ));
+                }
+                for bits in pp::TRUNC_EXTRAP_BITS {
+                    lines.push(format!(
+                        "erow={},{:.1},{:.1},{:.0},{:.0},{:.0},{:.0},{:.0},{:.1}",
+                        bits,
+                        pp::trunc_k_log2(bits),
+                        pp::trunc_enum_years_log10(bits),
+                        pp::trunc_expected_spurious_log2(bits, 2),
+                        pp::trunc_expected_spurious_log2(bits, 3),
+                        pp::trunc_expected_spurious_log2(bits, 4),
+                        pp::trunc_expected_spurious_log2(bits, 5),
+                        pp::trunc_expected_spurious_log2(bits, 8),
+                        pp::trunc_pick_log2(bits, 2)
+                    ));
+                }
+                lines.join("\n")
+            }
+        }
         "xsalsa_info" | "xsalsa_enc" | "secretbox_info" | "secretbox_enc" => {
             use xsalsa as xs;
             let seed: u64 = get("seed").parse().unwrap_or(xs::DEFAULT_SEED);

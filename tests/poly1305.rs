@@ -259,3 +259,132 @@ fn general_reuse_controls_and_chunks() {
     let w256 = full.recovery.work.fe_muls;
     assert!(w256 > w16 * 4, "w16 {w16} w256 {w256}");
 }
+
+#[test]
+fn multi_message_collapse_to_true_r() {
+    let md = p::multi_demo(2005);
+    assert_eq!(md.case.msgs.len(), 8);
+    // Varied lengths incl. unequal, degrees 2..6.
+    assert_eq!(
+        md.case.msgs.iter().map(|m| m.len()).collect::<Vec<_>>(),
+        p::MULTI_LENGTHS.to_vec()
+    );
+    let repro: Vec<usize> = md.assessment.rows.iter().map(|r| r.reproducing_all).collect();
+    let clamped: Vec<usize> = md.assessment.rows.iter().map(|r| r.clamped_survivors).collect();
+    let inter: Vec<usize> = md.assessment.rows.iter().map(|r| r.intersection_unique).collect();
+    // Seeded collapse sequence: abrupt at N=3, then
+    // confirmation only. Nonincreasing by construction
+    // (filtering/intersection), asserted as measured.
+    assert_eq!(repro, vec![4, 1, 1, 1, 1, 1, 1]);
+    assert_eq!(clamped, vec![1; 7]);
+    assert!(inter.windows(2).all(|w| w[0] >= w[1]));
+    assert_eq!(inter.last(), Some(&1));
+    // Pairwise-only also isolates r at every N (clamp).
+    assert!(md.assessment.rows.iter().all(|r| r.pairwise_clamped_survivors == 1));
+    assert!(md.assessment.r_matches && md.assessment.s_matches);
+    assert_eq!(md.assessment.forged_tag, Some(md.case.true_forge_tag));
+    assert!(md.assessment.forgery_accepted);
+    // Different-key control: 0 survivors at every N.
+    assert!(md.control.rows.iter().all(|r| r.clamped_survivors == 0));
+    assert!(!md.control.forgery_accepted);
+    // Different seed: same endpoint (exactly true r).
+    let md2 = p::multi_demo(42);
+    assert_eq!(md2.assessment.rows.last().unwrap().clamped_survivors, 1);
+    assert!(md2.assessment.r_matches && md2.assessment.forgery_accepted);
+    assert!(md2.control.rows.iter().all(|r| r.clamped_survivors == 0));
+}
+
+#[test]
+fn multi_pair_chunks_compose_to_demo() {
+    // UI chunk path: pairwise root hexes + stats,
+    // assessment re-derived in the core.
+    let case = p::multi_case(2005);
+    for control in [false, true] {
+        let mut sets: Vec<Vec<p::Fe>> = Vec::new();
+        let mut stats: Vec<(usize, usize, u64)> = Vec::new();
+        for i in 2..=8usize {
+            let rec = p::multi_pair(2005, i, control);
+            // Round-trip through hex as the UI does.
+            sets.push(
+                rec.candidates
+                    .iter()
+                    .map(|c| p::fe_from_hex(&p::fe_hex(&c.r)).unwrap())
+                    .collect(),
+            );
+            stats.push((rec.roots_found, rec.degree, rec.work.fe_muls));
+        }
+        let a = p::multi_assess(&case, control, &sets, &stats);
+        let demo = p::multi_demo(2005);
+        let want = if control { &demo.control } else { &demo.assessment };
+        for (r, w) in a.rows.iter().zip(want.rows.iter()) {
+            assert_eq!(r.reproducing_all, w.reproducing_all);
+            assert_eq!(r.clamped_survivors, w.clamped_survivors);
+            assert_eq!(r.intersection_unique, w.intersection_unique);
+            assert_eq!(r.cum_fe_muls, w.cum_fe_muls);
+        }
+        assert_eq!(a.forgery_accepted, want.forgery_accepted);
+    }
+}
+
+#[test]
+fn truncated_enum_exact_scaled() {
+    // K count is exact arithmetic: 10*2^(128-t)-1.
+    for (bits, k) in [(124usize, 159u64), (120, 2559), (116, 40959)] {
+        let r = p::trunc_enum(2005, bits);
+        assert_eq!(r.k_values, k, "t={bits}");
+        assert!(r.true_included, "t={bits}");
+        assert_eq!(r.clamped_reproducing, 1, "t={bits}");
+        assert!(r.survivor_is_true, "t={bits}");
+        assert!(r.reproducing_truncated <= r.unique_roots);
+    }
+    // Seeded candidate explosion: ~x16 per 4 bits.
+    let u124 = p::trunc_enum(2005, 124).unique_roots;
+    let u120 = p::trunc_enum(2005, 120).unique_roots;
+    let u116 = p::trunc_enum(2005, 116).unique_roots;
+    assert_eq!((u124, u120, u116), (150, 2500, 41184));
+    assert!(u120 > u124 * 8 && u116 > u120 * 8);
+    // Different seed: survivor still exactly true r.
+    let r = p::trunc_enum(42, 120);
+    assert!(r.true_included && r.survivor_is_true);
+}
+
+#[test]
+fn truncated_pool_filter_and_extrapolation() {
+    let rows = p::trunc_pool_rows(2005);
+    assert_eq!(
+        rows.iter().map(|r| r.survivors_pool).collect::<Vec<_>>(),
+        vec![1030, 63, 5, 1]
+    );
+    for r in &rows {
+        // Survivors ~ pool/2^t within a generous band.
+        assert!(
+            (r.survivors_pool as f64) < r.expected_pool * 4.0 + 4.0,
+            "t={} survivors {} expected {}",
+            r.bits, r.survivors_pool, r.expected_pool
+        );
+        assert_eq!(r.survivors_incl_true, r.survivors_pool + 1);
+        assert!((r.pick_prob - 1.0 / r.survivors_incl_true as f64).abs() < 1e-12);
+        assert!((r.guess_prob - 2f64.powi(-(r.bits as i32))).abs() < 1e-15);
+    }
+    // Chunked partials compose exactly.
+    let whole = p::trunc_pool_partial(2005, 0, 65_536);
+    let a = p::trunc_pool_partial(2005, 0, 32_768);
+    let b = p::trunc_pool_partial(2005, 32_768, 32_768);
+    for j in 0..4 {
+        assert_eq!(whole[j], a[j] + b[j]);
+    }
+    // Extrapolation arithmetic (labelled, not measured):
+    // spurious clamped 2^(106-(N-1)t).
+    assert!((p::trunc_expected_spurious_log2(64, 2) - 42.0).abs() < 1e-9);
+    assert!((p::trunc_expected_spurious_log2(64, 3) + 22.0).abs() < 1e-9);
+    assert!((p::trunc_expected_spurious_log2(32, 5) + 22.0).abs() < 1e-9);
+    assert!((p::trunc_expected_spurious_log2(16, 8) + 6.0).abs() < 1e-9);
+    assert!((p::trunc_expected_spurious_log2(128, 2) + 22.0).abs() < 1e-9);
+    // K range doubles per bit removed.
+    assert!((p::trunc_k_log2(64) - p::trunc_k_log2(65) - 1.0).abs() < 1e-9);
+    assert!((p::trunc_k_log2(64) - 67.3).abs() < 0.05);
+    // Pick-a-candidate forgery vs blind guessing.
+    assert!((p::trunc_pick_log2(64, 2) + 42.0).abs() < 0.01);
+    assert!(p::trunc_pick_log2(64, 2) > -64.0);
+    assert!(p::trunc_pick_log2(128, 2) > -0.01);
+}

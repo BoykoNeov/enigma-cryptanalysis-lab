@@ -1,6 +1,8 @@
 //! Poly1305 + ChaCha20-Poly1305 AEAD, forgery angle
 //! only (v0.27.0; general long-message root finding
-//! v0.28.0).
+//! v0.28.0; multi-message collapse + truncated tags
+//! v0.32.0 -- see the section at the end of this
+//! file).
 //!
 //! DIVISION OF LABOUR (Boyko's overlap rule, 2026-12-21;
 //! CRYPTOGRAPHER-OVERLAP.md): Boyko chose this expansion
@@ -1857,3 +1859,581 @@ pub fn known_answer_roots(seed: u64) -> KnownAnswerRoots {
         degree16_work: d16.work,
     }
 }
+
+// ----------------- multi-message collapse + truncated
+// tags (v0.32.0, Boyko chose)
+//
+// Multi-message: N = 2..=8 messages under ONE reused
+// one-time key (seeded, varied lengths incl. unequal).
+// Each added message i gives a pairwise difference
+// equation against message 1, solved by the general
+// root finder (v0.28.0). Three candidate counts are
+// tracked per N so the collapse mechanism is visible
+// rather than asserted:
+//   * pairwise-only: candidates from pair (1, N) alone
+//     (unique roots / reproducing both / clamped
+//     survivors) -- what one extra message buys by
+//     itself, with no memory of earlier ones;
+//   * root-set intersection: r values common to every
+//     pairwise root set (1, i) for i <= N;
+//   * reproducing-all: candidates from pair (1, 2)
+//     (s derived from tag 1) filtered by reproducing
+//     every tag 1..=N, and the clamped subset.
+// The clamp is a ~2^-24 filter on a random root
+// (2^106 clamped values in a field of ~2^130), so a
+// single pair already leaves one clamped survivor in
+// practice; the unclamped reproducing-all count is
+// the honest collapse curve, and it falls abruptly:
+// a spurious candidate reproducing a third full
+// 128-bit tag it was not solved from has probability
+// ~2^-128, so N = 3 typically ends the story and
+// N = 4..8 only confirm it. That abruptness is the
+// measured result, stated as such -- with full tags
+// there is no gradual narrowing to watch. The
+// gradual regime is truncated tags (below), where
+// each message carries only t bits of constraint.
+// Control: messages 2..=8 tagged under a DIFFERENT
+// one-time key; clamped survivors must be 0.
+//
+// Truncated tags: only the low t bits of each tag are
+// observed. The difference equation becomes a
+// congruence: P1(r) - P2(r) = (u1 - u2) + K*2^t
+// (mod p) where u_i are the observed low bits and the
+// unknown integer K absorbs everything unobserved
+// (the high 128-t tag bits and the dropped-top-bits
+// delta). Exactly: tag_i = (P_i + s) mod 2^128, so
+// P1 - P2 = (tag1 - tag2) + delta*2^128 with
+// delta in -4..=4, and tag1 - tag2 = (u1 - u2) +
+// h*2^t with |h| <= 2^(128-t) - 1; hence
+// K = h + delta*2^(128-t) ranges over
+// |K| <= 5*2^(128-t) - 1: exactly 10*2^(128-t) - 1
+// values. Each K is one polynomial equation; the
+// candidate set is the union of its roots, filtered
+// by reproducing both truncated tags (a root can be
+// off by a multiple of p, i.e. by 5 mod 2^t -- the
+// same 5k effect as full tags) and by the clamp.
+// Enumerating K is exact but doubles in cost per bit
+// removed, so it is measured at scaled sizes
+// t = 124/120/116 (labelled scaled; degree-2
+// messages, where the quadratic formula applies --
+// candidate counts are degree-independent in
+// expectation, work per K grows with degree under
+// the general solver). At t = 64 the K range alone
+// is ~10*2^64 values: enumeration, and even listing
+// the candidate set, is infeasible for THIS method.
+// No impossibility claim is made for smarter methods
+// (lattice / hidden-number style attacks are not
+// modelled here); the information arithmetic is
+// separate and is shown: N truncated tags constrain
+// r by ~(N-1)*t bits against 106 bits of clamped-r
+// entropy, so expected spurious clamped candidates
+// ~2^(106-(N-1)t) -- at t = 64, N = 3 already pins r
+// information-theoretically, while the enumeration
+// that would find it needs ~2^67 polynomial solves.
+// Picking a uniform clamped candidate then forges a
+// truncated tag with probability ~1/(1 + spurious),
+// against the blind guessing baseline 2^-t.
+// A second, independent instrument measures the
+// constraint strength directly: a seeded pool of
+// random clamped r values (true r inserted by
+// construction, labelled -- this is a filter-strength
+// measurement, NOT a recovery method, since a real
+// pool would need 2^106 entries) is filtered by the
+// t-bit difference congruence at scaled t = 8..20;
+// survivors should fall as pool/2^t.
+
+pub const MULTI_LENGTHS: [usize; 8] = [32, 48, 37, 64, 53, 80, 29, 96];
+
+pub struct MultiCase {
+    pub key: [u8; 32],
+    pub true_r: Fe,
+    pub msgs: Vec<Vec<u8>>,
+    pub tags: Vec<[u8; 16]>,
+    /// Control tags: msg 1 under the true key, msgs
+    /// 2..=8 under a different one-time key.
+    pub control_tags: Vec<[u8; 16]>,
+    pub forge_msg: Vec<u8>,
+    pub true_forge_tag: [u8; 16],
+}
+
+pub fn multi_case(seed: u64) -> MultiCase {
+    let (key, _nonce) = generate(seed);
+    let (true_r, _s) = split_key(&key);
+    let (key2, _) = generate(seed ^ 0x5eed);
+    let mut rng = Rng::new(seed ^ 0x4d55_4c54_4950_4f4c); // "MULTIPOL"
+    let msgs: Vec<Vec<u8>> = MULTI_LENGTHS
+        .iter()
+        .map(|&n| (0..n).map(|_| rng.next() as u8).collect())
+        .collect();
+    let tags: Vec<[u8; 16]> = msgs.iter().map(|m| tag(&key, m)).collect();
+    let control_tags: Vec<[u8; 16]> = msgs
+        .iter()
+        .enumerate()
+        .map(|(i, m)| if i == 0 { tags[0] } else { tag(&key2, m) })
+        .collect();
+    let forge_msg = b"FORGED AFTER EIGHT REUSED TAGS".to_vec();
+    let true_forge_tag = tag(&key, &forge_msg);
+    MultiCase {
+        key,
+        true_r,
+        msgs,
+        tags,
+        control_tags,
+        forge_msg,
+        true_forge_tag,
+    }
+}
+
+/// Pairwise recovery of message i (1-based, i >= 2)
+/// against message 1 -- the UI chunk unit. `control`
+/// uses the different-key control tags.
+pub fn multi_pair(seed: u64, i: usize, control: bool) -> GeneralRecovery {
+    let case = multi_case(seed);
+    let tags = if control { &case.control_tags } else { &case.tags };
+    recover_general(&case.msgs[0], &tags[0], &case.msgs[i - 1], &tags[i - 1], seed)
+}
+
+pub struct MultiRow {
+    pub n: usize,
+    pub len_added: usize,
+    pub degree_pair: usize,
+    /// Pair (1, n) alone: roots over nine deltas.
+    pub pairwise_roots: usize,
+    pub pairwise_unique: usize,
+    pub pairwise_reproducing: usize,
+    pub pairwise_clamped_survivors: usize,
+    /// r values in every pairwise root set up to n.
+    pub intersection_unique: usize,
+    /// Pair-(1,2) candidates reproducing tags 1..=n.
+    pub reproducing_all: usize,
+    pub clamped_survivors: usize,
+    /// Cumulative field muls, pairs (1,2)..(1,n).
+    pub cum_fe_muls: u64,
+}
+
+pub struct MultiAssessment {
+    pub rows: Vec<MultiRow>,
+    pub recovered_r: Option<Fe>,
+    pub recovered_s: Option<[u8; 16]>,
+    pub r_matches: bool,
+    pub s_matches: bool,
+    pub forged_tag: Option<[u8; 16]>,
+    pub forgery_accepted: bool,
+}
+
+/// Assess pairwise root sets (index 0 = pair (1,2),
+/// ..., index 6 = pair (1,8)) against a case. All
+/// counting/filtering/forgery in the core; the UI
+/// only transports root hexes between chunks.
+/// `pair_stats` carries (roots_found, degree, fe_muls)
+/// per pair as reported by the pair chunks (or by
+/// multi_demo directly); candidate counts are always
+/// re-derived here from the root sets themselves.
+pub fn multi_assess(
+    case: &MultiCase,
+    control: bool,
+    pair_root_sets: &[Vec<Fe>],
+    pair_stats: &[(usize, usize, u64)],
+) -> MultiAssessment {
+    let tags = if control { &case.control_tags } else { &case.tags };
+    // Candidates from pair (1,2), s derived from tag 1.
+    let mut base: Vec<Candidate> = Vec::new();
+    if let Some(roots) = pair_root_sets.first() {
+        for &r in roots {
+            if !base.iter().any(|c: &Candidate| c.r == r) {
+                base.push(candidate_from_root(
+                    0,
+                    r,
+                    &case.msgs[0],
+                    &tags[0],
+                    &case.msgs[1],
+                    &tags[1],
+                ));
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    let mut cum_fe_muls = 0u64;
+    for n in 2..=8usize {
+        let idx = n - 2;
+        let (roots_found, degree, fe_muls) =
+            pair_stats.get(idx).copied().unwrap_or((0, 0, 0));
+        cum_fe_muls += fe_muls;
+        // Pairwise-only counts for pair (1, n),
+        // re-derived from its root set.
+        let mut pair_cands: Vec<Candidate> = Vec::new();
+        if let Some(roots) = pair_root_sets.get(idx) {
+            for &r in roots {
+                if !pair_cands.iter().any(|c: &Candidate| c.r == r) {
+                    pair_cands.push(candidate_from_root(
+                        0,
+                        r,
+                        &case.msgs[0],
+                        &tags[0],
+                        &case.msgs[n - 1],
+                        &tags[n - 1],
+                    ));
+                }
+            }
+        }
+        // Root-set intersection over pairs (1,2)..(1,n).
+        let intersection_unique = base
+            .iter()
+            .filter(|c| {
+                pair_root_sets[..=idx]
+                    .iter()
+                    .all(|set| set.contains(&c.r))
+            })
+            .count();
+        // Reproducing all tags 1..=n (s from tag 1).
+        let reproducing: Vec<&Candidate> = base
+            .iter()
+            .filter(|c| {
+                (0..n).all(|i| tag_rs(&c.r, &c.s, &case.msgs[i]) == tags[i])
+            })
+            .collect();
+        rows.push(MultiRow {
+            n,
+            len_added: MULTI_LENGTHS[n - 1],
+            degree_pair: degree,
+            pairwise_roots: roots_found,
+            pairwise_unique: pair_cands.len(),
+            pairwise_reproducing: pair_cands
+                .iter()
+                .filter(|c| c.reproduces_both)
+                .count(),
+            pairwise_clamped_survivors: pair_cands
+                .iter()
+                .filter(|c| c.clamped && c.reproduces_both)
+                .count(),
+            intersection_unique,
+            reproducing_all: reproducing.len(),
+            clamped_survivors: reproducing.iter().filter(|c| c.clamped).count(),
+            cum_fe_muls,
+        });
+    }
+    // Final survivor after all eight messages.
+    let survivor = base.iter().find(|c| {
+        c.clamped
+            && (0..8).all(|i| tag_rs(&c.r, &c.s, &case.msgs[i]) == tags[i])
+    });
+    let (_, true_s) = split_key(&case.key);
+    let forged_tag = survivor.map(|c| tag_rs(&c.r, &c.s, &case.forge_msg));
+    MultiAssessment {
+        rows,
+        recovered_r: survivor.map(|c| c.r),
+        recovered_s: survivor.map(|c| c.s),
+        r_matches: survivor.map(|c| c.r == case.true_r).unwrap_or(false),
+        s_matches: survivor.map(|c| c.s == true_s).unwrap_or(false),
+        forgery_accepted: forged_tag
+            .map(|t| verify(&case.key, &case.forge_msg, &t))
+            .unwrap_or(false),
+        forged_tag,
+    }
+}
+
+pub struct MultiDemo {
+    pub case: MultiCase,
+    pub assessment: MultiAssessment,
+    pub control: MultiAssessment,
+}
+
+pub fn multi_demo(seed: u64) -> MultiDemo {
+    let case = multi_case(seed);
+    let run = |control: bool| {
+        let tags = if control { &case.control_tags } else { &case.tags };
+        let mut sets: Vec<Vec<Fe>> = Vec::new();
+        let mut stats: Vec<(usize, usize, u64)> = Vec::new();
+        for i in 2..=8usize {
+            let rec = recover_general(
+                &case.msgs[0],
+                &tags[0],
+                &case.msgs[i - 1],
+                &tags[i - 1],
+                seed,
+            );
+            sets.push(rec.candidates.iter().map(|c| c.r).collect());
+            stats.push((rec.roots_found, rec.degree, rec.work.fe_muls));
+        }
+        multi_assess(&case, control, &sets, &stats)
+    };
+    let assessment = run(false);
+    let control = run(true);
+    MultiDemo {
+        case,
+        assessment,
+        control,
+    }
+}
+
+// ------------------------------------------------ truncated tags
+
+pub const TRUNC_ENUM_BITS: [usize; 3] = [124, 120, 116];
+pub const TRUNC_POOL_BITS: [usize; 4] = [8, 12, 16, 20];
+pub const TRUNC_POOL_SIZE: usize = 262_144;
+
+fn low_bits(v: u128, bits: usize) -> u128 {
+    if bits >= 128 {
+        v
+    } else {
+        v & ((1u128 << bits) - 1)
+    }
+}
+
+fn fe_low_bits(a: &Fe, bits: usize) -> u128 {
+    low_bits(a[0] as u128 | ((a[1] as u128) << 64), bits)
+}
+
+/// a^(2^128 - 1) mod p by the all-ones addition chain
+/// (35 field muls, counted): b_{2k} = b_k^(2^k) * b_k
+/// for k = 1, 2, 4, ..., 64. This is the square-root
+/// exponent since p = 3 (mod 4).
+fn sqrt_counted(a: &Fe, work: &mut u64) -> Option<Fe> {
+    if *a == ZERO {
+        return Some(ZERO);
+    }
+    let mut b = *a; // a^(2^1 - 1)
+    let mut k = 1usize;
+    while k < 128 {
+        let mut sq = b;
+        for _ in 0..k {
+            sq = mul_mod(&sq, &sq);
+            *work += 1;
+        }
+        b = mul_mod(&sq, &b);
+        *work += 1;
+        k *= 2;
+    }
+    *work += 1;
+    if mul_mod(&b, &b) == *a {
+        Some(b)
+    } else {
+        None
+    }
+}
+
+pub struct TruncEnumRow {
+    pub bits: usize,
+    /// K values enumerated: exactly 10*2^(128-t) - 1.
+    pub k_values: u64,
+    pub roots_found: usize,
+    pub unique_roots: usize,
+    /// Unique roots admitting an s matching both
+    /// truncated tags.
+    pub reproducing_truncated: usize,
+    pub clamped_reproducing: usize,
+    pub true_included: bool,
+    /// Clamped + reproducing set is exactly {true r}.
+    pub survivor_is_true: bool,
+    pub fe_muls: u64,
+}
+
+/// Exact truncated-tag recovery by K enumeration at
+/// scaled t (see section docs for the K range
+/// derivation). Messages are the two 32-byte reuse
+/// messages under the seeded key, so the quadratic
+/// formula applies; the K count and candidate
+/// explosion are the measured quantities, and both
+/// are degree-independent in expectation.
+pub fn trunc_enum(seed: u64, bits: usize) -> TruncEnumRow {
+    assert!((1..=127).contains(&bits));
+    let (key, _nonce) = generate(seed);
+    let (true_r, _s) = split_key(&key);
+    let msg1 = REUSE_M1.as_bytes();
+    let msg2 = REUSE_M2.as_bytes();
+    let tag1 = tag(&key, msg1);
+    let tag2 = tag(&key, msg2);
+    let u1 = low_bits(u128::from_le_bytes(tag1), bits);
+    let u2 = low_bits(u128::from_le_bytes(tag2), bits);
+    let (c11, c12) = two_block_coeffs(msg1).expect("two-block");
+    let (c21, c22) = two_block_coeffs(msg2).expect("two-block");
+    let a = sub_mod(&c11, &c21);
+    let b = sub_mod(&c12, &c22);
+    let denom_inv = inv_mod(&mul_mod(&fe_from_u64(2), &a)).expect("a nonzero");
+    let neg_b = neg_mod(&b);
+    let two_t: Fe = if bits < 64 {
+        [1u64 << bits, 0, 0]
+    } else if bits < 128 {
+        [0, 1u64 << (bits - 64), 0]
+    } else {
+        [0, 0, 1]
+    };
+    // |K| <= 5*2^(128-t) - 1; only feasible (and only
+    // called) when 128-t is small.
+    let half_range: i128 = 5 * (1i128 << (128 - bits)) - 1;
+    let du = u1 as i128 - u2 as i128;
+    let mut work = 0u64;
+    let mut roots_found = 0usize;
+    let mut unique: std::collections::BTreeSet<Fe> = std::collections::BTreeSet::new();
+    let mut k_values = 0u64;
+    for k in -half_range..=half_range {
+        k_values += 1;
+        // D = (u1 - u2) + K*2^t as a field element.
+        let mut d = if du >= 0 {
+            fe_from_bytes16(&(du as u128).to_le_bytes())
+        } else {
+            neg_mod(&fe_from_bytes16(&((-du) as u128).to_le_bytes()))
+        };
+        if k != 0 {
+            let mag = mul_mod(&fe_from_u64(k.unsigned_abs() as u64), &two_t);
+            work += 1;
+            d = if k > 0 { add_mod(&d, &mag) } else { sub_mod(&d, &mag) };
+        }
+        // disc = B^2 + 4 A D
+        let disc = add_mod(
+            &mul_mod(&b, &b),
+            &mul_mod(&fe_from_u64(4), &mul_mod(&a, &d)),
+        );
+        work += 3;
+        let Some(root) = sqrt_counted(&disc, &mut work) else {
+            continue;
+        };
+        for r in [
+            mul_mod(&add_mod(&neg_b, &root), &denom_inv),
+            mul_mod(&sub_mod(&neg_b, &root), &denom_inv),
+        ] {
+            work += 1;
+            roots_found += 1;
+            unique.insert(r);
+        }
+    }
+    // Filter: reproducing both truncated tags (s low
+    // bits derived from message 1), then clamp.
+    let mut reproducing = 0usize;
+    let mut clamped_reproducing = 0usize;
+    let mut clamped_survivor: Option<Fe> = None;
+    for r in &unique {
+        let p1 = poly_eval(r, msg1);
+        let p2 = poly_eval(r, msg2);
+        let s_low = (u1 + (1u128 << bits) - fe_low_bits(&p1, bits)) & ((1u128 << bits) - 1);
+        let ok = (fe_low_bits(&p2, bits) + s_low) & ((1u128 << bits) - 1) == u2;
+        if ok {
+            reproducing += 1;
+            if is_clamped(r) {
+                clamped_reproducing += 1;
+                clamped_survivor = Some(*r);
+            }
+        }
+    }
+    TruncEnumRow {
+        bits,
+        k_values,
+        roots_found,
+        unique_roots: unique.len(),
+        reproducing_truncated: reproducing,
+        clamped_reproducing,
+        true_included: unique.contains(&true_r),
+        survivor_is_true: clamped_reproducing == 1 && clamped_survivor == Some(true_r),
+        fe_muls: work,
+    }
+}
+
+/// Pool-filter partial: survivors per TRUNC_POOL_BITS
+/// among pool indices start..start+count. Pool member
+/// i is a seeded random clamped r (independent of
+/// chunking); the true r is NOT in the pool -- callers
+/// add it explicitly and label it inserted.
+pub fn trunc_pool_partial(seed: u64, start: usize, count: usize) -> [usize; 4] {
+    let (key, _nonce) = generate(seed);
+    let msg1 = REUSE_M1.as_bytes();
+    let msg2 = REUSE_M2.as_bytes();
+    let u1 = low_bits(u128::from_le_bytes(tag(&key, msg1)), 20);
+    let u2 = low_bits(u128::from_le_bytes(tag(&key, msg2)), 20);
+    let target = (u1 + (1u128 << 20) - u2) & ((1u128 << 20) - 1);
+    let mut survivors = [0usize; 4];
+    for i in start..start + count {
+        let mut rng = Rng::new(
+            seed ^ 0x5452_554e_4350_4f4f ^ (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+        );
+        let mut rb = [0u8; 16];
+        for byte in rb.iter_mut() {
+            *byte = rng.next() as u8;
+        }
+        let r = fe_from_bytes16(&clamp_r_bytes(&rb));
+        let p1 = poly_eval(&r, msg1);
+        let p2 = poly_eval(&r, msg2);
+        let diff = (fe_low_bits(&p1, 20) + (1u128 << 20) - fe_low_bits(&p2, 20))
+            & ((1u128 << 20) - 1);
+        for (j, &bits) in TRUNC_POOL_BITS.iter().enumerate() {
+            let mask = (1u128 << bits) - 1;
+            if diff & mask == target & mask {
+                survivors[j] += 1;
+            }
+        }
+    }
+    survivors
+}
+
+pub struct TruncPoolRow {
+    pub bits: usize,
+    pub pool_size: usize,
+    pub survivors_pool: usize,
+    /// Pool survivors + true r (inserted by
+    /// construction, labelled).
+    pub survivors_incl_true: usize,
+    pub expected_pool: f64,
+    /// Forgery probability picking a uniform survivor
+    /// (incl. true): 1 / survivors_incl_true.
+    pub pick_prob: f64,
+    /// Blind truncated-tag guessing baseline 2^-t.
+    pub guess_prob: f64,
+}
+
+pub fn trunc_pool_rows(seed: u64) -> Vec<TruncPoolRow> {
+    let counts = trunc_pool_partial(seed, 0, TRUNC_POOL_SIZE);
+    trunc_pool_rows_from_counts(&counts)
+}
+
+pub fn trunc_pool_rows_from_counts(counts: &[usize; 4]) -> Vec<TruncPoolRow> {
+    TRUNC_POOL_BITS
+        .iter()
+        .enumerate()
+        .map(|(j, &bits)| TruncPoolRow {
+            bits,
+            pool_size: TRUNC_POOL_SIZE,
+            survivors_pool: counts[j],
+            survivors_incl_true: counts[j] + 1,
+            expected_pool: TRUNC_POOL_SIZE as f64 / (1u128 << bits) as f64,
+            pick_prob: 1.0 / (counts[j] + 1) as f64,
+            guess_prob: 1.0 / (1u128 << bits) as f64,
+        })
+        .collect()
+}
+
+/// log2 of the expected number of SPURIOUS clamped
+/// candidates consistent with N tags truncated to t
+/// bits: each extra message constrains r by ~t bits
+/// against 106 bits of clamped entropy. Negative
+/// means far below one spurious candidate expected
+/// (true r still present). Arithmetic, not a
+/// measurement -- labelled extrapolation wherever
+/// shown.
+pub fn trunc_expected_spurious_log2(bits: usize, n: usize) -> f64 {
+    106.0 - ((n - 1) * bits) as f64
+}
+
+/// log2 of the K-enumeration count 10*2^(128-t) - 1.
+pub fn trunc_k_log2(bits: usize) -> f64 {
+    (10.0f64).log2() + (128 - bits) as f64
+}
+
+/// log2 forgery probability when picking a uniform
+/// clamped candidate consistent with N truncated
+/// tags: ~1/(1 + 2^(106-(N-1)t)).
+pub fn trunc_pick_log2(bits: usize, n: usize) -> f64 {
+    let spurious = trunc_expected_spurious_log2(bits, n);
+    if spurious <= 0.0 {
+        -((1.0 + 2f64.powf(spurious)).log2())
+    } else {
+        -spurious - ((1.0 + 2f64.powf(-spurious)).log2())
+    }
+}
+
+/// Years to enumerate the K range at a hypothetical
+/// 10^9 enumerations/second (labelled hypothetical
+/// rate; the enumeration count is exact arithmetic).
+pub fn trunc_enum_years_log10(bits: usize) -> f64 {
+    trunc_k_log2(bits) * std::f64::consts::LOG10_2 - 9.0 - (365.25f64 * 86_400.0).log10()
+}
+
+pub const TRUNC_EXTRAP_BITS: [usize; 5] = [128, 96, 64, 32, 16];

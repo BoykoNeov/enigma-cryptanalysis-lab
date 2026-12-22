@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -1462,6 +1462,14 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="polyLongBar"></div></div>
 <div class="status" id="polyLongStatus">Seeded messages under one reused (r, s) per length; third-message forgery verified in the core.</div>
 <div id="polyLongOut"></div>
+<h3>Multi-message collapse + truncated tags (v0.32.0)</h3>
+<p>Scope, stated plainly. <b>Multi-message:</b> N=2..8 seeded messages (32/48/37/64/53/80/29/96 bytes, unequal lengths) under <b>one reused one-time key</b>; each added message gives a pairwise difference equation against message 1, solved by the general root finder above. Three counts per N: <b>pairwise-only</b> (that pair alone, no memory), <b>root-set intersection</b> over all pairs so far, and <b>reproducing-all</b> candidates (from the first pair, s derived from tag 1) filtered by every tag so far, plus the clamped subset. Expect the clamp (~2<sup>&minus;24</sup> per random root) to isolate r from the first pair, and the unclamped curve to collapse <b>abruptly</b> at N=3 &mdash; a spurious candidate matching a third full 128-bit tag has probability ~2<sup>&minus;128</sup>, so full tags leave no gradual narrowing; N=4..8 only confirm. A different-key control (messages 2..8 under another key) must give 0 survivors. <b>Truncated tags:</b> only the low t bits observed, so the difference equation becomes a congruence <span class="mono">P1&minus;P2 = (u1&minus;u2) + K&middot;2<sup>t</sup> (mod p)</span> with unknown integer K absorbing the unobserved high bits and the dropped-top-bits delta: exactly <span class="mono">10&middot;2<sup>128&minus;t</sup>&minus;1</span> K values (derived in the docs). Enumerating K is exact but doubles per bit removed, so it is measured at <b>scaled t=124/120/116</b> (labelled; degree-2 messages &mdash; candidate counts are degree-independent in expectation, work per K grows with degree). Then a <b>pool filter</b> (262,144 seeded random clamped r, true r inserted by construction and labelled &mdash; a constraint-strength measurement, <b>not</b> a recovery method; a real pool needs 2<sup>106</sup> entries) at scaled t=8..20, and the <b>extrapolation arithmetic</b> to t=96/64/32/16, labelled as arithmetic, not measurement: expected spurious clamped candidates ~2<sup>106&minus;(N&minus;1)t</sup>, so t=64 pins r information-theoretically at N=3 while K enumeration needs ~2<sup>67.3</sup> polynomial solves &mdash; infeasible for <i>this</i> method; no impossibility claim for smarter lattice/hidden-number methods (not modelled). Fresh one-time keys are untouched by all of this. Chunked with progress and cancel; wide tables scroll inside the card.</p>
+<div class="row">
+<button class="act" id="polyMultiBtn">Run multi-message + truncated-tag measurements</button>
+<button class="ghost" id="polyMultiCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="polyMultiBar"></div></div>
+<div class="status" id="polyMultiStatus">27 chunks: 7 pairwise + 7 control pairs + assessment + 3 scaled truncated enumerations + 8 pool ranges + extrapolation.</div>
+<div id="polyMultiOut"></div>
 </div>
 
 <div class="card"><h2>XSalsa20-Poly1305 secretbox &mdash; reuse-forgery angle only</h2>
@@ -6163,6 +6171,97 @@ $("polyLongBtn").onclick=async()=>{
   $("polyLongBtn").disabled=false; $("polyLongCancel").disabled=true;
 };
 
+
+
+// Multi-message collapse + truncated tags (v0.32.0):
+// 27 core chunks. JS only transports root hexes and
+// core-reported counts between chunks; all crypto,
+// filtering, counting and extrapolation arithmetic
+// happens in the core (poly_multi op).
+$("polyMultiCancel").onclick=()=>{mm.polymulticancel=true;};
+$("polyMultiBtn").onclick=async()=>{
+  mm.polymulticancel=false;
+  $("polyMultiBtn").disabled=true; $("polyMultiCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const seed=+$("polySeed").value||2005;
+  const totalChunks=27; let done=0;
+  const progress=label=>{
+    done++;
+    $("polyMultiBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("polyMultiStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  let html="";
+  const groups=[], stats=[], cgroups=[], cstats=[];
+  for(let chunk=0;chunk<=13&&!mm.polymulticancel;chunk++){
+    const r=await core({op:"poly_multi",seed:seed,chunk:chunk});
+    progress(r.chunk_label);
+    const entry=r.root_hexes||"";
+    const st=r.roots_found+":"+r.degree+":"+r.fe_muls;
+    if(chunk<=6){groups.push(entry);stats.push(st);}else{cgroups.push(entry);cstats.push(st);}
+    await tick();
+  }
+  if(!mm.polymulticancel){
+    const a=await core({op:"poly_multi",seed:seed,chunk:14,roots:groups.join(";"),pair_stats:stats.join(";"),control_roots:cgroups.join(";"),control_stats:cstats.join(";")});
+    progress("multi-message assessment");
+    html+="<h3>Multi-message collapse: N=2..8, one reused key (lengths 32/48/37/64/53/80/29/96 B)</h3><div class='gscroll'><table><tr><th>N</th><th>Added</th><th>Pair degree</th><th>Pairwise-only roots/unique (reproducing, clamped survivor)</th><th>Root-set intersection</th><th>Reproducing-all</th><th>Clamped survivors</th><th>Cumulative field muls</th></tr>";
+    for(const row of lzMulti(a,"mrow")){
+      const q=row.split(",");
+      html+="<tr><td>"+q[0]+"</td><td>+"+q[1]+" B</td><td>"+q[2]+"</td><td>"+q[3]+"/"+q[4]+" ("+q[5]+", <b>"+q[6]+"</b>)</td><td>"+q[7]+"</td><td><b>"+q[8]+"</b></td><td><b>"+q[9]+"</b></td><td>"+(+q[10]).toLocaleString()+"</td></tr>";
+    }
+    html+="</table></div><div class='gscroll'><table>"+
+      "<tr><td>Recovered r</td><td class='mono small'>"+a.recovered_r+"<br>true r "+a.true_r+" &mdash; match <b>"+a.r_matches+"</b>, s match <b>"+a.s_matches+"</b></td></tr>"+
+      "<tr><td>Forged tag (new message)</td><td class='mono small'>"+a.forged_tag+"<br>true tag "+a.true_forge_tag+" &mdash; accepted <b>"+a.forgery_accepted+"</b></td></tr></table></div>"+
+      "<p class='small muted'>The clamp isolates r from the first pair; the unclamped reproducing-all curve collapses abruptly at N=3 (spurious match to a third full tag ~2<sup>-128</sup>). Full tags leave no gradual narrowing &mdash; that regime is truncated tags below.</p>"+
+      "<h3>Different-key control (messages 2..8 under another key)</h3><div class='gscroll'><table><tr><th>N</th><th>Pairwise unique (reproducing, clamped survivor)</th><th>Intersection</th><th>Reproducing-all</th><th>Clamped survivors</th></tr>";
+    for(const row of lzMulti(a,"crow")){
+      const q=row.split(",");
+      html+="<tr><td>"+q[0]+"</td><td>"+q[1]+" ("+q[2]+", "+q[3]+")</td><td>"+q[4]+"</td><td>"+q[5]+"</td><td><b>"+q[6]+"</b></td></tr>";
+    }
+    html+="</table></div><p class='small muted'>Control forgery accepted <b>"+a.control_forgery_accepted+"</b>: roots of the difference equations exist, but no clamped survivor reproduces the tags.</p>";
+    $("polyMultiOut").innerHTML=html;
+    await tick();
+  }
+  if(!mm.polymulticancel){
+    html+="<h3>Truncated tags: exact K enumeration at scaled t (labelled scaled; degree-2 messages)</h3><div class='gscroll'><table><tr><th>t (bits kept)</th><th>K values enumerated</th><th>Roots / unique</th><th>Reproducing both truncated</th><th>Clamped reproducing</th><th>Survivor is true r</th><th>Field muls</th></tr>";
+    for(let chunk=15;chunk<=17&&!mm.polymulticancel;chunk++){
+      const r=await core({op:"poly_multi",seed:seed,chunk:chunk});
+      progress(r.chunk_label);
+      html+="<tr><td>"+r.bits+"</td><td>"+(+r.k_values).toLocaleString()+"</td><td>"+(+r.roots_found).toLocaleString()+" / "+(+r.unique_roots).toLocaleString()+"</td><td>"+(+r.reproducing_truncated).toLocaleString()+"</td><td><b>"+r.clamped_reproducing+"</b></td><td><b>"+r.survivor_is_true+"</b> (true included "+r.true_included+")</td><td>"+(+r.fe_muls).toLocaleString()+"</td></tr>";
+      $("polyMultiOut").innerHTML=html+"</table></div>";
+      await tick();
+    }
+    html+="</table></div><p class='small muted'>Each bit removed doubles the K range (10&middot;2<sup>128-t</sup>&minus;1 values) and the candidate set (~&times;16 per 4 bits measured). The clamp still isolates r here because spurious clamped candidates ~2<sup>106-t</sup> &lt;&lt; 1 at scaled t &mdash; that stops being true below t=106.</p>";
+    $("polyMultiOut").innerHTML=html;
+  }
+  let poolCounts=[0,0,0,0];
+  for(let chunk=18;chunk<=25&&!mm.polymulticancel;chunk++){
+    const r=await core({op:"poly_multi",seed:seed,chunk:chunk});
+    progress(r.chunk_label);
+    r.pool_counts.split(",").forEach((v,j)=>{poolCounts[j]+=+v;});
+    await tick();
+  }
+  if(!mm.polymulticancel){
+    const x=await core({op:"poly_multi",seed:seed,chunk:26,pool_counts:poolCounts.join(",")});
+    progress("pool rows + extrapolation");
+    html+="<h3>Pool filter at scaled t (constraint strength, not recovery)</h3><div class='gscroll'><table><tr><th>t</th><th>Pool survivors (expected pool/2<sup>t</sup>)</th><th>Incl. inserted true r</th><th>Pick-a-survivor forgery</th><th>Blind guessing 2<sup>-t</sup></th></tr>";
+    for(const row of lzMulti(x,"prow")){
+      const q=row.split(",");
+      html+="<tr><td>"+q[0]+"</td><td>"+(+q[2]).toLocaleString()+" ("+(+q[4]).toLocaleString()+")</td><td>"+(+q[3]).toLocaleString()+"</td><td>"+(+q[5]).toFixed(4)+"</td><td>"+(+q[6]).toFixed(6)+"</td></tr>";
+    }
+    html+="</table></div><p class='small muted'>262,144 seeded random clamped r; true r inserted by construction and labelled &mdash; a real pool would need 2<sup>106</sup> entries, so this measures only how hard each truncated tag filters (~2<sup>-t</sup> survival). Pick-a-survivor probability here is 1/(survivors incl. true), an artefact of pool size; the real candidate-set version is the extrapolation below.</p>"+
+      "<h3>Extrapolation to real truncations (arithmetic, labelled &mdash; not measured)</h3><div class='gscroll'><table><tr><th>t</th><th>K enumeration</th><th>Years at hypothetical 10<sup>9</sup>/s</th><th>Expected spurious clamped log<sub>2</sub>: N=2 / 3 / 4 / 5 / 8</th><th>Pick-a-candidate forgery log<sub>2</sub> (N=2)</th><th>Blind guessing log<sub>2</sub></th></tr>";
+    for(const row of lzMulti(x,"erow")){
+      const q=row.split(",");
+      html+="<tr><td>"+q[0]+"</td><td>2<sup>"+q[1]+"</sup></td><td>10<sup>"+q[2]+"</sup></td><td>"+q[3]+" / "+q[4]+" / "+q[5]+" / "+q[6]+" / "+q[7]+"</td><td>"+q[8]+"</td><td>-"+q[0]+"</td></tr>";
+    }
+    html+="</table></div><p class='small muted'>Information vs computation: at t=64, N=3 already pins r in expectation (spurious 2<sup>-22</sup>), but finding it by K enumeration needs ~2<sup>67.3</sup> polynomial solves and the N=2 clamped candidate set itself has ~2<sup>42</sup> members &mdash; truncation defeats this recovery method long before the information bound. No impossibility claim for smarter lattice/hidden-number methods (not modelled). Fresh one-time keys untouched.</p>";
+    $("polyMultiOut").innerHTML=html;
+  }
+  $("polyMultiBar").style.width=mm.polymulticancel?"0%":"100%";
+  if(mm.polymulticancel) $("polyMultiOut").innerHTML=html;
+  $("polyMultiStatus").textContent=mm.polymulticancel?"Measurements cancelled (partial results above).":"Measurements complete.";
+  $("polyMultiBtn").disabled=false; $("polyMultiCancel").disabled=true;
+};
 
 // XSalsa20-Poly1305 secretbox (v0.30.0): reuse-forgery
 // angle only; construction trace lives in Boyko's

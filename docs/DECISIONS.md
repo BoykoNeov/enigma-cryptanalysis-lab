@@ -1801,3 +1801,68 @@ CLI: enigma xchacha demo|encipher|attack|stats.
 Five new anchors (210 with --hill, 207 without),
 ten new tests (254 total). Version 0.31.0;
 checkpoint updated.
+
+## D133 -- Multi-message + truncated-tag angle chosen
+
+Boyko chose Poly1305 multi-message candidate
+collapse + truncated-tag angle from the v0.31.0
+menu. Overlap rechecked (CRYPTOGRAPHER-OVERLAP.md):
+measurement/forgery only, extending the lab's own
+v0.27.0/v0.28.0 Poly1305 work; construction trace
+stays in Cryptographer, cross-linked; implemented
+from RFC 8439 + the lab's root finder, no copied
+code. Never claim a break with fresh keys.
+
+## D134 -- Multi-message collapse model + measured abruptness
+
+N=2..8 seeded messages (32/48/37/64/53/80/29/96 B,
+unequal, pair degrees 2..6) under one reused key;
+pairwise difference vs message 1 via general root
+finder. Three counts per N (pairwise-only, root-set
+intersection, reproducing-all + clamped subset) so
+the mechanism is visible. Measured seed 2005:
+pairwise clamped survivor 1 at every N (clamp
+~2^-24/random root), reproducing-all 4 -> 1 at
+N=3, intersection 8 -> 1 at N=3, clamped 1
+throughout, cumulative 647,949 field muls, (r, s)
+exact, forgery accepted; different-key control 0
+clamped survivors at every N. Collapse is abrupt,
+not gradual, with full tags -- stated as the
+result, not smoothed over. Seeded sequence
+asserted in anchors/tests.
+
+## D135 -- Truncated tags: exact K range, scaled enumeration, pool filter
+
+Low t bits observed. Difference congruence
+P1-P2 = (u1-u2) + K*2^t (mod p) with |K| <=
+5*2^(128-t)-1 exactly (10*2^(128-t)-1 values;
+derivation in MODEL.md). Exact enumeration measured
+at scaled t=124/120/116 only, labelled scaled
+(degree-2 messages, quadratic formula; counts
+degree-independent in expectation, work per K grows
+with degree): candidates 150/2,500/41,184 unique,
+reproducing 53/1,032/16,503, clamped survivor =
+true r each time. Pool filter (262,144 seeded
+clamped r, true inserted labelled) measures
+constraint strength at t=8..20 (survivors
+1,030/63/5/1 vs pool/2^t); explicitly not a
+recovery method (real pool 2^106).
+
+## D136 -- Extrapolation labelled; packaging v0.32.0
+
+Real truncations t=96/64/32/16 by arithmetic only,
+labelled extrapolation wherever shown: spurious
+clamped ~2^(106-(N-1)t), K range 10*2^(128-t)-1,
+pick-a-candidate forgery ~1/(1+spurious) vs blind
+2^-t; hypothetical 10^9/s rate labelled. t=64:
+information pins r at N=3, enumeration needs
+~2^67.3 solves -- method infeasibility stated, no
+impossibility claim for lattice/hidden-number
+methods (not modelled). UI: multi/truncated section
+in Poly1305 attacks card (27 chunks, progress/
+cancel, tables scroll in card, JS transports root
+hexes/counts only). CLI: enigma poly1305 multi +
+stats extension (demo|encipher|attack unchanged).
+Three new anchors (213 with --hill, 210 without),
+four new tests (258 total). Version 0.32.0;
+checkpoint updated.

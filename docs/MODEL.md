@@ -2866,6 +2866,131 @@ break of XChaCha20, ChaCha20 or Poly1305 with fresh
 nonces; clamp/forgery-bound accounting is
 v0.27.0's. No constant-time claim.
 
+## Poly1305 multi-message collapse + truncated tags (v0.32.0)
+
+Boyko chose this angle (menu item after v0.31.0):
+what more reused tags buy, and what tag truncation
+costs the attacker. Forgery/measurement only, as
+before; construction trace stays in Cryptographer,
+cross-linked. Implemented in `src/poly1305.rs`
+extending the v0.28.0 general root finder; no new
+primitive, no copied code.
+
+Multi-message model: N = 2..8 seeded messages
+(lengths 32/48/37/64/53/80/29/96 bytes, unequal on
+purpose, pair degrees 3/3/4/4/5/2/6 against message
+1) under ONE reused one-time key (seed 2005, same
+key as the earlier reuse demos). Each added message
+i gives the pairwise difference equation against
+message 1 over the nine deltas, solved by
+gcd(f, x^p - x) + Cantor-Zassenhaus. Three counts
+per N: pairwise-only (pair (1,N) alone: roots /
+unique / reproducing both / clamped survivors),
+root-set intersection over pairs (1,2)..(1,N), and
+reproducing-all (pair-(1,2) candidates, s derived
+from tag 1, filtered by tags 1..N) with its clamped
+subset. Measured (seeded, asserted in anchors):
+pairwise unique 8/7/17/11/10/10/18 with exactly 1
+clamped survivor at every N; intersection
+8 -> 1 at N=3 and 1 thereafter; reproducing-all
+4 -> 1 at N=3, then 1; clamped survivors 1 at
+every N; cumulative work 647,949 field muls through
+N=8. Recovered (r, s) exact, forged tag for a new
+message identical to the true tag and accepted.
+Different-key control (messages 2..8 under another
+key): clamped survivors 0 at every N, reproducing-
+all 5 -> 0 at N=3, forgery rejected.
+Reading, stated plainly: the collapse is abrupt,
+not gradual. The clamp is a ~2^-24 filter on a
+random root (2^106 clamped values in a ~2^130
+field), so one pair already isolates r in practice;
+without the clamp, a spurious candidate reproducing
+a third full 128-bit tag it was not solved from has
+probability ~2^-128, so N=3 ends the narrowing and
+N=4..8 only confirm. Anyone expecting a smooth
+candidate-decay curve with full tags is measuring
+the wrong regime -- that regime is truncated tags.
+
+Truncated-tag model: only the low t bits of each
+tag are observed (u_i). The difference equation
+becomes a congruence P1(r) - P2(r) = (u1 - u2) +
+K*2^t (mod p), where the unknown integer K absorbs
+everything unobserved. Exact range: tag_i =
+(P_i + s) mod 2^128 gives P1 - P2 = (tag1 - tag2)
++ delta*2^128, delta in -4..4, and tag1 - tag2 =
+(u1 - u2) + h*2^t with |h| <= 2^(128-t) - 1, so
+K = h + delta*2^(128-t) satisfies |K| <=
+5*2^(128-t) - 1: exactly 10*2^(128-t) - 1 values.
+Each K is one polynomial equation; candidates are
+the union of roots, filtered by reproducing both
+truncated tags (s low bits derived from message 1;
+a root can be off by a multiple of p, i.e. 5 mod
+2^t -- the same 5k effect as full tags) and by the
+clamp. Exact enumeration is measured at SCALED
+t = 124/120/116 (labelled scaled; two 32-byte
+messages so the quadratic formula applies --
+candidate counts are degree-independent in
+expectation, work per K grows with degree under the
+general solver; square roots via the all-ones
+addition chain a^(2^128-1), 35 counted field muls):
+t=124: 159 K values, 150 roots/150 unique, 53
+reproducing both truncated, 1 clamped reproducing
+= true r, 22,250 field muls; t=120: 2,559 K,
+2,500/2,500, 1,032 reproducing, 1 clamped = true,
+358,200 muls; t=116: 40,959 K, 41,184/41,184,
+16,503 reproducing, 1 clamped = true, 5,734,484
+muls. Candidate set grows ~x16 per 4 bits removed
+(doubling per bit, as the K range dictates); the
+clamp still isolates r at scaled sizes because
+expected spurious clamped candidates ~2^(106-t)
+<< 1 there.
+Second instrument, pool filter (constraint-strength
+measurement, NOT recovery): 262,144 seeded random
+clamped r values, true r inserted by construction
+and labelled (a real pool would need 2^106
+entries), filtered by the t-bit difference
+congruence at scaled t = 8/12/16/20: pool survivors
+1,030 / 63 / 5 / 1 against expected pool/2^t =
+1,024 / 64 / 4 / 0.2. Pick-a-survivor forgery
+probability 1/(survivors incl. inserted true) is
+shown against the blind guessing baseline 2^-t;
+at pool scale the pick probability is an artefact
+of pool size, stated wherever shown.
+Extrapolation to real truncations (arithmetic,
+labelled -- not measured): expected spurious
+clamped candidates consistent with N tags truncated
+to t bits ~2^(106-(N-1)t) (each extra message
+constrains r by ~t bits against 106 bits of clamped
+entropy); K enumeration count 10*2^(128-t)-1;
+pick-a-uniform-clamped-candidate forgery
+~1/(1 + spurious) against blind guessing 2^-t.
+t=96: K range 2^35.3, spurious log2 N=2 +10,
+N=3 -86, pick forgery log2 -10.0 vs blind -96.
+t=64: K range 2^67.3 (~10^3.8 years at a
+hypothetical 10^9 enumerations/s, rate labelled
+hypothetical), spurious N=2 +42, N=3 -22, N=8 -342,
+pick -42.0 vs blind -64. t=32: K range 2^99.3,
+spurious N=2 +74, N=4 +10, N=5 -22, pick -74.0 vs
+blind -32 (blind guessing beats candidate-picking
+at N=2 -- the candidate set is that large).
+t=16: K range 2^115.3, spurious N=2 +90, N=8 -6,
+pick -90.0 vs blind -16.
+Reading: information vs computation. At t=64 three
+tags already pin r in expectation, but this
+recovery method needs ~2^67.3 polynomial solves to
+find it and the N=2 clamped candidate set itself
+has ~2^42 members: truncation defeats enumeration
+long before it defeats the information bound, and
+recovery by candidate listing is infeasible at
+t=64/32/16 for this method. No impossibility claim
+is made in general: lattice / hidden-number style
+attacks on truncated polynomial MACs are not
+modelled here and are not ruled out. Scope: reuse
+of a one-time key remains the protocol failure;
+with fresh keys nothing here applies, and truncated
+tags with fresh keys still guess at 2^-t. No
+constant-time claim.
+
 ## Puzzle game
 
 Seeded generator; difficulty 1: known rotors/rings/start, unknown
