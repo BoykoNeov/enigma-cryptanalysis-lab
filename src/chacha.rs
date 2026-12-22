@@ -151,6 +151,16 @@ fn round(s: &mut [u32; 16], r: usize) {
     }
 }
 
+/// Raw ChaCha rounds on a state, no feed-forward:
+/// the shared core HChaCha20 (src/xchacha.rs) runs,
+/// mirroring salsa::core_rounds for HSalsa20.
+pub fn core_rounds(mut state: [u32; 16], rounds: usize) -> [u32; 16] {
+    for r in 0..rounds {
+        round(&mut state, r);
+    }
+    state
+}
+
 /// Block function with a round parameter: `rounds`
 /// rounds (1..=20 in the lab; 0 is the feed-forward
 /// alone, kept as the avalanche baseline), then add the

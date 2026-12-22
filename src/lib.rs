@@ -26,6 +26,7 @@ pub mod purple;
 pub mod sigaba;
 pub mod t52;
 pub mod typex;
+pub mod xchacha;
 pub mod xsalsa;
 pub mod turingery;
 pub mod zygalski;
@@ -4661,6 +4662,164 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
             "subkey avalanche at the ideal 128/256 for both key and nonce-input bits (spot check, seeded)",
             (st.hsalsa_key_mean_bits - 128.0).abs() < 8.0
                 && (st.hsalsa_input_mean_bits - 128.0).abs() < 8.0,
+        );
+    }
+// XChaCha20/HChaCha20 anchors (v0.31.0). Boyko
+    // chose the extended-nonce pair completion;
+    // measurement/forgery only, construction traces stay
+    // in his Cryptographer repo
+    // (CRYPTOGRAPHER-OVERLAP.md). Implemented from
+    // draft-arciszewski-xchacha-03 (expired draft, NOT
+    // an RFC; widely deployed, libsodium cross-checked).
+    {
+        use xchacha as xc;
+        let h = xc::draft_hchacha_vector();
+        let aead = xc::draft_aead_vector();
+        let ks = xc::draft_stream_keystream64();
+        push(
+            "HChaCha20 + XChaCha20-Poly1305 draft vectors exact (expired draft, libsodium cross-checked)",
+            format!(
+                "draft 2.2.1 HChaCha20 subkey {}; Appendix A.1 AEAD ct {}... tag {} poly key {}; Appendix A.2 stream keystream64 {}...",
+                xc::hex(&h),
+                &xc::hex(&aead.ciphertext)[..32],
+                xc::hex(&aead.tag),
+                xc::hex(&aead.poly_key),
+                &xc::hex(&ks)[..32]
+            ),
+            "draft-arciszewski-xchacha-03 vectors exact (HChaCha20 82413b42...26d3ecdc, AEAD tag c0875924...cf49 cross-checked PyNaCl/libsodium _ietf identical); draft expired 2019, not an RFC -- deployed as specified",
+            xc::hex(&h) == xc::DRAFT_HCHACHA_OUT_HEX
+                && xc::hex(&aead.ciphertext) == xc::DRAFT_AEAD_CIPHER_HEX.replace('\n', "")
+                && xc::hex(&aead.tag) == xc::DRAFT_AEAD_TAG_HEX
+                && xc::hex(&aead.poly_key) == xc::DRAFT_AEAD_POLY_KEY_HEX
+                && xc::hex(&ks) == xc::DRAFT_STREAM_KS64_HEX.replace('\n', ""),
+        );
+        let d = xc::demo(2018, "HELLO XCHACHA THIS MESSAGE USES A FRESH NONCE");
+        let empty = xc::demo(2018, "");
+        push(
+            "XChaCha20-Poly1305 round-trip; tamper ct/tag/AAD/nonce/key reject",
+            format!(
+                "opened exact {}, sealed {} bytes (plain {} + tag 16, ct||tag); empty opened {}; tamper-ct {} tamper-tag {} tamper-AAD {} wrong-key {} wrong-nonce {} (rejected = true)",
+                d.opened_ok,
+                d.sealed.sealed.len(),
+                d.plain.len(),
+                empty.opened_ok,
+                d.tamper_ct_rejected,
+                d.tamper_tag_rejected,
+                d.tamper_aad_rejected,
+                d.wrong_key_rejected,
+                d.wrong_nonce_rejected
+            ),
+            "verify-before-decrypt under subkey/derived nonce: round-trip exact incl. empty; every tamper control rejects (AAD tamper included -- secretbox has no AAD to tamper)",
+            d.opened_ok
+                && empty.opened_ok
+                && empty.sealed.sealed.len() == 16
+                && d.tamper_ct_rejected
+                && d.tamper_tag_rejected
+                && d.tamper_aad_rejected
+                && d.wrong_key_rejected
+                && d.wrong_nonce_rejected,
+        );
+        let ru = xc::reuse_demo(2018);
+        push(
+            "XChaCha20 nonce reuse: plaintext + (r, s) recovery, forgery accepted (AAD does not save it)",
+            format!(
+                "48-byte messages + 12-byte AAD, MAC input {} bytes degree {}; known P1 recovers P2 exact {}; {} roots over delta -4..4, {} unique, {} reproducing both, {} clamped, {} survivor; r match {} s match {}; forged {:?} accepted {} opened {:?}; field muls {}",
+                ru.case.mac1.len(),
+                ru.recovery.degree,
+                ru.case.plain2_recovery_exact,
+                ru.recovery.roots_found,
+                ru.assessment.unique_roots,
+                ru.assessment.reproducing_both,
+                ru.assessment.clamped_candidates,
+                ru.assessment.survivors,
+                ru.assessment.r_matches,
+                ru.assessment.s_matches,
+                String::from_utf8_lossy(&ru.case.plain3_forged),
+                ru.assessment.forgery_accepted,
+                ru.assessment
+                    .forged_opened_plain
+                    .as_ref()
+                    .map(|v| String::from_utf8_lossy(v).into_owned())
+                    .unwrap_or_default(),
+                ru.recovery.work.fe_muls
+            ),
+            "compound reuse (subkey + derived nonce, hence keystream + Poly1305 key): general root finder on reconstructed MAC inputs recovers the one clamped survivor = true (r, s); chosen third message forged under same AAD and accepted by the real opener",
+            ru.case.plain2_recovery_exact
+                && ru.assessment.survivors == 1
+                && ru.assessment.r_matches
+                && ru.assessment.s_matches
+                && ru.assessment.forgery_accepted,
+        );
+        push(
+            "XChaCha20 fresh-nonce + partial-reuse controls: no survivor, no forgery",
+            format!(
+                "fresh nonce: known-P1 exact {}, {} roots, {} survivors, forgery {}; prefix-only reuse (same subkey {}): keystream agreement {:.3}, known-P1 exact {}, {} survivors, forgery {}; tail-only reuse (same derived nonce {}): agreement {:.3}, known-P1 exact {}, {} survivors, forgery {}",
+                ru.control_case.plain2_recovery_exact,
+                ru.control_recovery.roots_found,
+                ru.control_assessment.survivors,
+                ru.control_assessment.forgery_accepted,
+                ru.prefix_case.subkey_same,
+                ru.prefix_case.keystream_agreement,
+                ru.prefix_case.plain2_recovery_exact,
+                ru.prefix_assessment.survivors,
+                ru.prefix_assessment.forgery_accepted,
+                ru.tail_case.derived_nonce_same,
+                ru.tail_case.keystream_agreement,
+                ru.tail_case.plain2_recovery_exact,
+                ru.tail_assessment.survivors,
+                ru.tail_assessment.forgery_accepted
+            ),
+            "draft 2.1 claim measured: reusing only nonce[0..16] or only nonce[16..24] reuses neither keystream (agreement ~1/2) nor Poly1305 key (0 survivors); only the full 192-bit repeat is fatal",
+            !ru.control_case.plain2_recovery_exact
+                && ru.control_assessment.survivors == 0
+                && !ru.control_assessment.forgery_accepted
+                && ru.prefix_case.subkey_same
+                && !ru.prefix_case.poly_key_same
+                && (ru.prefix_case.keystream_agreement - 0.5).abs() < 0.1
+                && !ru.prefix_case.plain2_recovery_exact
+                && ru.prefix_assessment.survivors == 0
+                && !ru.prefix_assessment.forgery_accepted
+                && ru.tail_case.derived_nonce_same
+                && !ru.tail_case.subkey_same
+                && !ru.tail_case.poly_key_same
+                && (ru.tail_case.keystream_agreement - 0.5).abs() < 0.1
+                && !ru.tail_case.plain2_recovery_exact
+                && ru.tail_assessment.survivors == 0
+                && !ru.tail_assessment.forgery_accepted,
+        );
+        let (pxs, _) = xsalsa::collision_prob(192, 32.0);
+        let rows = xc::birthday_rows();
+        let pxc = rows
+            .iter()
+            .find(|r| r.name.starts_with("XChaCha20") && r.messages_log2 == 32.0)
+            .map(|r| r.prob)
+            .unwrap_or(0.0);
+        let st = xc::stats(2018);
+        push(
+            "Extended-nonce pair: XSalsa20 = XChaCha20 birthday; HChaCha20 avalanche; truncated subkey collision",
+            format!(
+                "at 2^32 messages 192-bit collision XSalsa20 {:.3e} = XChaCha20 {:.3e} (identical, 2^{:.1}); HChaCha20 avalanche 512 trials key bit {:.1}/256 input bit {:.1}/256 (ideal 128); 24-bit subkey-prefix collision in {} derivations (birthday expectation {:.0}), full subkeys differ {}; core diffusion (v0.29.0, core-referenced): saturation Salsa r{} vs ChaCha r{}, r3 bias {:.4} vs {:.4}, death r{} both",
+                pxs,
+                pxc,
+                pxc.log2(),
+                st.hchacha_key_mean_bits,
+                st.hchacha_input_mean_bits,
+                st.collision.trials,
+                st.collision.expected_trials,
+                st.collision.full_subkeys_differ,
+                xc::V029_SALSA_SATURATION_ROUND,
+                xc::V029_CHACHA_SATURATION_ROUND,
+                xc::V029_SALSA_R3_BIAS,
+                xc::V029_CHACHA_R3_BIAS,
+                xc::V029_BIAS_DEATH_ROUND
+            ),
+            "192-bit nonce arithmetic identical for the pair -- the difference is core diffusion (v0.29.0 measured), not nonce size; subkey avalanche at ideal; scaled-down 24-bit prefix collision at birthday scale (full 256-bit subkey ~2^128, not an attack)",
+            pxs == pxc
+                && (pxc.log2() + 129.0).abs() < 0.1
+                && (st.hchacha_key_mean_bits - 128.0).abs() < 8.0
+                && (st.hchacha_input_mean_bits - 128.0).abs() < 8.0
+                && st.collision.full_subkeys_differ
+                && (st.collision.trials as f64) < 20.0 * st.collision.expected_trials,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -10610,6 +10769,257 @@ pub fn call(input: &str) -> String {
                 }
                 // out_fields keeps one value per key; pack
                 // rows into one field for this chunk.
+                let packed = fields.drain(1..).map(|(_, v)| v).collect::<Vec<_>>().join(";");
+                fields.push(("birthday_rows".into(), packed));
+                out_fields(fields)
+            }
+        }
+"xchacha_info" | "xchacha_enc" => {
+            use xchacha as xc;
+            let seed: u64 = get("seed").parse().unwrap_or(xc::DEFAULT_SEED);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO XCHACHA THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else {
+                text
+            };
+            let d = xc::demo(seed, &text);
+            let (r, sv) = poly1305::split_key(&d.sealed.poly_key);
+            let aead = xc::draft_aead_vector();
+            let mut lines = vec![
+                format!("key={}", xc::hex(&d.key)),
+                format!("nonce={}", xc::hex(&d.nonce)),
+                format!("subkey={}", xc::hex(&d.sealed.subkey)),
+                format!("derived_nonce={}", xc::hex(&d.sealed.derived_nonce)),
+                format!("aad={}", String::from_utf8_lossy(&d.aad)),
+                format!("poly_key={}", xc::hex(&d.sealed.poly_key)),
+                format!("r={}", poly1305::fe_hex(&r)),
+                format!("s={}", xc::hex(&sv)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", xc::hex(&d.sealed.ciphertext)),
+                format!("tag={}", xc::hex(&d.sealed.tag)),
+                format!("sealed_hex={}", xc::hex(&d.sealed.sealed)),
+                format!("mac_input_hex={}", xc::hex(&d.sealed.mac_input)),
+                format!("opened_ok={}", d.opened_ok),
+                format!(
+                    "controls=tamper-ct {} tamper-tag {} tamper-AAD {} wrong-key {} wrong-nonce {} (all rejected = true)",
+                    d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected,
+                    d.wrong_key_rejected, d.wrong_nonce_rejected
+                ),
+                format!(
+                    "vector=draft-arciszewski-xchacha-03 Appendix A.1 AEAD ct {}... tag {} (exact in anchors; cross-checked PyNaCl/libsodium); HChaCha20 draft 2.2.1 subkey {}",
+                    &xc::hex(&aead.ciphertext)[..32],
+                    xc::hex(&aead.tag),
+                    xc::hex(&xc::draft_hchacha_vector())
+                ),
+            ];
+            for row in xc::variant_rows() {
+                lines.push(format!(
+                    "variant={}|{}|{}|{}|{}|{}",
+                    row.name, row.nonce, row.key, row.tag, row.framing, row.reuse
+                ));
+            }
+            for row in xc::xchacha_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", row.name, row.total, row.log10, row.note));
+            }
+            lines.join("\n")
+        }
+        "xchacha_stats" => {
+            use xchacha as xc;
+            let seed: u64 = get("seed").parse().unwrap_or(xc::DEFAULT_SEED);
+            let st = xc::stats(seed);
+            let mut lines = vec![
+                format!(
+                    "xchachastats={},{:.1},{:.1}",
+                    st.avalanche_trials, st.hchacha_key_mean_bits, st.hchacha_input_mean_bits
+                ),
+                format!(
+                    "collision={}|{}|{:.0}|{}|{}",
+                    st.collision.prefix_bits,
+                    st.collision.trials,
+                    st.collision.expected_trials,
+                    xc::hex(&st.collision.subkey_a),
+                    xc::hex(&st.collision.subkey_b)
+                ),
+                format!(
+                    "diffusion=Salsa saturation r{} bias r3 {:.4}; ChaCha saturation r{} bias r3 {:.4}; bias death r{} both (v0.29.0 measured, core-referenced)",
+                    xc::V029_SALSA_SATURATION_ROUND, xc::V029_SALSA_R3_BIAS,
+                    xc::V029_CHACHA_SATURATION_ROUND, xc::V029_CHACHA_R3_BIAS,
+                    xc::V029_BIAS_DEATH_ROUND
+                ),
+            ];
+            for row in &st.birthday {
+                lines.push(format!(
+                    "birthday={}|{}|{:.0}|{:.6e}|{:.2}",
+                    row.name, row.nonce_bits, row.messages_log2, row.prob, row.log10_prob
+                ));
+            }
+            for row in xc::variant_rows() {
+                lines.push(format!(
+                    "variant={}|{}|{}|{}|{}|{}",
+                    row.name, row.nonce, row.key, row.tag, row.framing, row.reuse
+                ));
+            }
+            for row in xc::xchacha_keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", row.name, row.total, row.log10, row.note));
+            }
+            lines.join("\n")
+        }
+        "xchacha_attack" => {
+            // Chunked: 0 reuse summary; 1..=9 delta
+            // -4..=4 root finding on reconstructed MAC
+            // inputs; 10 assessment + forgery; 11..=19
+            // fresh-nonce control deltas; 20 control
+            // assessment; 21..=28 HChaCha20 avalanche
+            // ranges (64 trials each); 29 birthday rows;
+            // 30 prefix-only partial reuse; 31 tail-only
+            // partial reuse; 32 truncated subkey
+            // collision; 33 four-variant contrast.
+            use xchacha as xc;
+            let seed: u64 = get("seed").parse().unwrap_or(xc::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk == 0 {
+                let case = xc::reuse_case(seed, xc::ReuseKind::Full);
+                out_fields(vec![
+                    ("chunk_label".into(), "XChaCha20 nonce-reuse summary".into()),
+                    ("plain1".into(), String::from_utf8_lossy(&case.plain1).into_owned()),
+                    ("plain2".into(), String::from_utf8_lossy(&case.plain2).into_owned()),
+                    ("recovered_plain2".into(), String::from_utf8_lossy(&case.recovered_plain2).into_owned()),
+                    ("plain2_exact".into(), case.plain2_recovery_exact.to_string()),
+                    ("aad".into(), String::from_utf8_lossy(&case.aad).into_owned()),
+                    ("cipher1_hex".into(), xc::hex(&case.cipher1)),
+                    ("cipher2_hex".into(), xc::hex(&case.cipher2)),
+                    ("tag1".into(), xc::hex(&case.tag1)),
+                    ("tag2".into(), xc::hex(&case.tag2)),
+                    ("mac_len".into(), case.mac1.len().to_string()),
+                    ("true_r".into(), poly1305::fe_hex(&case.true_r)),
+                ])
+            } else if (1..=9).contains(&chunk) || (11..=19).contains(&chunk) {
+                let control = chunk >= 11;
+                let delta = if control { chunk as i32 - 15 } else { chunk as i32 - 5 };
+                let kind = if control { xc::ReuseKind::Fresh } else { xc::ReuseKind::Full };
+                let case = xc::reuse_case(seed, kind);
+                let dr = poly1305::recover_general_delta(
+                    &case.mac1, &case.tag1, &case.mac2, &case.tag2, delta, seed,
+                );
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("{}delta {:+} root finding", if control { "control " } else { "" }, delta),
+                    ),
+                    ("control".into(), control.to_string()),
+                    ("delta".into(), delta.to_string()),
+                    ("degree".into(), dr.degree.to_string()),
+                    ("roots".into(), dr.candidates.len().to_string()),
+                    (
+                        "root_hexes".into(),
+                        dr.candidates.iter().map(|c| poly1305::fe_hex(&c.r)).collect::<Vec<_>>().join(","),
+                    ),
+                    ("fe_muls".into(), dr.work.fe_muls.to_string()),
+                ])
+            } else if chunk == 10 || chunk == 20 {
+                let control = chunk == 20;
+                let kind = if control { xc::ReuseKind::Fresh } else { xc::ReuseKind::Full };
+                let case = xc::reuse_case(seed, kind);
+                let hexes: Vec<String> = get("roots").split(',').filter(|h| !h.is_empty()).map(|h| h.to_string()).collect();
+                let a = xc::assess_root_hexes(&case, &hexes);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("{}assessment + forgery", if control { "control " } else { "" }),
+                    ),
+                    ("control".into(), control.to_string()),
+                    ("unique_roots".into(), a.unique_roots.to_string()),
+                    ("reproducing_both".into(), a.reproducing_both.to_string()),
+                    ("clamped".into(), a.clamped_candidates.to_string()),
+                    ("survivors".into(), a.survivors.to_string()),
+                    (
+                        "recovered_r".into(),
+                        a.recovered_r.map(|r| poly1305::fe_hex(&r)).unwrap_or_default(),
+                    ),
+                    ("true_r".into(), poly1305::fe_hex(&case.true_r)),
+                    ("r_matches".into(), a.r_matches.to_string()),
+                    ("s_matches".into(), a.s_matches.to_string()),
+                    ("forged_plain3".into(), String::from_utf8_lossy(&case.plain3_forged).into_owned()),
+                    ("forged_cipher3_hex".into(), xc::hex(&a.forged_cipher3)),
+                    (
+                        "forged_tag3".into(),
+                        a.forged_tag3.map(|t| xc::hex(&t)).unwrap_or_default(),
+                    ),
+                    ("forgery_accepted".into(), a.forgery_accepted.to_string()),
+                    (
+                        "forged_opened".into(),
+                        a.forged_opened_plain.as_ref().map(|v| String::from_utf8_lossy(v).into_owned()).unwrap_or_default(),
+                    ),
+                ])
+            } else if (21..=28).contains(&chunk) {
+                let start = (chunk - 21) * 64;
+                let (key_sum, input_sum) = xc::hchacha_avalanche_partial(seed, start, 64);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("HChaCha20 avalanche trials {}/8", chunk - 20)),
+                    ("trials".into(), "64".into()),
+                    ("key_sum".into(), key_sum.to_string()),
+                    ("input_sum".into(), input_sum.to_string()),
+                ])
+            } else if chunk == 30 || chunk == 31 {
+                let kind = if chunk == 30 { xc::ReuseKind::PrefixOnly } else { xc::ReuseKind::TailOnly };
+                let case = xc::reuse_case(seed, kind);
+                let recovery = poly1305::recover_general(&case.mac1, &case.tag1, &case.mac2, &case.tag2, seed);
+                let a = xc::assess_candidates(&case, &recovery.candidates);
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        if chunk == 30 { "prefix-only partial reuse".into() } else { "tail-only partial reuse".into() },
+                    ),
+                    ("kind".into(), format!("{:?}", kind)),
+                    ("subkey_same".into(), case.subkey_same.to_string()),
+                    ("derived_nonce_same".into(), case.derived_nonce_same.to_string()),
+                    ("poly_key_same".into(), case.poly_key_same.to_string()),
+                    ("keystream_agreement".into(), format!("{:.4}", case.keystream_agreement)),
+                    ("plain2_exact".into(), case.plain2_recovery_exact.to_string()),
+                    ("roots".into(), recovery.roots_found.to_string()),
+                    ("survivors".into(), a.survivors.to_string()),
+                    ("forgery_accepted".into(), a.forgery_accepted.to_string()),
+                    ("fe_muls".into(), recovery.work.fe_muls.to_string()),
+                ])
+            } else if chunk == 32 {
+                let c = xc::subkey_prefix_collision(seed, 24);
+                out_fields(vec![
+                    ("chunk_label".into(), "truncated subkey-prefix collision".into()),
+                    ("prefix_bits".into(), c.prefix_bits.to_string()),
+                    ("trials".into(), c.trials.to_string()),
+                    ("expected_trials".into(), format!("{:.0}", c.expected_trials)),
+                    ("subkey_a".into(), xc::hex(&c.subkey_a)),
+                    ("subkey_b".into(), xc::hex(&c.subkey_b)),
+                    ("full_subkeys_differ".into(), c.full_subkeys_differ.to_string()),
+                ])
+            } else if chunk == 33 {
+                let packed = xc::variant_rows()
+                    .iter()
+                    .map(|row| format!("{}|{}|{}|{}|{}|{}", row.name, row.nonce, row.key, row.tag, row.framing, row.reuse))
+                    .collect::<Vec<_>>()
+                    .join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "four-variant contrast".into()),
+                    ("variant_rows".into(), packed),
+                    (
+                        "diffusion".into(),
+                        format!(
+                            "Salsa saturation r{} bias r3 {:.4}; ChaCha saturation r{} bias r3 {:.4}; bias death r{} both (v0.29.0 measured, core-referenced)",
+                            xc::V029_SALSA_SATURATION_ROUND, xc::V029_SALSA_R3_BIAS,
+                            xc::V029_CHACHA_SATURATION_ROUND, xc::V029_CHACHA_R3_BIAS,
+                            xc::V029_BIAS_DEATH_ROUND
+                        ),
+                    ),
+                ])
+            } else {
+                let mut fields = vec![("chunk_label".into(), "random-nonce birthday bound".into())];
+                for row in xc::birthday_rows() {
+                    fields.push((
+                        "birthday".into(),
+                        format!("{}|{}|{:.0}|{:.6e}|{:.2}", row.name, row.nonce_bits, row.messages_log2, row.prob, row.log10_prob),
+                    ));
+                }
                 let packed = fields.drain(1..).map(|(_, v)| v).collect::<Vec<_>>().join(";");
                 fields.push(("birthday_rows".into(), packed));
                 out_fields(fields)

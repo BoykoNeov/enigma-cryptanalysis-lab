@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.30.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.31.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -175,6 +175,19 @@ fn usage() {
                                     birthday bound 64/96/192.\n  \
                                     Construction trace: Boyko's\n  \
                                     Cryptographer repo (not here)\n  \
+         enigma xchacha demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]   XChaCha20/HChaCha20\n  \
+                                    EXTENDED-NONCE angle vs\n  \
+                                    XSalsa20 (draft-arciszewski-\n  \
+                                    xchacha-03, expired draft,\n  \
+                                    not an RFC; libsodium-\n  \
+                                    deployed): reuse forgery\n  \
+                                    with AAD, partial-reuse\n  \
+                                    controls, birthday pair\n  \
+                                    equality, HChaCha20\n  \
+                                    avalanche. Construction\n  \
+                                    trace: Boyko's Cryptographer\n  \
+                                    repo (not here)\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
             --restarts N --iters N --trials N]\n  \
@@ -4397,6 +4410,88 @@ fn main() {
                     println!("boxed   {} (tag||ciphertext)", xs::hex(&d.sealed.boxed));
                     println!("test vector (exact, anchors): NaCl secretbox boxed {}... ({} bytes); subkey {} (cross-checked PyNaCl/libsodium + PyCryptodome)", &xs::hex(&nacl.boxed)[..64], nacl.boxed.len(), xs::hex(&nacl.subkey));
                     println!("run `enigma xsalsa attack` / `stats` (alias secretbox)");
+                }
+            }
+        }
+"xchacha" => {
+            use enigma::xchacha as xc;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map
+                .get("seed")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(xc::DEFAULT_SEED);
+            let head = "XChaCha20/HChaCha20 extended-nonce angle vs XSalsa20 (draft-arciszewski-xchacha-03, expired draft NOT an RFC, widely deployed in libsodium; measurement/forgery only -- construction traces are Boyko's Cryptographer repo, not duplicated here)";
+            match sub {
+                "encipher" => {
+                    let text = map
+                        .get("text")
+                        .cloned()
+                        .or_else(|| pos.get(1).cloned())
+                        .unwrap_or_else(|| {
+                            "HELLO XCHACHA THIS MESSAGE USES A FRESH NONCE".to_string()
+                        });
+                    let d = xc::demo(seed, &text);
+                    println!("{head}");
+                    println!("key {} nonce {} (192-bit, seed {seed})", xc::hex(&d.key), xc::hex(&d.nonce));
+                    println!("HChaCha20 subkey {} (key + nonce[0..16], no feed-forward, first+last row)", xc::hex(&d.sealed.subkey));
+                    println!("derived IETF nonce {} (00000000||nonce[16..24]); AAD {:?}", xc::hex(&d.sealed.derived_nonce), String::from_utf8_lossy(&d.aad));
+                    println!("Poly1305 one-time key (counter-0 block) {}", xc::hex(&d.sealed.poly_key));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", xc::hex(&d.sealed.ciphertext));
+                    println!("tag     {} (Poly1305 over AAD||pad||ct||pad||lengths)", xc::hex(&d.sealed.tag));
+                    println!("sealed  {} (ciphertext||tag; contrast secretbox tag||ciphertext)", xc::hex(&d.sealed.sealed));
+                    println!("opened exact: {}; tamper-ct rejected {}, tamper-tag {}, tamper-AAD {}, wrong-key {}, wrong-nonce {}", d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected, d.wrong_key_rejected, d.wrong_nonce_rejected);
+                }
+                "stats" => {
+                    println!("{head}");
+                    let st = xc::stats(seed);
+                    println!("HChaCha20 avalanche ({} trials, ideal 128/256): one key bit mean {:.1}, one input bit mean {:.1}", st.avalanche_trials, st.hchacha_key_mean_bits, st.hchacha_input_mean_bits);
+                    println!("truncated subkey collision (scaled-down measurement): {}-bit prefix collided in {} derivations (birthday expectation {:.0}); full subkeys differ {}; full 256-bit subkey collision ~2^128 derivations", st.collision.prefix_bits, st.collision.trials, st.collision.expected_trials, st.collision.full_subkeys_differ);
+                    println!("random-nonce collision probability 1-exp(-n(n-1)/2^(b+1)), core-computed:");
+                    for row in &st.birthday {
+                        println!("  {:<28} {:>3}-bit nonce, 2^{:.0} messages: {:.6e} (log10 {:.2})", row.name, row.nonce_bits, row.messages_log2, row.prob, row.log10_prob);
+                    }
+                    println!("XSalsa20 and XChaCha20 rows identical (both 192-bit): the pair differs in core diffusion, not nonce arithmetic -- v0.29.0 measured saturation Salsa r{} vs ChaCha r{}, r3 bias {:.4} vs {:.4}, bias death r{} both (core-referenced)", xc::V029_SALSA_SATURATION_ROUND, xc::V029_CHACHA_SATURATION_ROUND, xc::V029_SALSA_R3_BIAS, xc::V029_CHACHA_R3_BIAS, xc::V029_BIAS_DEATH_ROUND);
+                    println!("four variants in this lab:");
+                    for row in xc::variant_rows() {
+                        println!("  {}\n    nonce {}; key {}; tag {}\n    framing: {}\n    reuse: {}", row.name, row.nonce, row.key, row.tag, row.framing, row.reuse);
+                    }
+                    println!("keyspace (conventions stated)");
+                    for r in xc::xchacha_keyspace_rows() {
+                        println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
+                    }
+                }
+                "attack" => {
+                    println!("{head}");
+                    println!("nonce reuse (same key+24-byte nonce, same AAD): subkey + derived nonce repeat, so keystream AND Poly1305 key both reused; AAD is public, MAC inputs reconstructable...");
+                    let t0 = Instant::now();
+                    let ru = xc::reuse_demo(seed);
+                    println!("  P1 {}", String::from_utf8_lossy(&ru.case.plain1));
+                    println!("  P2 {}", String::from_utf8_lossy(&ru.case.plain2));
+                    println!("  known P1 recovers P2 exact: {} ({:?})", ru.case.plain2_recovery_exact, String::from_utf8_lossy(&ru.case.recovered_plain2));
+                    println!("  root finder (v0.28.0) on reconstructed MAC inputs ({} bytes): degree {}, {} roots over delta -4..4, {} unique, {} reproducing both, {} clamped, {} survivor ({} field muls)", ru.case.mac1.len(), ru.recovery.degree, ru.recovery.roots_found, ru.assessment.unique_roots, ru.assessment.reproducing_both, ru.assessment.clamped_candidates, ru.assessment.survivors, ru.recovery.work.fe_muls);
+                    println!("  recovered r {} (true {}, match {}), s match {}", ru.assessment.recovered_r.map(|r| enigma::poly1305::fe_hex(&r)).unwrap_or_default(), enigma::poly1305::fe_hex(&ru.case.true_r), ru.assessment.r_matches, ru.assessment.s_matches);
+                    println!("  forged {:?} under same AAD: cipher {} tag {}", String::from_utf8_lossy(&ru.case.plain3_forged), xc::hex(&ru.assessment.forged_cipher3), ru.assessment.forged_tag3.map(|t| xc::hex(&t)).unwrap_or_default());
+                    println!("  real opener accepted: {}, opened {:?}", ru.assessment.forgery_accepted, ru.assessment.forged_opened_plain.as_ref().map(|v| String::from_utf8_lossy(v).into_owned()).unwrap_or_default());
+                    println!("  fresh-nonce control: known-P1 exact {}, {} roots, {} survivors, forgery accepted {}", ru.control_case.plain2_recovery_exact, ru.control_recovery.roots_found, ru.control_assessment.survivors, ru.control_assessment.forgery_accepted);
+                    println!("  prefix-only reuse (same subkey {}, diff tail): keystream agreement {:.3}, known-P1 exact {}, {} survivors, forgery accepted {}", ru.prefix_case.subkey_same, ru.prefix_case.keystream_agreement, ru.prefix_case.plain2_recovery_exact, ru.prefix_assessment.survivors, ru.prefix_assessment.forgery_accepted);
+                    println!("  tail-only reuse (same derived nonce {}, diff subkey): keystream agreement {:.3}, known-P1 exact {}, {} survivors, forgery accepted {} ({:.2}s)", ru.tail_case.derived_nonce_same, ru.tail_case.keystream_agreement, ru.tail_case.plain2_recovery_exact, ru.tail_assessment.survivors, ru.tail_assessment.forgery_accepted, t0.elapsed().as_secs_f64());
+                    let st = xc::stats(seed);
+                    println!("HChaCha20 avalanche spot check ({} trials): key bit {:.1}/256, input bit {:.1}/256 (ideal 128)", st.avalanche_trials, st.hchacha_key_mean_bits, st.hchacha_input_mean_bits);
+                    for row in st.birthday.iter().filter(|r| r.messages_log2 == 32.0) {
+                        println!("birthday at 2^32 random nonces: {} ({}-bit) collision {:.6e}", row.name, row.nonce_bits, row.prob);
+                    }
+                }
+                _ => {
+                    let d = xc::demo(seed, "HELLO XCHACHA THIS MESSAGE USES A FRESH NONCE");
+                    let aead = xc::draft_aead_vector();
+                    println!("{head}");
+                    println!("key {} nonce {} (192-bit, seed {seed})", xc::hex(&d.key), xc::hex(&d.nonce));
+                    println!("HChaCha20 subkey {} (key + nonce[0..16], no feed-forward, first+last row)", xc::hex(&d.sealed.subkey));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("sealed  {} (ciphertext||tag)", xc::hex(&d.sealed.sealed));
+                    println!("draft vectors (exact, anchors): HChaCha20 2.2.1 subkey {}; AEAD Appendix A.1 ct {}... tag {} (cross-checked PyNaCl/libsodium _ietf identical)", xc::hex(&xc::draft_hchacha_vector()), &xc::hex(&aead.ciphertext)[..64], xc::hex(&aead.tag));
+                    println!("run `enigma xchacha attack` / `stats`");
                 }
             }
         }

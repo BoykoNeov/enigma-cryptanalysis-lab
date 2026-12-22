@@ -2715,6 +2715,157 @@ secretbox recovery needs nothing beyond the two
 ciphertexts (AEAD recovery needs known MAC inputs).
 No constant-time claim for the arithmetic.
 
+## XChaCha20 / HChaCha20, extended-nonce angle vs XSalsa20 (v0.31.0)
+
+Boyko chose completing the extended-nonce pair:
+XChaCha20/HChaCha20 measured the same way as
+XSalsa20 secretbox (v0.30.0). Division of labour as
+before: construction traces are his Cryptographer
+repo's topic and are not duplicated here
+(CRYPTOGRAPHER-OVERLAP.md checked); Cryptographer
+credited and cross-linked in UI/CLI/README, no code
+copied. Implemented in `src/xchacha.rs` from
+draft-arciszewski-xchacha-03 (Arciszewski,
+2018-12-18), reusing the shared ChaCha rounds
+(`chacha::core_rounds`, extracted this version, no
+second round implementation), the RFC 8439 AEAD in
+`src/poly1305.rs`, and the v0.28.0 general root
+finder.
+
+Specification status, stated plainly: the draft is
+an EXPIRED Internet-Draft (expired 2019-06-21), NOT
+an RFC; there is no authoritative RFC for XChaCha20.
+The construction is nevertheless widely deployed
+exactly as specified (libsodium
+crypto_aead_xchacha20poly1305_ietf /
+crypto_stream_xchacha20, WireGuard, Go
+chacha20poly1305.NewX, Monocypher, Tink -- the
+draft's own list). The lab implements the draft
+text and cross-checks against libsodium; where the
+draft and deployments could in principle drift, the
+draft vectors below are the anchor.
+
+Construction, exactly. HChaCha20(key, input16)
+(draft 2.2): ChaCha state, constants words 0-3, key
+words 4-11, the 16-byte input in words 12-15 (the
+counter+nonce positions; HChaCha20 has no counter);
+20 rounds; NO feed-forward addition; subkey = first
+row (words 0-3) || last row (words 12-15)
+little-endian. Contrast HSalsa20's output words
+0,5,10,15,6,7,8,9 -- whole rows here, diagonal
+there, each following its core's layout (the
+XSalsa20 paper's proof cares about the choice; the
+draft section 3 reduces XChaCha20 to HChaCha20 as a
+PRF + ChaCha20 following Bernstein's cascade proof;
+cited, not re-proved here). XChaCha20(key, nonce24)
+(draft 2.3): subkey = HChaCha20(key, nonce[0..16]),
+then IETF ChaCha20 (RFC 8439, 96-bit nonce) under
+the subkey with nonce 00000000||nonce[16..24];
+draft pseudocode starts the stream at counter 1.
+AEAD_XChaCha20_Poly1305 (draft 2): RFC 8439 2.8
+AEAD under subkey/derived nonce -- Poly1305 key
+from the counter-0 block, encryption from counter
+1, MAC over AAD||pad16||ct||pad16||LE lengths,
+framing ciphertext||tag (libsodium _ietf layout).
+Not secretbox framing: tag covers AAD + ciphertext
++ lengths and is appended, where secretbox tags
+the ciphertext only and prepends. Open verifies
+before decrypting.
+
+Vectors, all exact in anchors/tests: draft 2.2.1
+HChaCha20 (key 00..1f, input 00000009 0000004a
+00000000 31415927, subkey 82413b42...26d3ecdc);
+draft Appendix A.1/A.3.1 AEAD (key 80..9f, nonce24
+404142...5657, AAD 50515253c0c1c2c3c4c5c6c7,
+sunscreen plaintext, Poly1305 key 7b191f80...07d5,
+ciphertext bd6d179d...b52e, tag c0875924...cf49);
+draft Appendix A.2/A.3.2 stream (same key, nonce
+last byte 58, counter 1, keystream prefix
+29624b4b...; first 64 of the 304 printed bytes
+asserted). The AEAD vector and the seeded demo
+(seed 2018, AAD "HEADER-2026!") were cross-checked
+byte-identical against PyNaCl/libsodium
+crypto_aead_xchacha20poly1305_ietf_encrypt
+(ciphertext||tag); tool installed only for the
+cross-check, not a dependency. All-zero values are
+not claimed as published vectors.
+
+Measured reuse (seed 2018, two 48-byte messages --
+the same plaintexts as the secretbox case, so the
+pair is directly comparable -- same key+24-byte
+nonce, same 12-byte AAD): known P1 recovers P2
+byte-exact (keystream reuse); the tag covers the
+RFC 8439 MAC input, which the attacker
+reconstructs (AAD public, lengths visible; 80-byte
+MAC input, 5 blocks, degree 4): 15 roots over delta
+-4..4, 15 unique, 9 reproducing both tags, 1
+clamped, 1 survivor = true r (0936e15c...b37e0),
+s exact, 91,895 field muls; chosen third message
+"OPEN THE GATE AT ONCE AND LET THE CONVOY THROUGH"
+forged under the same AAD and accepted by the real
+opener. AAD does not save a reused nonce -- it
+authenticates the header, it does not re-key the
+MAC. Fresh-nonce control: known-P1 recovery fails,
+7 roots, 0 survivors, forgery rejected. Round-trip
+exact incl. empty plaintext; tamper ciphertext /
+tag / AAD, wrong key and wrong nonce all reject.
+
+Partial reuse (draft 2.1 claim, measured): reusing
+only nonce[0..16] (same subkey, tail byte +1) gives
+keystream agreement 0.469, known-P1 recovery fails,
+0 survivors, forgery rejected; reusing only
+nonce[16..24] (prefix byte +1, same derived nonce,
+different subkey) gives agreement 0.526, recovery
+fails, 0 survivors, forgery rejected. Either half
+alone reuses neither keystream nor Poly1305 key;
+only the full 192-bit repeat is fatal -- which is
+what the birthday bound prices.
+
+Birthday pair, core-computed: XSalsa20 and
+XChaCha20 both carry 192-bit nonces, so their
+random-nonce collision probabilities are identical
+(asserted equal in anchors/tests): at 2^32 messages
+both 1.469e-39 (~2^-129), vs Salsa20 64-bit 0.3935
+and ChaCha20 96-bit 1.164e-10 (~2^-33); at 2^48
+both 6.311e-30. The extended-nonce pair differs
+not in nonce arithmetic but in the core cipher:
+v0.29.0 measured, same seed/trials/samples, Salsa
+avalanche saturation round 4 vs ChaCha round 3 and
+round-3 single-bit bias 0.4963 vs 0.0577, bias
+death round 4 both (core-referenced constants in
+src/xchacha.rs, not re-measured here). HChaCha20
+subkey avalanche spot check (512 seeded trials,
+same protocol as HSalsa20): one key bit flips mean
+128.6/256 subkey bits, one input bit 128.6/256
+(ideal 128).
+
+Subkey collision, small scale: a birthday search
+over nonce prefixes under one seeded key collides
+on a truncated 24-bit HChaCha20 subkey prefix in
+6,318 derivations (birthday expectation ~5,134;
+full subkeys differ, prefixes agree). Scaled-down
+measurement validating the arithmetic: the full
+256-bit subkey puts the same event at ~2^128
+derivations. Not a subkey attack; related-nonce
+security beyond this is the draft section 3 PRF
+reduction, cited.
+
+Four variants side by side (core table): Salsa20
+stream 64-bit nonce, no tag; ChaCha20-Poly1305
+(RFC 8439) 96-bit nonce, tag appended, MAC over
+AAD||pad||ct||pad||lengths; XSalsa20-Poly1305
+secretbox (NaCl) 192-bit via HSalsa20, tag
+prepended, MAC over ciphertext only, Poly1305 key
+= keystream 0..32, encryption offset 32;
+XChaCha20-Poly1305 (draft) 192-bit via HChaCha20,
+tag appended, RFC 8439 MAC input under
+subkey/derived nonce. All 256-bit key, 128-bit tag
+where present, compound reuse failure where a tag
+exists. Scope: reuse is a protocol failure, not a
+break of XChaCha20, ChaCha20 or Poly1305 with fresh
+nonces; clamp/forgery-bound accounting is
+v0.27.0's. No constant-time claim.
+
 ## Puzzle game
 
 Seeded generator; difficulty 1: known rotors/rings/start, unknown

@@ -1716,3 +1716,88 @@ demo|encipher|attack|stats, alias secretbox. Six
 new anchors (205 with --hill, 202 without), eight
 new tests (244 total). Version 0.30.0; checkpoint
 updated.
+
+## D129 -- XChaCha20/HChaCha20 chosen; draft status stated
+
+Boyko chose the XChaCha20/HChaCha20 extended-nonce
+angle vs XSalsa20 (measurement/forgery only),
+completing the pair begun in v0.30.0. Overlap rule
+rechecked (CRYPTOGRAPHER-OVERLAP.md): construction
+traces stay in his Cryptographer repo; lab =
+measurement/forgery, cross-linked, implemented from
+draft-arciszewski-xchacha-03 text, no copied code.
+Specification status stated everywhere it matters:
+expired Internet-Draft (2018, expired 2019-06-21),
+NOT an RFC, no authoritative RFC exists; widely
+deployed as specified (libsodium, WireGuard, Go,
+Monocypher, Tink). Draft vectors are the anchor;
+libsodium is the cross-check.
+
+## D130 -- HChaCha20/XChaCha20/AEAD model + provenance
+
+`src/xchacha.rs`: HChaCha20 exact per draft 2.2
+(constants 0-3, key 4-11, input 12-15, 20 shared
+ChaCha rounds via new chacha::core_rounds, no
+feed-forward, output first row || last row);
+XChaCha20 subkey from nonce[0..16], IETF ChaCha20
+nonce 00000000||nonce[16..24]; AEAD = RFC 8439 2.8
+under subkey/derived nonce (poly1305::aead_seal/
+open reused, ciphertext||tag framing, AAD in MAC
+input -- deliberately contrasted with secretbox
+tag||ciphertext, ciphertext-only MAC). Draft
+vectors exact: 2.2.1 HChaCha20 subkey
+82413b42...26d3ecdc, Appendix A.1 AEAD ct
+bd6d179d...b52e tag c0875924...cf49 Poly1305 key
+7b191f80...07d5, Appendix A.2 stream keystream
+prefix 29624b4b... (64 of 304 bytes asserted).
+AEAD vector + seeded demo cross-checked
+byte-identical PyNaCl/libsodium
+crypto_aead_xchacha20poly1305_ietf_encrypt;
+installed only for cross-check. Verify before
+decrypt; empty message handled; tamper AAD added
+to the control set.
+
+## D131 -- Reuse forgery, partial reuse, birthday pair
+
+Seed 2018, 48-byte messages (same plaintexts as
+secretbox case) + 12-byte AAD, 80-byte MAC input,
+degree 4: known P1 recovers P2 exact; root finder
+on reconstructed MAC inputs 15 roots/15 unique/9
+reproducing both/1 clamped/1 survivor = true
+(r, s), 91,895 field muls; forged third message
+under same AAD accepted by real opener (AAD does
+not save reuse). Fresh-nonce control 7 roots/0
+survivors/rejected. Partial reuse measured (draft
+2.1): prefix-only (same subkey) keystream agreement
+0.469, tail-only (same derived nonce) 0.526, both
+known-P1 fails, 0 survivors, forgery rejected --
+either half alone safe. Birthday extended:
+XSalsa20 = XChaCha20 192-bit identical asserted
+(2^32 messages 1.469e-39 ~2^-129; 64-bit 0.3935,
+96-bit 1.164e-10); pair difference is core
+diffusion, v0.29.0 numbers core-referenced
+(saturation Salsa r4/ChaCha r3, r3 bias
+0.4963/0.0577, death r4 both), not re-measured.
+HChaCha20 avalanche 512 trials 128.6/128.6 per
+256. Truncated 24-bit subkey-prefix collision
+6,318 derivations vs ~5,134 expectation, labelled
+scaled-down arithmetic check (full subkey ~2^128),
+draft section 3 PRF reduction cited for
+related-nonce security. Four-variant contrast
+table (Salsa20 stream / ChaCha20-Poly1305 /
+XSalsa20-Poly1305 / XChaCha20-Poly1305) from core.
+
+## D132 -- Packaging v0.31.0
+
+UI: XChaCha20 card in Electronic tab next to
+XSalsa20 secretbox (seal + birthday-pair/four-
+variant contrast + 34-chunk reuse-forgery attack
+with progress/cancel: per-delta root finding +
+control + avalanche ranges + birthday + partial-
+reuse controls + subkey-prefix collision +
+contrast; JS transports root hexes only, tables
+scroll inside card, Cryptographer cross-link).
+CLI: enigma xchacha demo|encipher|attack|stats.
+Five new anchors (210 with --hill, 207 without),
+ten new tests (254 total). Version 0.31.0;
+checkpoint updated.

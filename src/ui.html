@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD &middot; XSalsa20 secretbox reuse forgery &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -166,7 +166,7 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="fialka">Fialka M-125</button>
 <button data-tab="postwar">Nema / KL-7</button>
 <button data-tab="origins">Kryha / Hebern</button>
-<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox</button>
+<button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
 <button data-tab="puzzle">Puzzle game</button></nav>
 <main><div id="validateOut"></div>
@@ -1482,6 +1482,26 @@ input[type=range]{accent-color:var(--accent)}
 <div class="progress"><div id="xsalsaAttackBar"></div></div>
 <div class="status" id="xsalsaAttackStatus">30 chunks: reuse summary + 9 delta root findings + assessment/forgery + fresh-nonce control (9 + assessment) + 8 HSalsa20 avalanche ranges + birthday bound.</div>
 <div id="xsalsaAttackOut"></div>
+</div>
+
+<div class="card"><h2>XChaCha20 / HChaCha20 &mdash; extended-nonce angle vs XSalsa20</h2>
+<p><b>Division of labour, stated plainly:</b> construction traces of modern primitives live in Boyko's <a href="https://github.com/BoykoNeov/Cryptographer">Cryptographer</a> repo and are deliberately <b>not duplicated here</b>; this card completes the extended-nonce pair (XSalsa20 secretbox above) with the lab's forgery/measurement angle. <b>Specification status:</b> XChaCha20 is defined by <span class="mono">draft-arciszewski-xchacha-03</span> (2018), an <b>expired Internet-Draft, not an RFC</b> &mdash; but widely deployed exactly as specified (libsodium <span class="mono">crypto_aead_xchacha20poly1305_ietf</span>, WireGuard, Go). <b>HChaCha20</b> runs the 20 ChaCha rounds on a state with the key in words 4&ndash;11 and the first 16 nonce bytes in words 12&ndash;15 (no counter), with <b>no feed-forward addition</b>, and outputs the <b>first row || last row</b> as a 256-bit subkey (contrast HSalsa20's diagonal words 0,5,10,15,6,7,8,9); <b>XChaCha20</b> is then IETF ChaCha20 under that subkey with nonce <span class="mono">00000000 || nonce[16..24]</span> &mdash; a <b>192-bit nonce</b>. The AEAD is RFC 8439 &sect;2.8 under the subkey/derived nonce: Poly1305 key from the counter-0 block, MAC over <b>AAD || pad16 || ciphertext || pad16 || lengths</b>, framing <span class="mono">ciphertext || tag</span> &mdash; unlike secretbox's tag-over-ciphertext-only, prepended. Anchored to the draft's published vectors (HChaCha20 &sect;2.2.1 subkey <span class="mono">82413b42&hellip;26d3ecdc</span>; AEAD Appendix A.1 tag <span class="mono">c0875924&hellip;0acf49</span> &mdash; exact in the validation suite, cross-checked PyNaCl/libsodium identical).</p>
+<div class="row">
+<div><label>Seed (key+nonce)</label><input type="number" id="xchachaSeed" value="2018" style="width:90px"></div>
+<div><label>Message</label><input type="text" id="xchachaText" value="HELLO XCHACHA THIS MESSAGE USES A FRESH NONCE" style="width:300px"></div>
+<button class="act" id="xchachaEncBtn">Seal (AEAD, AAD HEADER-2026!)</button>
+<button class="ghost" id="xchachaStatsBtn">Birthday pair + four variants</button></div>
+<div class="status" id="xchachaStatus">Seal a message (fresh 192-bit nonce: tamper controls incl. AAD must all reject), or load the birthday table (XSalsa20 and XChaCha20 rows identical) and the four-variant contrast. For construction traces, see Cryptographer.</div>
+<div id="xchachaInfo"></div>
+<div id="xchachaStatsOut"></div>
+<h3>Nonce-reuse forgery, partial-reuse controls + why 192 bits (chunked)</h3>
+<p>Scope, stated plainly. Reusing one (key, 24-byte nonce) pair repeats the subkey <i>and</i> the derived nonce, so <b>both</b> the ChaCha20 keystream and the Poly1305 one-time key are reused &mdash; the compound failure again, but through AEAD framing: the tag covers the RFC 8439 MAC input, which the attacker reconstructs (AAD is public, lengths visible), so the general root finder (v0.28.0) recovers <span class="mono">r</span> from the two 80-byte MAC inputs (48-byte messages + 12-byte AAD, degree 4), <span class="mono">s</span> follows, and a chosen third message is forged under the same AAD and handed to the real opener. <b>AAD does not save a reused nonce.</b> Controls: a fresh nonce, and <b>partial reuse</b> &mdash; only <span class="mono">nonce[0..16]</span> repeated (same subkey, different tail) or only <span class="mono">nonce[16..24]</span> (different subkey, same derived nonce) &mdash; must each give keystream agreement ~1/2 and 0 survivors (the draft &sect;2.1 claim, measured). Then the birthday arithmetic: XSalsa20 and XChaCha20 both carry 192-bit nonces, so their collision probabilities are <b>identical</b> (~2<sup>&minus;129</sup> at 2<sup>32</sup> messages, vs 64-bit ~0.39 and 96-bit ~2<sup>&minus;33</sup>) &mdash; the pair differs in core diffusion, not nonce size (v0.29.0 measured: avalanche saturation Salsa round 4 vs ChaCha round 3, round-3 bias 0.4963 vs 0.0577, bias death round 4 both; core-referenced, not re-measured). Plus an HChaCha20 avalanche spot check (512 trials, ideal 128/256) and a scaled-down 24-bit subkey-prefix birthday collision (full 256-bit subkey ~2<sup>128</sup> derivations &mdash; arithmetic check, not an attack). Reuse is a protocol failure, not a break with fresh nonces. Chunked with progress and cancel throughout (wide tables scroll inside the card).</p>
+<div class="row">
+<button class="act" id="xchachaAttackBtn">Run XChaCha20 reuse forgery</button>
+<button class="ghost" id="xchachaAttackCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="xchachaAttackBar"></div></div>
+<div class="status" id="xchachaAttackStatus">34 chunks: reuse summary + 9 delta root findings + assessment/forgery + fresh-nonce control (9 + assessment) + 8 HChaCha20 avalanche ranges + birthday bound + prefix/tail partial-reuse controls + subkey-prefix collision + four-variant contrast.</div>
+<div id="xchachaAttackOut"></div>
 </div>
 </section>
 <section class="tab" id="tab-history">
@@ -5397,7 +5417,7 @@ elRenderRegs(null,null,null);
 // Mass-market A5/1 + E0 (v0.23.0): documented/leaked
 // algorithms, published vectors; all numbers from the
 // core via a51_*/e0_* ops, attacks chunked finely.
-let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false,xsalsacancel:false};
+let mm={a51cancel:false,e0cancel:false,a52cancel:false,c128cancel:false,chachacancel:false,salsacancel:false,polycancel:false,xsalsacancel:false,xchachacancel:false};
 function mmRegCells(state,n,taps,mark){
   let cells="";
   for(let b=0;b<n;b++){
@@ -6260,6 +6280,162 @@ $("xsalsaAttackBtn").onclick=async()=>{
   $("xsalsaAttackOut").innerHTML=html;
   $("xsalsaAttackStatus").textContent=mm.xsalsacancel?"Measurements cancelled (partial results above).":"Secretbox reuse forgery complete: forgery accepted, control rejected.";
   $("xsalsaAttackBtn").disabled=false; $("xsalsaAttackCancel").disabled=true;
+};
+
+// XChaCha20/HChaCha20 (v0.31.0): extended-nonce
+// measurement/forgery angle only; construction trace
+// lives in Boyko's Cryptographer repo, not here. All
+// numbers from the core via xchacha_* ops; JS
+// transports root hexes only.
+function xchachaVariantTable(rows){
+  let html="<h3>Four variants side by side</h3><div class='gscroll'><table><tr><th>Construction</th><th>Nonce</th><th>Key</th><th>Tag</th><th>Framing</th><th>Reuse</th></tr>";
+  for(const row of rows){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='small'>"+q[1]+"</td><td class='small'>"+q[2]+"</td><td class='small'>"+q[3]+"</td><td class='small'>"+q[4]+"</td><td class='small'>"+q[5]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+function xchachaKsTable(r){
+  let html="<h3>Keyspace</h3><div class='gscroll'><table><tr><th>Component</th><th>Total</th><th>log10</th><th>Note</th></tr>";
+  for(const row of lzMulti(r,"ks")){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td class='mono small'>"+q[1]+"</td><td>"+q[2]+"</td><td class='small'>"+q[3]+"</td></tr>";
+  }
+  return html+"</table></div>";
+}
+function xchachaBirthdayTable(rows){
+  let html="<h3>Random-nonce collision probability 1-exp(-n(n-1)/2<sup>b+1</sup>) (core-computed)</h3><div class='gscroll'><table><tr><th>Nonce</th><th>Bits</th><th>Messages</th><th>Collision prob.</th><th>log10</th></tr>";
+  for(const row of rows){
+    const q=row.split("|");
+    html+="<tr><td>"+q[0]+"</td><td>"+q[1]+"</td><td>2<sup>"+q[2]+"</sup></td><td class='mono small'>"+q[3]+"</td><td>"+q[4]+"</td></tr>";
+  }
+  return html+"</table></div><p class='small muted'>XSalsa20 and XChaCha20 rows are identical (both 192-bit, ~2<sup>-129</sup> at 2<sup>32</sup> messages): the extended-nonce pair differs in core diffusion, not nonce arithmetic -- v0.29.0 measured avalanche saturation Salsa round 4 vs ChaCha round 3, round-3 bias 0.4963 vs 0.0577, bias death round 4 both (core-referenced).</p>";
+}
+$("xchachaEncBtn").onclick=async()=>{
+  const r=await core({op:"xchacha_enc",seed:+$("xchachaSeed").value||2018,text:$("xchachaText").value});
+  $("xchachaInfo").innerHTML="<div class='gscroll'><table>"+
+    "<tr><td>Key (256-bit)</td><td class='mono small'>"+r.key+"</td></tr>"+
+    "<tr><td>Nonce (192-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
+    "<tr><td>HChaCha20 subkey</td><td class='mono small'>"+r.subkey+"</td></tr>"+
+    "<tr><td>Derived IETF nonce</td><td class='mono small'>"+r.derived_nonce+" (00000000||nonce[16..24])</td></tr>"+
+    "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
+    "<tr><td>Poly1305 one-time key (counter-0 block)</td><td class='mono small'>"+r.poly_key+"<br>r "+r.r+" / s "+r.s+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Ciphertext (from counter 1)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
+    "<tr><td>Tag (over AAD||pad||ct||pad||lengths)</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
+    "<tr><td>Sealed (ciphertext||tag)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
+    "<tr><td>MAC input</td><td class='mono small'>"+r.mac_input_hex+"</td></tr>"+
+    "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
+    "<tr><td>Controls</td><td class='small'>"+r.controls+"</td></tr>"+
+    "<tr><td>Draft vectors</td><td class='mono small'>"+r.vector+"</td></tr></table></div>"+
+    xchachaVariantTable(lzMulti(r,"variant"))+xchachaKsTable(r)+
+    "<p class='small muted'>Verify-before-decrypt: every tamper control rejects, AAD included. Construction trace in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>";
+  $("xchachaStatus").textContent="Sealed and opened in the core; draft vectors above are exact in the validation anchors.";
+};
+$("xchachaStatsBtn").onclick=async()=>{
+  $("xchachaStatus").textContent="Computing HChaCha20 avalanche, birthday pair and four-variant contrast in the core…";
+  const r=await core({op:"xchacha_stats",seed:+$("xchachaSeed").value||2018});
+  const q=r.xchachastats.split(",");
+  const c=r.collision.split("|");
+  $("xchachaStatsOut").innerHTML="<h3>HChaCha20 subkey avalanche spot check</h3><div class='gscroll'><table><tr><th>Trials</th><th>One key bit: mean flipped /256</th><th>One input bit: mean flipped /256</th><th>Ideal</th></tr>"+
+    "<tr><td>"+q[0]+"</td><td><b>"+q[1]+"</b></td><td><b>"+q[2]+"</b></td><td>128</td></tr></table></div>"+
+    "<p class='small'>Truncated subkey collision (scaled-down birthday measurement): "+c[0]+"-bit HChaCha20 subkey prefix collided in <b>"+c[1]+"</b> derivations (birthday expectation "+c[2]+"); full subkeys differ, prefixes agree. The full 256-bit subkey puts the same event at ~2<sup>128</sup> derivations -- arithmetic check, not an attack.</p>"+
+    "<p class='small muted'>Core diffusion, v0.29.0 measured (core-referenced): "+r.diffusion+"</p>"+
+    xchachaBirthdayTable(lzMulti(r,"birthday"))+xchachaVariantTable(lzMulti(r,"variant"))+xchachaKsTable(r);
+  $("xchachaStatus").textContent="Birthday pair and contrast loaded from the core.";
+};
+$("xchachaAttackCancel").onclick=()=>{mm.xchachacancel=true;};
+$("xchachaAttackBtn").onclick=async()=>{
+  mm.xchachacancel=false;
+  $("xchachaAttackBtn").disabled=true; $("xchachaAttackCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const totalChunks=34; let done=0;
+  const progress=label=>{
+    done++;
+    $("xchachaAttackBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("xchachaAttackStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  const seed=+$("xchachaSeed").value||2018;
+  let html="";
+  if(!mm.xchachacancel){
+    const r=await core({op:"xchacha_attack",seed:seed,chunk:0});
+    progress("XChaCha20 nonce-reuse summary");
+    html+="<h3>Nonce reuse: subkey + derived nonce repeat, keystream + Poly1305 key both reused</h3><div class='gscroll'><table>"+
+      "<tr><td>P1 / P2 (same key+nonce+AAD "+r.aad+", 48 bytes)</td><td class='mono small'>"+r.plain1+"<br>"+r.plain2+"</td></tr>"+
+      "<tr><td>Keystream reuse</td><td>known P1 recovers P2 <b class='mono'>"+r.recovered_plain2+"</b> exact <b>"+r.plain2_exact+"</b></td></tr>"+
+      "<tr><td>Ciphertexts + tags (MAC input "+r.mac_len+" bytes, reconstructed by attacker)</td><td class='mono small'>C1 "+r.cipher1_hex+"<br>tag1 "+r.tag1+"<br>C2 "+r.cipher2_hex+"<br>tag2 "+r.tag2+"</td></tr></table></div>";
+    await tick();
+  }
+  for(const control of [0,1]){
+    if(mm.xchachacancel) break;
+    let hexes=[], rootsFound=0, feMuls=0, degree="";
+    const first=control?11:1;
+    for(let chunk=first;chunk<first+9&&!mm.xchachacancel;chunk++){
+      const r=await core({op:"xchacha_attack",seed:seed,chunk:chunk});
+      rootsFound+=+r.roots; feMuls+=+r.fe_muls; degree=r.degree;
+      if(r.root_hexes) hexes=hexes.concat(r.root_hexes.split(",").filter(x=>x));
+      progress((control?"control ":"")+"delta "+r.delta+" root finding");
+      await tick();
+    }
+    if(mm.xchachacancel) break;
+    const a=await core({op:"xchacha_attack",seed:seed,chunk:control?20:10,roots:hexes.join(",")});
+    progress((control?"control ":"")+"assessment + forgery");
+    html+="<h3>"+(control?"Fresh-nonce control":"Poly1305 key reuse: recover (r, s), forge a third message under the same AAD")+"</h3><div class='gscroll'><table>"+
+      "<tr><td>Root finding on MAC inputs (degree "+degree+")</td><td>"+rootsFound+" roots over delta -4..4, "+a.unique_roots+" unique ("+a.reproducing_both+" reproducing both), "+a.clamped+" clamped, <b>"+a.survivors+" survivor(s)</b>; "+feMuls.toLocaleString()+" field muls (core-counted)</td></tr>"+
+      "<tr><td>Recovered r</td><td class='mono small'>"+(a.recovered_r||"(none)")+"<br>true r "+a.true_r+" &mdash; match <b>"+a.r_matches+"</b>, s match <b>"+a.s_matches+"</b></td></tr>"+
+      "<tr><td>Forged third message</td><td class='mono small'>"+a.forged_plain3+"<br>cipher "+a.forged_cipher3_hex+"<br>tag "+(a.forged_tag3||"(none)")+"</td></tr>"+
+      "<tr><td>Real opener</td><td>accepted <b>"+a.forgery_accepted+"</b>"+(a.forged_opened?", opened <b class='mono'>"+a.forged_opened+"</b>":"")+"</td></tr></table></div>"+
+      (control?"<p class='small muted'>Fresh nonce: roots of the difference equation exist, but none is a clamped survivor -- no forgery. Reuse is the protocol failure, not the cipher.</p>":"<p class='small muted'>One nonce repeat breaks confidentiality and integrity together; AAD is public, so AEAD framing does not save it -- the attacker needs the two sealed messages, the AAD, and one known plaintext.</p>");
+    $("xchachaAttackOut").innerHTML=html;
+    await tick();
+  }
+  let avTrials=0, avKey=0, avInput=0;
+  for(let chunk=21;chunk<=28&&!mm.xchachacancel;chunk++){
+    const r=await core({op:"xchacha_attack",seed:seed,chunk:chunk});
+    avTrials+=+r.trials; avKey+=+r.key_sum; avInput+=+r.input_sum;
+    progress("HChaCha20 avalanche trials "+(chunk-20)+"/8");
+    await tick();
+  }
+  if(avTrials){
+    html+="<h3>HChaCha20 subkey avalanche ("+avTrials+" trials, ideal 128/256)</h3><div class='gscroll'><table><tr><th>One key bit flipped</th><th>One input bit flipped</th></tr>"+
+      "<tr><td><b>"+(avKey/avTrials).toFixed(1)+"</b> mean subkey bits</td><td><b>"+(avInput/avTrials).toFixed(1)+"</b> mean subkey bits</td></tr></table></div>";
+  }
+  if(!mm.xchachacancel){
+    const r=await core({op:"xchacha_attack",seed:seed,chunk:29});
+    progress("random-nonce birthday bound");
+    html+=xchachaBirthdayTable((r.birthday_rows||"").split(";").filter(x=>x));
+    await tick();
+  }
+  for(const chunk of [30,31]){
+    if(mm.xchachacancel) break;
+    const r=await core({op:"xchacha_attack",seed:seed,chunk:chunk});
+    progress(chunk===30?"prefix-only partial reuse":"tail-only partial reuse");
+    html+="<h3>"+(chunk===30?"Partial reuse: only nonce[0..16] repeated (same subkey)":"Partial reuse: only nonce[16..24] repeated (same derived nonce)")+"</h3><div class='gscroll'><table>"+
+      "<tr><td>What repeats</td><td>subkey same <b>"+r.subkey_same+"</b>, derived nonce same <b>"+r.derived_nonce_same+"</b>, Poly1305 key same <b>"+r.poly_key_same+"</b></td></tr>"+
+      "<tr><td>Keystream</td><td>agreement <b>"+r.keystream_agreement+"</b> (~1/2 = unrelated); known-P1 recovery exact <b>"+r.plain2_exact+"</b></td></tr>"+
+      "<tr><td>Root finder on MAC inputs</td><td>"+r.roots+" roots, <b>"+r.survivors+" survivor(s)</b>, forgery accepted <b>"+r.forgery_accepted+"</b>; "+(+r.fe_muls).toLocaleString()+" field muls</td></tr></table></div>"+
+      "<p class='small muted'>Either half alone is safe (draft section 2.1, measured): only the full 192-bit repeat is fatal, which is what the birthday bound prices.</p>";
+    $("xchachaAttackOut").innerHTML=html;
+    await tick();
+  }
+  if(!mm.xchachacancel){
+    const r=await core({op:"xchacha_attack",seed:seed,chunk:32});
+    progress("truncated subkey-prefix collision");
+    html+="<h3>Subkey collision, scaled down ("+r.prefix_bits+"-bit prefix)</h3><p class='small'>Birthday search over nonce prefixes: prefix collided in <b>"+r.trials+"</b> derivations (expectation "+r.expected_trials+"); full subkeys differ <b>"+r.full_subkeys_differ+"</b>. At the full 256-bit subkey the same event needs ~2<sup>128</sup> derivations -- this validates the arithmetic, it is not a subkey attack.</p><div class='gscroll'><table>"+
+      "<tr><td>Subkey A</td><td class='mono small'>"+r.subkey_a+"</td></tr>"+
+      "<tr><td>Subkey B</td><td class='mono small'>"+r.subkey_b+"</td></tr></table></div>";
+    await tick();
+  }
+  if(!mm.xchachacancel){
+    const r=await core({op:"xchacha_attack",seed:seed,chunk:33});
+    progress("four-variant contrast");
+    html+=xchachaVariantTable((r.variant_rows||"").split("\u001e").filter(x=>x))+
+      "<p class='small muted'>Core diffusion, v0.29.0 measured (core-referenced): "+r.diffusion+"</p>";
+  }
+  $("xchachaAttackBar").style.width=mm.xchachacancel?"0%":"100%";
+  $("xchachaAttackOut").innerHTML=html;
+  $("xchachaAttackStatus").textContent=mm.xchachacancel?"Measurements cancelled (partial results above).":"XChaCha20 reuse forgery complete: forgery accepted, fresh-nonce and partial-reuse controls rejected.";
+  $("xchachaAttackBtn").disabled=false; $("xchachaAttackCancel").disabled=true;
 };
 
 // boot

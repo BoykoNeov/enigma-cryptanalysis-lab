@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.30.0
+# Enigma + Cryptanalysis Lab v0.31.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -138,7 +138,19 @@ with a forged third message accepted, fresh-nonce
 control 0 survivors; random-nonce birthday bound
 core-computed: at 2^32 messages collision 0.3935
 for Salsa20's 64-bit nonce vs ~2^-129 for XSalsa20's
-192-bit -- why HSalsa20 exists) -- construction traces are
+192-bit -- why HSalsa20 exists), and XChaCha20/
+HChaCha20 measured from the extended-nonce angle
+only, completing the pair (draft-arciszewski-
+xchacha-03 vectors exact -- an expired Internet-
+Draft, not an RFC, but widely deployed in
+libsodium and cross-checked against it; nonce
+reuse recovering the other plaintext and (r, s)
+from reconstructed MAC inputs with a forged third
+message accepted under the same AAD, fresh-nonce
+and partial-reuse controls 0 survivors, XSalsa20
+and XChaCha20 birthday rows identical at 192 bits
+-- the pair differs in core diffusion, not nonce
+arithmetic) -- construction traces are
 deliberately not duplicated here: that is
 [Boyko's Cryptographer repo](https://github.com/BoykoNeov/Cryptographer),
 the modern-crypto trace explorer this lab cross-links
@@ -328,6 +340,19 @@ enigma xsalsa demo|encipher|attack|stats
                                birthday bound 64/96/192.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
+enigma xchacha demo|encipher|attack|stats
+    [--seed N --text TEXT]   XChaCha20/HChaCha20
+                               EXTENDED-NONCE angle vs
+                               XSalsa20 (draft-arciszewski-
+                               xchacha-03, expired draft,
+                               not an RFC; libsodium-
+                               deployed): reuse forgery
+                               with AAD, partial-reuse
+                               controls, birthday pair
+                               equality, HChaCha20
+                               avalanche. Construction
+                               trace: Boyko's Cryptographer
+                               repo (not here)
 enigma fialka demo|encipher|attack|stats|steptable
     [--seed N --len N --text TEXT --fixed
      --series 3k|6k|lab
@@ -593,6 +618,24 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   avalanche, AEAD contrast table). Construction trace
   deliberately absent: see
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
+- `src/xchacha.rs` -- XChaCha20/HChaCha20
+  extended-nonce angle only (draft-arciszewski-
+  xchacha-03 implemented from the draft text --
+  expired draft, not an RFC, stated plainly;
+  draft HChaCha20/AEAD/stream vectors exact and
+  PyNaCl/libsodium cross-checked; HChaCha20 subkey
+  first+last row, derived nonce 00000000||
+  nonce[16..24], RFC 8439 AEAD framing
+  ciphertext||tag contrasted with secretbox;
+  nonce-reuse plaintext + (r, s) recovery from
+  reconstructed MAC inputs + forged message
+  accepted under same AAD, fresh-nonce and
+  prefix/tail partial-reuse controls, birthday
+  pair equality with XSalsa20, HChaCha20
+  avalanche, truncated subkey-prefix collision,
+  four-variant contrast table). Construction trace
+  deliberately absent: see
+  [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -622,7 +665,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
   hinge, birthday and enumeration attacks, ChaCha
@@ -631,7 +674,10 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   seal + bound/contrast panels, chunked key-reuse /
   compound-break / tag-guessing attacks, secretbox
   seal + birthday/AEAD-contrast panels, 30-chunk
-  reuse-forgery attack, cross-link
+  reuse-forgery attack, XChaCha20 seal +
+  birthday-pair/four-variant panels, 34-chunk
+  reuse-forgery attack with partial-reuse
+  controls, cross-link
   to Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
@@ -639,7 +685,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 205/205 anchors (202/202 without), including the published vector
+`enigma validate --hill`: 210/210 anchors (207/207 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1066,6 +1112,33 @@ key bit 128.2/256, input bit 128.4/256. Provenance:
 implemented from Bernstein's XSalsa20 paper +
 Cryptography in NaCl; construction trace stays in
 Boyko's Cryptographer repo -- cross-linked instead.
+XChaCha20 anchors (v0.31.0, extended-nonce angle
+only): draft-arciszewski-xchacha-03 vectors exact
+(HChaCha20 2.2.1 subkey 82413b42...26d3ecdc;
+AEAD Appendix A.1 ciphertext bd6d179d...b52e, tag
+c0875924...cf49, Poly1305 key 7b191f80...07d5;
+stream Appendix A.2 keystream prefix 29624b4b...;
+expired draft, not an RFC -- widely deployed,
+AEAD vector and seeded demo cross-checked
+byte-identical PyNaCl/libsodium _ietf); round-trip
+exact incl. empty, tamper ciphertext/tag/AAD and
+wrong key/nonce rejected; nonce reuse at 48 bytes
++ 12-byte AAD (80-byte MAC input, degree 4): known
+P1 recovers P2 exact, root finder on reconstructed
+MAC inputs 15 roots/15 unique/9 reproducing both/1
+clamped survivor = true (r, s), forged third
+message accepted under the same AAD, fresh-nonce
+control 7 roots/0 survivors/rejected, partial
+reuse prefix-only agreement 0.469 / tail-only
+0.526, both 0 survivors; birthday XSalsa20 =
+XChaCha20 identical at 192 bits (2^32 messages
+1.469e-39, ~2^-129), HChaCha20 avalanche 512
+trials 128.6/128.6 per 256, truncated 24-bit
+subkey-prefix collision 6,318 derivations
+(expectation ~5,134, scaled-down check). Provenance:
+implemented from the draft text; construction
+trace stays in Boyko's Cryptographer repo --
+cross-linked instead.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.
