@@ -205,6 +205,19 @@ fn usage() {
                                     synthetic tag; reuse =\n  \
                                     equality leak within\n  \
                                     section 9 bounds (measured)\n  \
+         enigma gcm demo|encipher|attack|stats\n  \
+           [--seed N --text TEXT]   (alias aes-gcm)\n  \
+                                    AES-128-GCM (SP 800-38D,\n  \
+                                    96-bit nonce) FORBIDDEN\n  \
+                                    ATTACK angle (Joux 2006):\n  \
+                                    nonce reuse = two-time pad\n  \
+                                    + GHASH key H recovered by\n  \
+                                    GF(2^128) root finding,\n  \
+                                    universal forgery for that\n  \
+                                    nonce accepted; key itself\n  \
+                                    not recovered. AES/GCM\n  \
+                                    trace: Boyko's\n  \
+                                    Cryptographer repo\n  \
          enigma fialka demo|encipher|attack|stats|steptable [--series 3k|6k|lab] [--fixed]\n  \
            [--seed N --len N --text TEXT --fixed\n  \
             --restarts N --iters N --trials N]\n  \
@@ -4711,6 +4724,91 @@ fn main() {
                             println!("run `enigma gcmsiv attack` / `stats` (aliases aes-gcm-siv, gcm-siv)");
                         }
                     }
+                }
+            }
+        }
+
+        "gcm" | "aes-gcm" => {
+            use enigma::gcm as gm;
+            use enigma::aes_siv::hex;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let seed: u64 = map
+                .get("seed")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(gm::DEFAULT_SEED);
+            let head = "AES-128-GCM forbidden attack (SP 800-38D, 96-bit nonce, full tag; Joux 2006 GHASH key recovery from nonce reuse; attack/measurement only -- AES/GCM construction trace is Boyko's Cryptographer repo, not duplicated here)";
+            match sub {
+                "encipher" => {
+                    println!("{head}");
+                    let text = map.get("text").cloned().or_else(|| pos.get(1).cloned())
+                        .unwrap_or_else(|| "HELLO GCM THIS MESSAGE USES A FRESH NONCE".to_string());
+                    let d = gm::demo(seed, &text);
+                    println!("key {} nonce {} (96-bit, seed {seed}) AAD {:?}", hex(&d.key), hex(&d.nonce), String::from_utf8_lossy(&d.aad));
+                    println!("H = E_K(0) {}  J0 {}  mask E_K(J0) {}", hex(&d.sealed.h), hex(&d.sealed.j0), hex(&d.sealed.mask));
+                    println!("GHASH {} (padded AAD || padded ciphertext || length block)", hex(&d.sealed.ghash_result));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("cipher  {}", hex(&d.sealed.ciphertext));
+                    println!("tag     {} (GHASH xor E_K(J0))", hex(&d.sealed.tag));
+                    println!("sealed  {} (ciphertext||tag)", hex(&d.sealed.sealed));
+                    println!("opened exact: {}; tamper-ct rejected {}, tamper-tag {}, tamper-AAD {}, wrong-nonce {}, wrong-key {}", d.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected, d.wrong_nonce_rejected, d.wrong_key_rejected);
+                    println!("vectors (exact, anchors): {}", gm::gcm_vectors().detail);
+                }
+                "attack" => {
+                    println!("{head}");
+                    let t0 = Instant::now();
+                    let a = gm::forbidden_attack(seed);
+                    println!("nonce reuse (same key+nonce, seed {seed}): key {} nonce {}", hex(&a.key), hex(&a.nonce));
+                    println!("  P1 {:?}", String::from_utf8_lossy(&a.p1));
+                    println!("  P2 {:?}", String::from_utf8_lossy(&a.p2));
+                    println!("  C1 {} T1 {}", hex(&a.obs1.ct), hex(&a.obs1.tag));
+                    println!("  C2 {} T2 {}", hex(&a.obs2.ct), hex(&a.obs2.tag));
+                    println!("  two-time pad: known P1 recovers P2 exact {} ({:?}), XOR agreement {:.4}", a.recovered_exact, String::from_utf8_lossy(&a.recovered_p2), a.xor_agreement);
+                    println!("  tag equation: polynomial in H over GF(2^128), degree {} (<= GHASH blocks in longer message, leading block cancels when AADs match; degree is the candidate UPPER bound, typical count ~2)", a.degree);
+                    println!("  root finding (gcd with x^(2^128)-x via Frobenius squaring + trace-map splitting): {} candidate(s) in {} GF(2^128) muls", a.candidates.len(), a.gf_muls);
+                    for c in &a.candidates {
+                        println!("    candidate H {} mask {}", hex(&c.h), hex(&c.mask));
+                    }
+                    println!("  true H {} mask {}; true H in candidates {}", hex(&a.true_h), hex(&a.true_mask), a.true_in_candidates);
+                    println!("  candidate collapse N=2..6 (filtering with messages 3-6, varied lengths/AAD): {:?}", a.collapse);
+                    println!("  survivor = true (H, mask): {}", a.survivor_is_true);
+                    println!("  chosen-plaintext forgery {:?} sealed {} accepted by real opener: {}", String::from_utf8_lossy(&a.forged_plain), hex(&a.forged_sealed), a.forgery_accepted);
+                    println!("  universal forgery (arbitrary 80-byte ciphertext, different 20-byte AAD, same nonce) accepted: {}", a.universal_accepted);
+                    println!("  same (H, mask) under a FRESH nonce rejected: {} (H recovery = universal forgery for that nonce only; AES key itself NOT recovered)", a.fresh_nonce_forgery_rejected);
+                    println!("  tampered forgery rejected: {}", a.tampered_forgery_rejected);
+                    println!("  unequal lengths/AAD (64B/20B-AAD vs 37B/5B-AAD): degree {}, {} candidate(s), {} survivor(s) after filter, forgery accepted {}", a.unequal_degree, a.unequal_candidates, a.unequal_survivors, a.unequal_forgery_accepted);
+                    println!("  fresh-nonce control: {} candidate(s) (random polynomial, ~1 expected), {} survivor(s) after filter, forgery rejected {}, XOR agreement {:.4} (ideal 0.5)", a.control_candidates, a.control_survivors, a.control_forgery_rejected, a.control_xor_agreement);
+                    let dist = gm::dist_partial(seed, 0, gm::DIST_TRIALS);
+                    println!("  seeded distribution ({} trials, fresh key+nonce each, lengths/AAD cycled): candidates total {} (all reproduce both tags: {}), max {}, exactly-1 in {}/{}, true H in {}/{}, survivors exactly-1 {}/{}, forgery accepted {}/{}, {} GF muls total", dist.trials, dist.candidates_total, dist.reproduce_both, dist.candidates_max, dist.candidates_eq1, dist.trials, dist.true_in_candidates, dist.trials, dist.survivors_eq1, dist.trials, dist.forgery_accepted, dist.trials, dist.gf_muls_total);
+                    println!("  ({:.2}s; contrast: AES-GCM-SIV reuse XOR agreement 0.5007 / AES-SIV 0.4987, forgery 8/8 rejected both (v0.33.0); Poly1305 reuse (r,s) recovered, forgery accepted (v0.27.0-v0.32.0))", t0.elapsed().as_secs_f64());
+                }
+                "stats" => {
+                    println!("{head}");
+                    let v = gm::gcm_vectors();
+                    println!("{}: ok {} -- {}", v.name, v.ok, v.detail);
+                    let (distinct, roots, cmuls) = gm::constructed_roots();
+                    println!("constructed multi-root polynomial (labelled constructed, degree 8, one repeated root): {} distinct roots, recovered exact {}, {} GF(2^128) muls", roots.len(), roots == distinct, cmuls);
+                    for row in gm::scaling_rows(seed) {
+                        println!("scaling: {}-byte messages (12-byte AAD) degree {}, {} candidate(s), {} GF muls, true H recovered {}", row.msg_len, row.degree, row.candidates, row.gf_muls, row.true_recovered);
+                    }
+                    let dist = gm::dist_partial(seed, 0, gm::DIST_TRIALS);
+                    println!("distribution ({} seeded trials): candidates total {} (all reproduce both tags: {}), max {}, exactly-1 {}/{}, true H in {}/{}, survivors exactly-1 {}/{}, forgery accepted {}/{}, {} GF muls total", dist.trials, dist.candidates_total, dist.reproduce_both, dist.candidates_max, dist.candidates_eq1, dist.trials, dist.true_in_candidates, dist.trials, dist.survivors_eq1, dist.trials, dist.forgery_accepted, dist.trials, dist.gf_muls_total);
+                    println!("reuse contrast (v0.33.0/v0.27.0-v0.32.0 numbers core-referenced):");
+                    for row in gm::contrast_rows() {
+                        println!("  {}: {}", row.name, row.reuse);
+                    }
+                    println!("keyspace (conventions stated)");
+                    for r in gm::keyspace_rows() {
+                        println!("  {:<52} {:>24} log10 {:>6.2}  {}", r.name, r.total, r.log10, r.note);
+                    }
+                }
+                _ => {
+                    println!("{head}");
+                    let d = gm::demo(seed, "HELLO GCM THIS MESSAGE USES A FRESH NONCE");
+                    println!("key {} nonce {} (seed {seed})", hex(&d.key), hex(&d.nonce));
+                    println!("plain   {}", String::from_utf8_lossy(&d.plain));
+                    println!("sealed  {} (ciphertext||tag)", hex(&d.sealed.sealed));
+                    println!("vectors (exact, anchors): {}", gm::gcm_vectors().detail);
+                    println!("run `enigma gcm attack` / `stats` (alias aes-gcm)");
                 }
             }
         }

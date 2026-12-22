@@ -3143,6 +3143,173 @@ the requirement both RFCs recommend. No
 constant-time claim (S-box table lookups, tag
 comparison by equality).
 
+## AES-128-GCM forbidden attack (v0.34.0)
+
+Boyko chose the catastrophic counterpart to the
+v0.33.0 misuse-resistant contrast. Overlap
+rechecked (CRYPTOGRAPHER-OVERLAP.md): the AES/GCM
+construction trace is his Cryptographer repo; the
+lab implements AES-128-GCM from NIST SP 800-38D
+only as far as Joux's forbidden attack (2006)
+needs it, measurement/forgery angle only,
+cross-linked UI/CLI/README/module header, no
+copied code. Scope stated plainly: AES-128 only
+(AES-192/256 out), 96-bit nonce only (other nonce
+lengths, where J0 = GHASH_H(nonce || 0^s ||
+[len]_64), out), full 128-bit tag (truncated tags
+out). Reuses the FIPS 197 AES-128 primitive and
+the SP 800-38D GHASH multiplication from
+`src/aes_siv.rs` (v0.33.0, anchored against
+RFC 8452 Appendix A); new code in `src/gcm.rs`.
+
+Construction (SP 800-38D sections 6.2-6.5):
+H = E_K(0^128); J0 = nonce || 0^31 || 1 for a
+96-bit nonce; CTR from inc32(J0) (rightmost 32
+bits incremented mod 2^32); GHASH_H over padded
+AAD || padded ciphertext || [len(AAD)]_64 ||
+[len(C)]_64 (bit lengths, big-endian) in
+GF(2^128), polynomial x^128 + x^7 + x^2 + x + 1,
+SP 800-38D bit-reflected convention (Algorithm 1:
+MSB-first strings, R = 11100001 || 0^120);
+T = GHASH xor E_K(J0); framing ciphertext || tag;
+open verifies before releasing plaintext.
+
+Vectors exact in anchors/tests: McGrew & Viega
+GCM specification AES-128 test cases 1-4 --
+case 1 empty (tag 58e2fccefa7e3061367f1d57a4e7455a),
+case 2 one zero block (ct 0388dace60b6a392f328c2b
+971b2fe78, tag ab6e47d42cec13bdf53a67b21257bddf),
+case 3 64-byte plaintext (ct 42831ec2...6a0aac97
+3d58e091, tag cc15abcc191161501aabab46b8fbac85),
+case 4 60-byte plaintext + 20-byte AAD (tag
+5bc94fbc3221a5db94fae95ae7121a47). All four
+cross-checked identical against OpenSSL 3.0.13
+EVP AES-128-GCM (ctypes; `openssl enc` refuses
+AEAD), labelled cross-checked. Round-trip exact
+incl. empty; tamper ct/tag/AAD and wrong
+nonce/key reject: with a fresh nonce GCM is sound
+here, the failure is reuse.
+
+The attack. Same key + nonce: CTR keystream
+repeats (C1 xor C2 = P1 xor P2, known P1 recovers
+P2 byte-exact, XOR agreement exactly 1.0000) and
+H and the mask E_K(J0) repeat, so
+T1 xor T2 = GHASH_H(msg1) xor GHASH_H(msg2).
+Writing each GHASH as a polynomial in H (block i
+of k multiplies H^(k-i)), the difference is a
+polynomial equation in the single unknown H over
+GF(2^128): coefficient of H^p is the xor of the
+two messages' blocks at distance p from the end,
+constant term T1 xor T2. Blocks align by power,
+so unequal lengths/AAD need no special case.
+Degree <= GHASH blocks in the longer message
+(equal unless leading blocks xor to zero, e.g.
+identical first AAD block: the seeded demo has
+5 blocks, degree 4). Each root H_c gives a
+candidate mask T1 xor GHASH_{H_c}(msg1); a third
+message under the same nonce filters candidates
+(mask must reproduce its tag); the survivor
+forges tags for any ciphertext/AAD under that
+nonce (universal forgery for the nonce) and
+chosen plaintexts up to the known-keystream
+length. The AES key itself is NOT recovered, and
+(H, mask) does not forge under a fresh nonce --
+measured, not just stated. Identical observations
+give the zero polynomial: reported degenerate,
+never candidates.
+
+Root finding, adapting the Poly1305 solver's
+Cantor-Zassenhaus ideas (v0.28.0) from
+GF(2^130-5) to characteristic 2. GHASH blocks map
+to the standard polynomial basis by reversing all
+128 bits; asserted exact on seeded pairs:
+rev(ghash_mul(x, y)) = gf_mul(rev(x), rev(y))
+mod x^128+x^7+x^2+x+1, so the equation is
+unchanged, only the representation is convenient.
+Then g = gcd(f, x^(2^128) - x mod f), computed by
+128 Frobenius squarings (product of the distinct
+linear factors; repeated roots collapse to one),
+split by the trace map: for seeded random a,
+gcd(g, sum_i (a x)^(2^i) mod g) keeps exactly the
+roots alpha with Tr(a*alpha) = 0. Seeded and
+reproducible; work counted in GF(2^128)
+multiplications in the core (CLI/WASM/GUI
+identical counts).
+
+Measured (seed 2006). Main pair, two 46-byte
+messages, 12-byte AAD: degree 4, 1 candidate in
+38,482 GF muls, candidate = true H
+7e4f201c11d2ff773b949aa57bc90903 and mask
+0a95d68669ce9a4e836d5eeeaa6468bb; collapse
+N=2..6 [1, 1, 1, 1, 1] filtering with messages
+3-6 (varied lengths/AAD); chosen-plaintext
+forgery "OPEN THE GATE..." accepted by the real
+opener, universal forgery (arbitrary 80-byte
+ciphertext, different 20-byte AAD, same nonce)
+accepted, same (H, mask) under a fresh nonce
+rejected, tampered forgery rejected. Unequal
+case 64B/20B-AAD vs 37B/5B-AAD: degree 7,
+1 candidate, 1 survivor, forgery accepted.
+Fresh-nonce control (msg2 under nonce^1):
+2 candidates from the random equation, 0
+survivors after filtering, forgery rejected,
+XOR agreement 0.4891. Constructed degree-8
+polynomial (labelled constructed, 8 chosen roots
+one repeated): 7 distinct roots recovered exact
+in 554,250 muls -- splitting machinery exercised
+deterministically.
+
+Candidate counts, honestly: degree is an upper
+bound, not the typical count (literature "count
+equals number of blocks" is that bound). An
+unconditional random polynomial over GF(2^128)
+has about one root; conditioning on the true
+root H adds about one expected spurious root
+(each other alpha is a root with probability
+~2^-128, 2^128 choices). Distribution, 64 seeded
+trials (fresh key+nonce each, lengths/AAD
+cycled incl. empty plaintext and unequal pairs):
+125 candidates total (mean 1.95), all 125
+reproducing both tags, max 5, exactly-1 in
+23/64, true H in candidates 64/64, survivors
+exactly-1 after third-message filter 64/64,
+forgery accepted 64/64, 7,255,941 GF muls total.
+So the third-message filter is the essential
+identification step, and multi-message collapse
+is abrupt once it is applied (spurious candidate
+matches a third tag with probability ~2^-128).
+Scaling (equal lengths, 12-byte AAD): 16-byte
+messages degree 2, 1 candidate, 33,801 muls;
+64-byte degree 5, 3 candidates, 249,921 muls;
+256-byte degree 17, 3 candidates, 182,334 muls;
+true H recovered each time. Work is dominated by
+the 128 Frobenius squarings modulo f (~degree^2
+field muls each); candidate count does not grow
+with degree beyond the bound.
+
+Contrast, core numbers side by side (prior
+outcomes core-referenced, measured in their
+versions): AES-128-GCM reuse catastrophic (this
+section: XOR agreement 1.0000, H + mask
+recovered, universal forgery accepted);
+AES-128-GCM-SIV reuse XOR agreement 0.5007,
+forgery 8/8 rejected, equality leak only within
+RFC 8452 section 9 bounds (v0.33.0); AES-SIV
+0.4987, 8/8 rejected (v0.33.0); ChaCha20-Poly1305
+reuse plaintext + (r, s) recovered by root
+finding over GF(2^130-5) (~9 delta values, clamp
+filters, multi-message reproducing-all collapse
+4 -> 1 at N=3), forgery accepted
+(v0.27.0-v0.32.0); XSalsa20/XChaCha20-Poly1305
+same if the 192-bit nonce repeats (v0.30.0/
+v0.31.0). The GCM-SIV design lesson is visible in
+the machinery: per-nonce record keys + POLYVAL
+over plaintext remove the single-unknown equation
+entirely. No constant-time claim. Nonce reuse is
+a protocol failure, not a break of fresh-nonce
+GCM; SP 800-38D section 8 nonce-uniqueness
+requirements are the defence.
+
 ## Puzzle game
 
 Seeded generator; difficulty 1: known rotors/rings/start, unknown

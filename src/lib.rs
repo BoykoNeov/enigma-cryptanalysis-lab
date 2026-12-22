@@ -10,6 +10,7 @@ pub mod bomba;
 pub mod ccm;
 pub mod chacha;
 pub mod electronic;
+pub mod gcm;
 pub mod enigma_g;
 pub mod enigma_k;
 pub mod fialka;
@@ -5013,6 +5014,76 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && m2.forgery.rejected == m2.forgery.attempts,
         );
     }
+
+    // AES-GCM forbidden-attack anchors (v0.34.0). Boyko
+    // chose the catastrophic counterpart to v0.33.0:
+    // GHASH key recovery from nonce reuse (Joux 2006),
+    // attack/measurement only; AES/GCM construction
+    // trace stays in his Cryptographer repo
+    // (CRYPTOGRAPHER-OVERLAP.md).
+    {
+        use gcm as gm;
+        let v = gm::gcm_vectors();
+        push(
+            "AES-128-GCM McGrew-Viega cases 1-4 exact (SP 800-38D, 96-bit nonce)",
+            v.detail.clone(),
+            "empty / zero-block / 64-byte / 60-byte+20-byte-AAD cases exact, cross-checked OpenSSL EVP AES-128-GCM identical; bit-reverse GHASH<->standard-basis GF(2^128) mapping exact (x^128+x^7+x^2+x+1)",
+            v.ok,
+        );
+        let d = gm::demo(2006, "HELLO GCM THIS MESSAGE USES A FRESH NONCE");
+        let e = gm::demo(2006, "");
+        push(
+            "AES-128-GCM round-trip; tamper ct/tag/AAD/nonce/key reject",
+            format!(
+                "opened {}, empty {}, tamper-ct {} tamper-tag {} tamper-AAD {} wrong-nonce {} wrong-key {} (rejected = true); H {} mask E_K(J0) {}",
+                d.opened_ok, e.opened_ok, d.tamper_ct_rejected, d.tamper_tag_rejected,
+                d.tamper_aad_rejected, d.wrong_nonce_rejected, d.wrong_key_rejected,
+                aes_siv::hex(&d.sealed.h), aes_siv::hex(&d.sealed.mask)
+            ),
+            "verify-before-release incl. empty plaintext; every tamper control rejects (fresh nonce: GCM is sound here -- the failure is reuse, next anchor)",
+            d.opened_ok && e.opened_ok && d.tamper_ct_rejected && d.tamper_tag_rejected
+                && d.tamper_aad_rejected && d.wrong_nonce_rejected && d.wrong_key_rejected,
+        );
+        let a = gm::forbidden_attack(2006);
+        push(
+            "Forbidden attack: nonce reuse recovers H + mask, universal forgery accepted",
+            format!(
+                "known P1 recovers P2 exact {}, XOR agreement {:.4}; tag polynomial degree {}, {} candidate(s) in {} GF(2^128) muls, true H in candidates {}; collapse N=2..6 {:?}; survivor = true (H, mask) {}; chosen-plaintext forgery accepted {}, universal forgery (arbitrary 80B ct, different AAD, same nonce) accepted {}; same (H, mask) under fresh nonce rejected {}, tampered forgery rejected {}",
+                a.recovered_exact, a.xor_agreement, a.degree, a.candidates.len(),
+                a.gf_muls, a.true_in_candidates, a.collapse, a.survivor_is_true,
+                a.forgery_accepted, a.universal_accepted,
+                a.fresh_nonce_forgery_rejected, a.tampered_forgery_rejected
+            ),
+            "Joux 2006: T1 xor T2 is a polynomial equation in H over GF(2^128), solved exactly (gcd with x^(2^128)-x + trace-map splitting); degree is the candidate UPPER bound -- typically about two roots (true H plus ~1 expected spurious), so the third-message filter is the essential identification step; H recovery = universal forgery for that nonce, AES key itself NOT recovered (fresh-nonce forgery rejects)",
+            a.recovered_exact && a.xor_agreement == 1.0 && a.true_in_candidates
+                && a.survivor_is_true && a.forgery_accepted && a.universal_accepted
+                && a.fresh_nonce_forgery_rejected && a.tampered_forgery_rejected
+                && a.collapse.last() == Some(&1),
+        );
+        let (distinct, roots, cmuls) = gm::constructed_roots();
+        let dist = gm::dist_partial(2006, 0, 16);
+        push(
+            "Forbidden attack controls: unequal lengths/AAD, fresh nonce, constructed roots",
+            format!(
+                "unequal 64B/20B-AAD vs 37B/5B-AAD degree {}, {} candidate(s), {} survivor(s) after filter, forgery accepted {}; fresh-nonce control {} candidate(s) (random polynomial, ~1 expected), {} survivor(s) after filter, forgery rejected {}, XOR agreement {:.4}; constructed degree-8 polynomial (labelled constructed, one repeated root) {} distinct roots recovered exact {} in {} muls; seeded distribution first 16 trials: candidates total {}, max {}, exactly-1 in {}/16, true H in {}/16, survivors exactly-1 {}/16, forgery accepted {}/16",
+                a.unequal_degree, a.unequal_candidates, a.unequal_survivors,
+                a.unequal_forgery_accepted, a.control_candidates, a.control_survivors,
+                a.control_forgery_rejected, a.control_xor_agreement,
+                roots.len(), roots == distinct, cmuls,
+                dist.candidates_total, dist.candidates_max, dist.candidates_eq1,
+                dist.true_in_candidates, dist.survivors_eq1, dist.forgery_accepted
+            ),
+            "blocks align by power so unequal lengths/AAD need no special case; fresh nonce gives a random equation whose spurious roots die at the filter (0 survivors) and cannot forge; trace-map splitting exact on a constructed multi-root polynomial; full 64-trial distribution in CLI/UI/tests",
+            a.unequal_forgery_accepted && a.unequal_survivors == 1
+                && a.control_survivors == 0 && a.control_forgery_rejected
+                && (a.control_xor_agreement - 0.5).abs() < 0.1
+                && roots == distinct
+                && dist.reproduce_both == dist.candidates_total
+                && dist.true_in_candidates == 16 && dist.survivors_eq1 == 16
+                && dist.forgery_accepted == 16,
+        );
+    }
+
     // Hill-climbing recovery (optional: it takes seconds).
     if include_hill {
         let (true_s, true_plain, cipher) = hill_demo(t);
@@ -11554,6 +11625,182 @@ pub fn call(input: &str) -> String {
                     ("chunk_label".into(), "reuse contrast + RFC 8452 bounds".into()),
                     ("contrast_rows".into(), packed),
                     ("bound_rows".into(), bounds),
+                ])
+            }
+        }
+
+        "gcm_info" | "gcm_enc" => {
+            use gcm as gm;
+            let seed: u64 = get("seed").parse().unwrap_or(gm::DEFAULT_SEED);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO GCM THIS MESSAGE USES A FRESH NONCE".to_string()
+            } else { text };
+            let d = gm::demo(seed, &text);
+            let mut lines = vec![
+                format!("key={}", aes_siv::hex(&d.key)),
+                format!("nonce={}", aes_siv::hex(&d.nonce)),
+                format!("aad={}", String::from_utf8_lossy(&d.aad)),
+                format!("h={}", aes_siv::hex(&d.sealed.h)),
+                format!("j0={}", aes_siv::hex(&d.sealed.j0)),
+                format!("mask={}", aes_siv::hex(&d.sealed.mask)),
+                format!("ghash_result={}", aes_siv::hex(&d.sealed.ghash_result)),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("cipher_hex={}", aes_siv::hex(&d.sealed.ciphertext)),
+                format!("tag={}", aes_siv::hex(&d.sealed.tag)),
+                format!("sealed_hex={}", aes_siv::hex(&d.sealed.sealed)),
+                format!("opened_ok={}", d.opened_ok),
+                format!(
+                    "controls=tamper-ct {} tamper-tag {} tamper-AAD {} wrong-nonce {} wrong-key {} (all rejected = true)",
+                    d.tamper_ct_rejected, d.tamper_tag_rejected, d.tamper_aad_rejected,
+                    d.wrong_nonce_rejected, d.wrong_key_rejected
+                ),
+                format!("vector={}", gm::gcm_vectors().detail),
+            ];
+            for row in gm::contrast_rows() {
+                lines.push(format!("contrast={}|{}", row.name, row.reuse));
+            }
+            for r in gm::keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "gcm_stats" => {
+            use gcm as gm;
+            let seed: u64 = get("seed").parse().unwrap_or(gm::DEFAULT_SEED);
+            let v = gm::gcm_vectors();
+            let (distinct, roots, cmuls) = gm::constructed_roots();
+            let dist = gm::dist_partial(seed, 0, gm::DIST_TRIALS);
+            let mut lines = vec![
+                format!("vector={}|{}|{}", v.name, v.ok, v.detail),
+                format!(
+                    "constructed=degree-8 labelled-constructed polynomial, {} distinct roots, recovered exact {}, {} GF(2^128) muls",
+                    roots.len(), roots == distinct, cmuls
+                ),
+                format!(
+                    "dist=trials {}|candidates_total {}|reproduce_both {}|candidates_max {}|candidates_eq1 {}|true_in {}|survivors_eq1 {}|forgery_accepted {}|gf_muls_total {}",
+                    dist.trials, dist.candidates_total, dist.reproduce_both, dist.candidates_max,
+                    dist.candidates_eq1, dist.true_in_candidates, dist.survivors_eq1,
+                    dist.forgery_accepted, dist.gf_muls_total
+                ),
+            ];
+            for row in gm::scaling_rows(seed) {
+                lines.push(format!(
+                    "scaling={}|{}|{}|{}|{}",
+                    row.msg_len, row.degree, row.candidates, row.gf_muls, row.true_recovered
+                ));
+            }
+            for row in gm::contrast_rows() {
+                lines.push(format!("contrast={}|{}", row.name, row.reuse));
+            }
+            for r in gm::keyspace_rows() {
+                lines.push(format!("ks={}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note));
+            }
+            lines.join("\n")
+        }
+        "gcm_attack" => {
+            // Chunked: 0 main forbidden attack (recovery,
+            // candidates, collapse, forgery); 1 unequal
+            // lengths/AAD + fresh-nonce control; 2
+            // constructed multi-root polynomial; 3 degree
+            // scaling; 4..=11 distribution trials (8
+            // each, 64 total); 12 contrast + keyspace.
+            use gcm as gm;
+            let seed: u64 = get("seed").parse().unwrap_or(gm::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk == 0 {
+                let a = gm::forbidden_attack(seed);
+                out_fields(vec![
+                    ("chunk_label".into(), "forbidden attack: H recovery + forgery".into()),
+                    ("key".into(), aes_siv::hex(&a.key)),
+                    ("nonce".into(), aes_siv::hex(&a.nonce)),
+                    ("p1".into(), String::from_utf8_lossy(&a.p1).into_owned()),
+                    ("p2".into(), String::from_utf8_lossy(&a.p2).into_owned()),
+                    ("c1".into(), aes_siv::hex(&a.obs1.ct)),
+                    ("c2".into(), aes_siv::hex(&a.obs2.ct)),
+                    ("t1".into(), aes_siv::hex(&a.obs1.tag)),
+                    ("t2".into(), aes_siv::hex(&a.obs2.tag)),
+                    ("recovered_p2".into(), String::from_utf8_lossy(&a.recovered_p2).into_owned()),
+                    ("recovered_exact".into(), a.recovered_exact.to_string()),
+                    ("xor_agreement".into(), format!("{:.4}", a.xor_agreement)),
+                    ("degree".into(), a.degree.to_string()),
+                    ("candidates".into(), a.candidates.len().to_string()),
+                    ("candidate_hs".into(), a.candidates.iter().map(|c| aes_siv::hex(&c.h)).collect::<Vec<_>>().join(";")),
+                    ("gf_muls".into(), a.gf_muls.to_string()),
+                    ("true_h".into(), aes_siv::hex(&a.true_h)),
+                    ("true_mask".into(), aes_siv::hex(&a.true_mask)),
+                    ("true_in_candidates".into(), a.true_in_candidates.to_string()),
+                    ("collapse".into(), a.collapse.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
+                    ("survivor_is_true".into(), a.survivor_is_true.to_string()),
+                    ("forged_plain".into(), String::from_utf8_lossy(&a.forged_plain).into_owned()),
+                    ("forged_sealed".into(), aes_siv::hex(&a.forged_sealed)),
+                    ("forgery_accepted".into(), a.forgery_accepted.to_string()),
+                    ("universal_accepted".into(), a.universal_accepted.to_string()),
+                    ("fresh_nonce_forgery_rejected".into(), a.fresh_nonce_forgery_rejected.to_string()),
+                    ("tampered_forgery_rejected".into(), a.tampered_forgery_rejected.to_string()),
+                ])
+            } else if chunk == 1 {
+                let a = gm::forbidden_attack(seed);
+                out_fields(vec![
+                    ("chunk_label".into(), "unequal lengths/AAD + fresh-nonce control".into()),
+                    ("unequal_degree".into(), a.unequal_degree.to_string()),
+                    ("unequal_candidates".into(), a.unequal_candidates.to_string()),
+                    ("unequal_survivors".into(), a.unequal_survivors.to_string()),
+                    ("unequal_forgery_accepted".into(), a.unequal_forgery_accepted.to_string()),
+                    ("control_candidates".into(), a.control_candidates.to_string()),
+                    ("control_survivors".into(), a.control_survivors.to_string()),
+                    ("control_forgery_rejected".into(), a.control_forgery_rejected.to_string()),
+                    ("control_xor_agreement".into(), format!("{:.4}", a.control_xor_agreement)),
+                ])
+            } else if chunk == 2 {
+                let (distinct, roots, cmuls) = gm::constructed_roots();
+                out_fields(vec![
+                    ("chunk_label".into(), "constructed multi-root polynomial (labelled)".into()),
+                    ("constructed_roots".into(), roots.len().to_string()),
+                    ("constructed_exact".into(), (roots == distinct).to_string()),
+                    ("constructed_muls".into(), cmuls.to_string()),
+                    ("constructed_hs".into(), roots.iter().map(|&r| aes_siv::hex(&gm::block_from_fe(r))).collect::<Vec<_>>().join(";")),
+                ])
+            } else if chunk == 3 {
+                let packed = gm::scaling_rows(seed)
+                    .iter()
+                    .map(|r| format!("{}|{}|{}|{}|{}", r.msg_len, r.degree, r.candidates, r.gf_muls, r.true_recovered))
+                    .collect::<Vec<_>>()
+                    .join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "degree / work scaling".into()),
+                    ("scaling_rows".into(), packed),
+                ])
+            } else if chunk <= 11 {
+                let start = (chunk - 4) * 8;
+                let part = gm::dist_partial(seed, start, 8);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("distribution trials {}-{}", start + 1, start + 8)),
+                    ("trials".into(), part.trials.to_string()),
+                    ("candidates_total".into(), part.candidates_total.to_string()),
+                    ("reproduce_both".into(), part.reproduce_both.to_string()),
+                    ("candidates_max".into(), part.candidates_max.to_string()),
+                    ("candidates_eq1".into(), part.candidates_eq1.to_string()),
+                    ("true_in_candidates".into(), part.true_in_candidates.to_string()),
+                    ("survivors_eq1".into(), part.survivors_eq1.to_string()),
+                    ("forgery_accepted".into(), part.forgery_accepted.to_string()),
+                    ("gf_muls_total".into(), part.gf_muls_total.to_string()),
+                ])
+            } else {
+                let packed = gm::contrast_rows()
+                    .iter()
+                    .map(|r| format!("{}|{}", r.name, r.reuse))
+                    .collect::<Vec<_>>()
+                    .join("\u{1e}");
+                let ks = gm::keyspace_rows()
+                    .iter()
+                    .map(|r| format!("{}|{}|{:.2}|{}", r.name, r.total, r.log10, r.note))
+                    .collect::<Vec<_>>()
+                    .join("\u{1e}");
+                out_fields(vec![
+                    ("chunk_label".into(), "reuse contrast + keyspace".into()),
+                    ("contrast_rows".into(), packed),
+                    ("ks_rows".into(), ks),
                 ])
             }
         }

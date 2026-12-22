@@ -1934,3 +1934,76 @@ siv|gcmsiv demo|encipher|attack|stats (aliases
 aes-siv, aes-gcm-siv, gcm-siv). Six new anchors
 (219 with --hill, 216 without), nine new tests
 (267 total). Version 0.33.0; checkpoint updated.
+
+## D141 -- Forbidden attack chosen; GCM scope
+
+Boyko chose the AES-GCM nonce-reuse contrast from
+the v0.33.0 menu (item 3, the catastrophic
+counterpart to misuse-resistant SIV/GCM-SIV).
+Overlap rechecked (CRYPTOGRAPHER-OVERLAP.md):
+AES/GCM construction trace is Cryptographer's;
+lab implements AES-128-GCM from NIST SP 800-38D
+in `src/gcm.rs` only as far as Joux's forbidden
+attack (2006) needs it, attack/measurement only,
+cross-linked UI/CLI/README/module header, no
+copied code. Scope stated: AES-128, 96-bit nonce,
+full 128-bit tag only; AES-192/256, other nonce
+lengths (J0 via GHASH) and truncated tags out.
+Reuses v0.33.0 AES-128 primitive + GHASH
+multiplication from `src/aes_siv.rs`.
+
+## D142 -- Vectors and cross-check
+
+McGrew-Viega AES-128 GCM test cases 1-4 exact in
+anchors/tests (empty / zero block / 64-byte /
+60-byte + 20-byte AAD; tags 58e2fcce..,
+ab6e47d4.., cc15abcc.., 5bc94fbc..), all four
+cross-checked identical against OpenSSL 3.0.13
+EVP AES-128-GCM via ctypes, labelled
+cross-checked (enc refuses AEAD, as in D138).
+Bit-reverse map GHASH <-> standard-basis
+GF(2^128) (x^128+x^7+x^2+x+1) asserted exact on
+seeded pairs -- representation change only, the
+tag equation is unchanged.
+
+## D143 -- Root finding and candidate-count honesty
+
+Tag-difference polynomial in H (blocks aligned by
+power, so unequal lengths/AAD included; degree
+<= GHASH blocks, leading cancellation stated).
+Roots exact: gcd(f, x^(2^128)-x mod f) by 128
+Frobenius squarings + seeded trace-map splitting
+(Cantor-Zassenhaus in characteristic 2, adapting
+v0.28.0 Poly1305 ideas); repeated roots once;
+identical messages = zero polynomial, reported
+degenerate. Candidate-count claim corrected
+against the loose literature form: degree is the
+upper bound, typical count ~2 (true H + ~1
+expected spurious root by conditioning), measured
+125 candidates / 64 seeded trials, max 5,
+exactly-1 in 23/64, all reproducing both tags,
+survivors exactly-1 64/64 after third-message
+filter, forgery accepted 64/64. Main seed-2006
+pair: degree 4, 1 candidate, collapse
+[1,1,1,1,1], chosen + universal forgery accepted,
+fresh-nonce forgery with recovered (H, mask)
+rejected (key itself not recovered, stated with
+the headline). Unequal 64B/20B vs 37B/5B degree
+7 forgery accepted; fresh-nonce control
+2 candidates / 0 survivors / rejected / XOR
+0.4891. Constructed multi-root polynomial
+labelled constructed. Contrast table core numbers
+vs GCM-SIV 0.5007 / SIV 0.4987 / 8/8 rejected
+(v0.33.0) and Poly1305 reuse (v0.27.0-v0.32.0),
+core-referenced.
+
+## D144 -- Packaging v0.34.0
+
+UI Electronic tab: AES-GCM card next to the
+misuse-resistant card (seal panel, scaling +
+contrast, 13-chunk forbidden attack progress/
+cancel, JS sums chunk partials only). CLI enigma
+gcm demo|encipher|attack|stats (alias aes-gcm).
+Four new anchors (223 with --hill, 220 without),
+ten new tests (277 total). Version 0.34.0;
+checkpoint updated.

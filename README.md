@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.33.0
+# Enigma + Cryptanalysis Lab v0.34.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -169,7 +169,19 @@ ciphertext-XOR agreement 0.4987 / 0.5007 (no
 two-time pad), IV/tag avalanche ~64/128, forgery
 attempts (transplant, XOR-delta) rejected 8/8 both;
 RFC 8452 section 9 bounds shrink with repeat count,
-stated honestly. AES-128 implemented from FIPS 197
+stated honestly, and AES-128-GCM measured from the
+forbidden-attack angle only (v0.34.0, the
+catastrophic counterpart: NIST SP 800-38D, 96-bit
+nonce, McGrew-Viega cases 1-4 exact and OpenSSL
+cross-checked; nonce reuse = exact two-time pad
+plus the GHASH key H recovered by exact root
+finding over GF(2^128) -- gcd with x^(2^128)-x by
+Frobenius squaring + trace-map splitting -- about
+two candidates typically, third-message filter
+identifies H + E_K(J0), universal forgery for that
+nonce accepted by the real opener, AES key itself
+not recovered; unequal lengths/AAD and fresh-nonce
+controls measured). AES-128 implemented from FIPS 197
 as a primitive only -- construction traces are
 deliberately not duplicated here: that is
 [Boyko's Cryptographer repo](https://github.com/BoykoNeov/Cryptographer),
@@ -193,7 +205,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (219 with --hill, 216 without)
+enigma validate [--hill]     validation anchors (223 with --hill, 220 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -394,6 +406,19 @@ enigma gcmsiv demo|encipher|attack|stats
                                synthetic tag; reuse =
                                equality leak within
                                section 9 bounds (measured)
+enigma gcm demo|encipher|attack|stats
+    [--seed N --text TEXT]   (alias aes-gcm)
+                               AES-128-GCM (SP 800-38D,
+                               96-bit nonce) FORBIDDEN
+                               ATTACK angle (Joux 2006):
+                               nonce reuse = two-time pad
+                               + GHASH key H recovered by
+                               GF(2^128) root finding,
+                               universal forgery for that
+                               nonce accepted; key itself
+                               not recovered. AES/GCM
+                               trace: Boyko's
+                               Cryptographer repo
 enigma fialka demo|encipher|attack|stats|steptable
     [--seed N --len N --text TEXT --fixed
      --series 3k|6k|lab
@@ -698,6 +723,27 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   bounds tables. AES construction trace deliberately
   absent: see
   [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
+- `src/gcm.rs` -- AES-128-GCM forbidden attack
+  (v0.34.0): SP 800-38D construction as far as the
+  attack needs it (96-bit nonce only, full tag,
+  AES-192/256 and truncated tags out of scope,
+  stated; H = E_K(0), J0 = nonce||0^31||1, CTR from
+  inc32(J0), GHASH over padded AAD/ciphertext/length
+  block reusing `aes_siv` GHASH multiplication),
+  McGrew-Viega AES-128 cases 1-4 exact, cross-checked
+  OpenSSL EVP AES-128-GCM identical. Joux 2006:
+  reused nonce gives exact two-time pad and a tag
+  polynomial in H over GF(2^128) (bit-reverse map to
+  standard basis x^128+x^7+x^2+x+1 asserted), solved
+  by gcd with x^(2^128)-x (Frobenius squaring) +
+  trace-map splitting; ~2 candidates typically
+  (125/64 seeded trials, max 5), third-message
+  filter identifies H + mask, universal forgery for
+  that nonce accepted, fresh-nonce/unequal-length
+  controls, constructed multi-root polynomial
+  labelled, contrast vs GCM-SIV/SIV/Poly1305.
+  AES/GCM construction trace deliberately absent:
+  see [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -727,7 +773,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / AES-SIV / AES-GCM-SIV tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / AES-SIV / AES-GCM-SIV / AES-GCM forbidden attack tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
   hinge, birthday and enumeration attacks, ChaCha
@@ -744,7 +790,10 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   controls, AES-SIV + AES-GCM-SIV seal panels,
   19-chunk nonce-reuse measurement (equality +
   forgery attempts + 512 trials per scheme +
-  contrast/bounds), cross-link
+  contrast/bounds), AES-GCM seal panel + 13-chunk
+  forbidden attack (H recovery, collapse, forgery,
+  unequal/control, constructed roots, scaling,
+  64-trial distribution, contrast), cross-link
   to Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
@@ -752,7 +801,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 219/219 anchors (216/216 without), including the published vector
+`enigma validate --hill`: 223/223 anchors (220/220 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1259,6 +1308,43 @@ bit flips, wrong AAD/nonce/key). Provenance:
 implemented from FIPS 197 + RFC 4493/5297/8452;
 AES construction trace stays in Boyko's
 Cryptographer repo -- cross-linked instead.
+AES-128-GCM forbidden-attack anchors (v0.34.0):
+McGrew-Viega AES-128 cases 1-4 exact (case 1 empty
+tag 58e2fcce...e7455a; case 2 zero block ct
+0388dace...2fe78 tag ab6e47d4...7bddf; case 3
+64-byte tag cc15abcc...fbac85; case 4 60-byte +
+20-byte AAD tag 5bc94fbc...21a47), cross-checked
+OpenSSL 3.0.13 EVP AES-128-GCM identical;
+bit-reverse GHASH<->standard-basis GF(2^128)
+mapping exact; round-trip + tamper rejection incl.
+empty. Forbidden attack seed 2006, two 46-byte
+messages one (key, nonce): known P1 recovers P2
+exact, XOR agreement 1.0000; tag polynomial degree
+4 (5 GHASH blocks, leading AAD block cancels), 1
+candidate in 38,482 GF muls = true H
+7e4f201c...c90903 + mask 0a95d686...468bb,
+collapse N=2..6 [1,1,1,1,1], chosen-plaintext and
+universal (arbitrary 80-byte ct, different AAD)
+forgeries accepted by the real opener, same
+(H, mask) under a fresh nonce rejected (key itself
+not recovered), tampered forgery rejected. Unequal
+64B/20B-AAD vs 37B/5B-AAD degree 7, 1 candidate,
+1 survivor, forgery accepted; fresh-nonce control
+2 candidates (random polynomial), 0 survivors,
+forgery rejected, XOR agreement 0.4891;
+constructed degree-8 polynomial (labelled
+constructed, one repeated root) 7 distinct roots
+exact in 554,250 muls. Distribution (CLI/UI/tests,
+64 seeded trials): 125 candidates total, all
+reproducing both tags, max 5, exactly-1 in 23/64
+(~2 typical: true H + ~1 expected spurious;
+degree is the upper bound), true H in 64/64,
+survivors exactly-1 64/64, forgery accepted 64/64,
+7,255,941 GF muls; scaling 16/64/256-byte messages
+degree 2/5/17, candidates 1/3/3. Provenance:
+implemented from NIST SP 800-38D; AES/GCM
+construction trace stays in Boyko's Cryptographer
+repo -- cross-linked instead.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.
