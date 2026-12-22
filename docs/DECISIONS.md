@@ -1525,3 +1525,61 @@ enigma poly1305 demo|encipher|attack|stats (alias
 aead). Six new anchors (192 with --hill, 189
 without), nine new tests (225 total). Version
 0.27.0; checkpoint updated.
+
+## D118 -- Boyko's choice: general Poly1305 root finding
+
+Boyko chose "general Poly1305 key-reuse root finding
+for longer messages" 2026-12-22, extending the
+v0.27.0 two-block exact scope. Overlap rule checked
+again (CRYPTOGRAPHER-OVERLAP.md): construction/trace
+stays in his Cryptographer repo; this is measurement/
+forgery only, implemented from RFC 8439 + standard
+finite-field root finding, Cryptographer credited,
+no code copied. Decision: proper algorithm, not a
+degree cap or a cited-but-absent method --
+g = gcd(f, x^p - x) by binary polynomial
+exponentiation mod f, then Cantor-Zassenhaus
+equal-degree splitting with seeded RNG, zero-crate
+on the existing limb arithmetic. Delta -4..4 at any
+length, justified in MODEL.md (m in 0..4 because
+P < 2^130, s < 2^128). Work counted in field
+multiplications in the core so CLI/WASM/GUI scaling
+numbers are identical; wall time measured by
+callers only (no clock in the WASM core).
+
+## D119 -- Measured general-length recovery + candidate-count correction
+
+Seed 2005, same reused (r, s), seeded random
+messages: 16B degree 1: 9 roots/9 deltas, 9 unique (6 reproducing both), 18 field muls; 64B degree 4: 10 roots, 10 unique (3 reproducing), 69,282 muls; 256B degree 16: 12 roots, 12 unique (6 reproducing), 1,035,352 muls; 1024B degree 64: 12 roots, 12 unique (6 reproducing), 16,001,596 muls -- counted work grows x~15 per 4x degree (~d^2) while root counts stay O(1) per delta; native wall time on the throttled VM 0.000/0.014/0.058/0.664 s. Roots are filtered by
+reproducing both tags (spurious roots can give
+tag2 + 5k) and by the clamp, the discriminator
+(~2^-24 for a random root),
+leaving exactly the true r, s exact, third tag
+forged identical and accepted at each length.
+Different-key control 256B: 10 roots, 10 unique (5 reproducing both), 0 clamped, 0 survivors, forgery rejected; fresh-nonce
+AEAD control unchanged (0 survivors). Known-answer
+root sets exact (cubic, repeated root once, x^2-2
+empty, constructed degree-16 product all 16 roots).
+Candidate-count intuition corrected in docs/UI/CLI:
+worst case 9d candidates (Bernstein numerator 8d,
+same linear worst case), but expected ~1 root per
+delta for random messages at any degree; measured
+counts stay O(1) while counted work grows ~d^2.
+Root count ~ degree is the constructed/adversarial
+case, demonstrated exactly, not the typical case.
+Degenerate identical-message input reported, never
+listed as candidates.
+
+## D120 -- Packaging v0.28.0
+
+UI: Poly1305 attack card extended (length selector
+all/16/64/256/1024, per-delta chunking 9+assessment
+per length incl. different-key control, progress/
+cancel, core-counted field muls + browser wall ms;
+JS transports root hexes only, survivor counting
+and forgery in the core). CLI: enigma poly1305
+attack extended (general-length table with timing),
+stats extended (degree/worst-case/Bernstein table +
+known-answer roots). Two new anchors (194 with
+--hill, 191 without), three new tests (228 total).
+Version 0.28.0; checkpoint updated.

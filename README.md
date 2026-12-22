@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.27.0
+# Enigma + Cryptanalysis Lab v0.28.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -115,8 +115,10 @@ correlation instruments failing at chance, nonce
 reuse as an exact two-time pad), and Poly1305
 measured from the forgery angle only, completing the
 ChaCha20-Poly1305 AEAD attack story (RFC 8439 vectors
-exact; one-time-key reuse recovering r by quadratic
-root finding mod 2^130-5 and forging a third tag,
+exact; one-time-key reuse recovering r by general
+root finding mod 2^130-5 (gcd with x^p - x +
+Cantor-Zassenhaus splitting, measured 16B-1KB)
+and forging a third tag,
 AEAD nonce reuse as a compound keystream+MAC-key
 break with a forged message accepted, Bernstein
 forgery bound 8*ceil(L/16)/2^106 with truncated-tag
@@ -143,7 +145,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (192 with --hill, 189 without)
+enigma validate [--hill]     validation anchors (194 with --hill, 191 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -284,8 +286,9 @@ enigma poly1305 demo|encipher|attack|stats
                                Poly1305 FORGERY angle +
                                ChaCha20-Poly1305 AEAD:
                                one-time-key reuse root
-                               recovery, nonce-reuse
-                               compound break, forgery
+                               recovery (general length,
+                               Cantor-Zassenhaus), nonce-
+                               reuse compound break, forgery
                                bound + guessing measured.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
@@ -521,8 +524,10 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   AEAD forgery angle only (RFC 8439 implemented from
   the standard, vectors exact and OpenSSL
   cross-checked; clamp accounting 22 bits cleared /
-  106-bit r, one-time-key reuse quadratic root
-  recovery + third-tag forgery, AEAD nonce-reuse
+  106-bit r, one-time-key reuse general root
+  recovery (gcd(f, x^p - x) + Cantor-Zassenhaus
+  splitting, 16B-1KB measured) + third-tag
+  forgery, AEAD nonce-reuse
   compound break, forgery bound + truncated-tag
   guessing, MAC-vs-stream contrast table).
   Construction trace deliberately absent: see
@@ -570,7 +575,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 192/192 anchors (189/189 without), including the published vector
+`enigma validate --hill`: 194/194 anchors (191/191 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -929,15 +934,23 @@ controls rejected, clamp accounting 22 bits cleared
 114), one-time-key reuse over two 32-byte messages:
 10 quadratic roots mod 2^130-5, 1 clamped survivor
 = true r, third tag forged identical and accepted,
-different-key control 0 survivors (exact solver is
-the two-block case; longer messages higher-degree
-root finding, cited not implemented), AEAD nonce
+different-key control 0 survivors (quadratic
+special case), AEAD nonce
 reuse compound break (empty AAD, 16-byte messages:
 P2 recovered exact, (r,s) recovered, forged third
 message accepted by the real opener, fresh-nonce
 control 0 survivors), truncated-tag guessing 16
 successes in 65,536 guesses at 12 bits, exactly
-expected. Provenance: implemented from RFC 8439
+expected. General root finding anchors (v0.28.0):
+known-answer root sets exact (cubic, repeated root
+once, x^2-2 empty, constructed degree-16 product
+all 16 roots); key reuse at 16/64/256/1024 bytes
+(degree 1/4/16/64) recovers the true r and s with
+third-tag forgery accepted at each length
+(roots/unique(reproducing) 9/9(6), 10/10(3), 12/12(6), 12/12(6); field muls 18 / 69,282 / 1,035,352 / 16,001,596 (~d^2 work, O(1) candidates)), different-key control
+0 survivors; measured candidates O(1) per delta vs
+9*degree worst case (Bernstein numerator
+8*ceil(L/16)). Provenance: implemented from RFC 8439
 (public standard); Boyko chose this to complete the
 AEAD attack story, construction trace stays in his
 Cryptographer repo -- cross-linked instead.

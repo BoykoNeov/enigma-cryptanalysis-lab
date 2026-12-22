@@ -4193,7 +4193,8 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && ru.control_best_score < ru.drag_score,
         );
     }
-    // Poly1305 forgery-angle anchors (v0.27.0). Boyko
+    // Poly1305 forgery-angle anchors (v0.27.0, general
+    // root finding v0.28.0). Boyko
     // chose this to complete the ChaCha20-Poly1305 AEAD
     // attack story; construction/trace stays in his
     // Cryptographer repo, lab does measurement/forgery
@@ -4313,6 +4314,74 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
             ),
             "success count consistent with Poisson(16) at 2^-12 per guess (small-scale measurement of the guessing rate)",
             st.guess12.successes >= 4 && st.guess12.successes <= 36,
+        );
+        // General root finding (v0.28.0, Boyko chose):
+        // arbitrary-length difference polynomial,
+        // gcd(f, x^p - x) + Cantor-Zassenhaus splitting.
+        let ka = pp::known_answer_roots(pp::DEFAULT_SEED);
+        let mut cubic_want = ka.cubic_roots.clone();
+        cubic_want.sort();
+        let mut d16_want = ka.degree16_roots.clone();
+        d16_want.sort();
+        push(
+            "General root finding over GF(2^130-5): known-answer root sets",
+            format!(
+                "cubic roots found {:?}; repeated (x-5)^2(x-9) -> {:?}; x^2-2 roots {} (2 non-residue mod p, sqrt check {}); constructed degree-16 product -> {} roots ({} field muls)",
+                ka.cubic_found.iter().map(|r| pp::fe_hex(r)).collect::<Vec<_>>(),
+                ka.repeated_found.iter().map(|r| pp::fe_hex(r)).collect::<Vec<_>>(),
+                ka.no_root_found,
+                pp::sqrt_mod(&pp::fe_from_u64(2)).is_none(),
+                ka.degree16_found.len(),
+                ka.degree16_work.fe_muls
+            ),
+            "exact root sets by construction; repeated root once; no-root case empty; root count = degree only for the constructed polynomial",
+            ka.cubic_found == cubic_want
+                && ka.repeated_found == vec![pp::fe_from_u64(5), pp::fe_from_u64(9)]
+                && ka.no_root_found == 0
+                && ka.degree16_found == d16_want,
+        );
+        let mut rows = Vec::new();
+        let mut all_ok = true;
+        for len in pp::LONG_LENGTHS {
+            let d = pp::long_demo(pp::DEFAULT_SEED, len, false);
+            all_ok &= d.recovery.degree == len / 16
+                && d.assessment.reproducing_both >= 1
+                && d.assessment.reproducing_both <= d.assessment.unique_roots
+                && d.assessment.survivors == 1
+                && d.assessment.r_matches
+                && d.assessment.s_matches
+                && d.assessment.forged_tag3 == Some(d.case.true_tag3)
+                && d.assessment.forgery_accepted;
+            rows.push(format!(
+                "L={} degree {}: {} roots/9 deltas, {} unique ({} reproducing both), {} clamped survivor, forgery accepted {} ({} field muls; worst-case ceiling {} candidates, Bernstein numerator {})",
+                len,
+                d.recovery.degree,
+                d.recovery.roots_found,
+                d.assessment.unique_roots,
+                d.assessment.reproducing_both,
+                d.assessment.survivors,
+                d.assessment.forgery_accepted,
+                d.recovery.work.fe_muls,
+                d.worst_case_candidates,
+                d.bernstein_numerator
+            ));
+        }
+        let ctl = pp::long_demo(pp::DEFAULT_SEED, 256, true);
+        push(
+            "Poly1305 key reuse, general length: r recovery + forgery 16B..1KB",
+            format!(
+                "{}; different-key control (256B): {} roots, {} clamped, {} survivors, forgery accepted {}",
+                rows.join("; "),
+                ctl.recovery.roots_found,
+                ctl.assessment.clamped_candidates,
+                ctl.assessment.survivors,
+                ctl.assessment.forgery_accepted
+            ),
+            "same (r,s) at degree 1/4/16/64: clamp filter leaves the true r, s recovered, third tag forged exact at each length; measured candidates O(1) per delta vs linear worst case; control 0 survivors",
+            all_ok
+                && ctl.assessment.survivors == 0
+                && ctl.assessment.clamped_candidates == 0
+                && !ctl.assessment.forgery_accepted,
         );
     }
     // Hill-climbing recovery (optional: it takes seconds).
@@ -9856,6 +9925,83 @@ pub fn call(input: &str) -> String {
                     ("trials".into(), "4096".into()),
                     ("successes".into(), successes.to_string()),
                     ("tag_bits".into(), "12".into()),
+                ])
+            }
+        }
+        "poly_long" => {
+            // General-length key reuse (v0.28.0), chunked
+            // per delta: chunk 0..=8 -> delta -4..=4 roots
+            // for the seeded case (len, control); chunk 9
+            // -> final assessment from the root hexes the
+            // UI collected (roots=a,b,c), re-derived and
+            // counted in the core. No JS crypto/counting.
+            use poly1305 as pp;
+            let seed: u64 = get("seed").parse().unwrap_or(pp::DEFAULT_SEED);
+            let len: usize = get("len").parse().unwrap_or(256);
+            let len = if pp::LONG_LENGTHS.contains(&len) { len } else { 256 };
+            let control = get("control") == "1";
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            let case = pp::long_case(seed, len, control);
+            if chunk <= 8 {
+                let delta = chunk as i32 - 4;
+                let dr = pp::recover_general_delta(
+                    &case.msg1, &case.tag1, &case.msg2, &case.tag2, delta, seed,
+                );
+                out_fields(vec![
+                    (
+                        "chunk_label".into(),
+                        format!("L={len} delta {delta:+} root finding"),
+                    ),
+                    ("len".into(), len.to_string()),
+                    ("delta".into(), delta.to_string()),
+                    ("degree".into(), dr.degree.to_string()),
+                    ("gcd_degree".into(), dr.gcd_degree.to_string()),
+                    ("roots".into(), dr.candidates.len().to_string()),
+                    (
+                        "root_hexes".into(),
+                        dr.candidates
+                            .iter()
+                            .map(|c| pp::fe_hex(&c.r))
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    ),
+                    ("fe_muls".into(), dr.work.fe_muls.to_string()),
+                    ("split_attempts".into(), dr.work.split_attempts.to_string()),
+                ])
+            } else {
+                let hexes: Vec<String> = get("roots")
+                    .split(',')
+                    .filter(|h| !h.is_empty())
+                    .map(|h| h.to_string())
+                    .collect();
+                let a = pp::assess_root_hexes(&case, &hexes);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("L={len} assessment")),
+                    ("len".into(), len.to_string()),
+                    ("control".into(), control.to_string()),
+                    ("degree".into(), (len / 16).to_string()),
+                    ("unique_roots".into(), a.unique_roots.to_string()),
+                    ("reproducing_both".into(), a.reproducing_both.to_string()),
+                    ("clamped".into(), a.clamped_candidates.to_string()),
+                    ("survivors".into(), a.survivors.to_string()),
+                    (
+                        "recovered_r".into(),
+                        a.recovered_r.map(|r| pp::fe_hex(&r)).unwrap_or_default(),
+                    ),
+                    ("true_r".into(), pp::fe_hex(&case.true_r)),
+                    ("r_matches".into(), a.r_matches.to_string()),
+                    ("s_matches".into(), a.s_matches.to_string()),
+                    (
+                        "forged_tag3".into(),
+                        a.forged_tag3.map(|t| pp::hex(&t)).unwrap_or_default(),
+                    ),
+                    ("true_tag3".into(), pp::hex(&case.true_tag3)),
+                    ("forgery_accepted".into(), a.forgery_accepted.to_string()),
+                    ("worst_case".into(), (9 * (len / 16)).to_string()),
+                    (
+                        "bernstein_numerator".into(),
+                        (8 * len.div_ceil(16)).to_string(),
+                    ),
                 ])
             }
         }

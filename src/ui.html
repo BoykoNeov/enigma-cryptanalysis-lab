@@ -1418,13 +1418,28 @@ input[type=range]{accent-color:var(--accent)}
 </div>
 
 <div class="card"><h2>Poly1305 attacks: key reuse, AEAD nonce reuse, tag guessing</h2>
-<p>Scope, stated plainly. <b>One-time-key reuse:</b> two 32-byte messages under the same (r, s) &mdash; subtracting the tags cancels s and leaves a quadratic equation for r modulo 2<sup>130</sup>&minus;5 (nine possible dropped-top-bits values); roots are filtered by the clamp and by reproducing both tags, then a third message's tag is forged. Exact solver here is the <b>two-block</b> case; longer messages give higher-degree polynomials (general finite-field root finding &mdash; cited, not implemented). <b>AEAD nonce reuse</b> is the compound failure: same key+nonce reuses <i>both</i> the ChaCha20 keystream and the Poly1305 one-time key, so with short messages (empty AAD, 16-byte ciphertext) the attacker recovers the other plaintext, recovers (r, s) from the known MAC inputs, and forges a complete third AEAD message the real opener accepts. <b>Tag guessing:</b> 65,536 seeded guesses at a 12-bit truncated tag, measured against the 2<sup>&minus;12</sup> rate (expected 16 successes). Chunked with progress and cancel throughout.</p>
+<p>Scope, stated plainly. <b>One-time-key reuse:</b> two 32-byte messages under the same (r, s) &mdash; subtracting the tags cancels s and leaves a quadratic equation for r modulo 2<sup>130</sup>&minus;5 (nine possible dropped-top-bits values); roots are filtered by the clamp and by reproducing both tags, then a third message's tag is forged. That quadratic is the two-block special case; the general-length solver below (v0.28.0) handles arbitrary length by proper finite-field root finding. <b>AEAD nonce reuse</b> is the compound failure: same key+nonce reuses <i>both</i> the ChaCha20 keystream and the Poly1305 one-time key, so with short messages (empty AAD, 16-byte ciphertext) the attacker recovers the other plaintext, recovers (r, s) from the known MAC inputs, and forges a complete third AEAD message the real opener accepts. <b>Tag guessing:</b> 65,536 seeded guesses at a 12-bit truncated tag, measured against the 2<sup>&minus;12</sup> rate (expected 16 successes). Chunked with progress and cancel throughout.</p>
 <div class="row">
 <button class="act" id="polyAttackBtn">Run Poly1305 forgery measurements</button>
 <button class="ghost" id="polyAttackCancel" disabled>Cancel</button></div>
 <div class="progress"><div id="polyAttackBar"></div></div>
 <div class="status" id="polyAttackStatus">18 chunks: key-reuse recovery + AEAD compound break + 16 truncated-tag guessing ranges.</div>
 <div id="polyAttackOut"></div>
+<h3>General-length key reuse: root finding at degree 1&ndash;64 (v0.28.0)</h3>
+<p>Same equation, arbitrary length: with q = ceil(L/16) blocks the tag-difference polynomial has degree q, and the dropped-top-bits delta still ranges over &minus;4..4 at any length (P(r) &lt; 2<sup>130</sup> and s &lt; 2<sup>128</sup>, so floor((P+s)/2<sup>128</sup>) is 0..4). Roots over GF(2<sup>130</sup>&minus;5) are found properly in the core: <span class="mono">g = gcd(f, x<sup>p</sup> &minus; x)</span> keeps exactly the distinct linear factors, then Cantor&ndash;Zassenhaus splitting (seeded) separates them &mdash; O(log p &middot; d<sup>2</sup>) field multiplications per delta. Roots are filtered by reproducing both tags (s is derived from tag 1; a spurious root can be off by a multiple of p, i.e. tag<sub>2</sub>+5k) and then by the <b>clamp, the discriminator</b> (~2<sup>&minus;24</sup> for a random root). Worst-case candidates grow linearly with degree (Bernstein numerator 8q), but for random messages expect ~1 root per delta at any degree &mdash; watch the measured count stay flat while the work (field muls, counted in the core) grows ~d<sup>2</sup>. Chunked per delta (9 chunks + assessment per length) with progress and cancel; a different-key control is included.</p>
+<div class="row">
+<div><label>Message length</label><select id="polyLongLen">
+<option value="all">All: 16 / 64 / 256 / 1024 bytes + control</option>
+<option value="16">16 bytes (degree 1)</option>
+<option value="64">64 bytes (degree 4)</option>
+<option value="256">256 bytes (degree 16)</option>
+<option value="1024">1024 bytes (degree 64)</option>
+</select></div>
+<button class="act" id="polyLongBtn">Run general-length recovery</button>
+<button class="ghost" id="polyLongCancel" disabled>Cancel</button></div>
+<div class="progress"><div id="polyLongBar"></div></div>
+<div class="status" id="polyLongStatus">Seeded messages under one reused (r, s) per length; third-message forgery verified in the core.</div>
+<div id="polyLongOut"></div>
 </div>
 </section>
 <section class="tab" id="tab-history">
@@ -5800,7 +5815,7 @@ $("chachaAttackBtn").onclick=async()=>{
 };
 
 
-// Poly1305 forgery angle (v0.27.0): construction trace
+// Poly1305 forgery angle (v0.27.0, general root finding v0.28.0): construction trace
 // lives in Boyko's Cryptographer repo, not here; all
 // numbers from the core via poly_* ops.
 function polyContrastKs(r){
@@ -5871,7 +5886,7 @@ $("polyAttackBtn").onclick=async()=>{
       "<tr><td>Recovered r</td><td class='mono small'>"+r.recovered_r+"<br>true r "+r.true_r+" &mdash; match <b>"+r.r_matches+"</b></td></tr>"+
       "<tr><td>Forged M3</td><td class='mono small'>"+r.msg3+"<br>forged tag "+r.forged_tag3+"<br>true tag "+r.true_tag3+" &mdash; accepted <b>"+r.forgery_accepted+"</b></td></tr>"+
       "<tr><td>Different-key control</td><td>"+r.control_survivors+" survivor(s), forgery accepted "+r.control_accepted+"</td></tr></table></div>"+
-      "<p class='small muted'>Scope: exact quadratic solver for two-block messages. Longer messages give higher-degree polynomials; general root finding mod p is cited, not implemented.</p>";
+      "<p class='small muted'>Quadratic special case (two blocks); the general-length solver below handles arbitrary length.</p>";
     await tick();
   }
   if(!mm.polycancel){
@@ -5884,7 +5899,7 @@ $("polyAttackBtn").onclick=async()=>{
       "<tr><td>Forged third message</td><td class='mono small'>"+r.forged_plain3+"<br>cipher "+r.forged_cipher3_hex+"<br>tag "+r.forged_tag3+"</td></tr>"+
       "<tr><td>Real opener</td><td>accepted <b>"+r.forgery_accepted+"</b>, opened <b class='mono'>"+r.forged_opened+"</b></td></tr>"+
       "<tr><td>Fresh-nonce control</td><td>"+r.control_survivors+" survivor(s), forgery accepted "+r.control_accepted+"</td></tr></table></div>"+
-      "<p class='small muted'>Empty AAD and 16-byte messages keep the MAC input at two blocks (the exact quadratic scope). The compound point stands at any length: one nonce repeat breaks confidentiality and integrity together.</p>";
+      "<p class='small muted'>Empty AAD and 16-byte messages keep the MAC input at two blocks here; with the general solver below the same recovery works at any MAC-input length. The compound point stands at any length: one nonce repeat breaks confidentiality and integrity together.</p>";
     await tick();
   }
   let guessTrials=0, guessSucc=0;
@@ -5904,6 +5919,55 @@ $("polyAttackBtn").onclick=async()=>{
   $("polyAttackOut").innerHTML=html;
   $("polyAttackStatus").textContent=mm.polycancel?"Measurements cancelled (partial results above).":"Measurements complete.";
   $("polyAttackBtn").disabled=false; $("polyAttackCancel").disabled=true;
+};
+
+
+// General-length Poly1305 key reuse (v0.28.0): one core
+// chunk per delta (9) + one assessment chunk per length.
+// JS only transports root hexes between chunks and sums
+// core-reported counts/work; all crypto and survivor
+// counting happens in the core (poly_long op).
+$("polyLongCancel").onclick=()=>{mm.polylongcancel=true;};
+$("polyLongBtn").onclick=async()=>{
+  mm.polylongcancel=false;
+  $("polyLongBtn").disabled=true; $("polyLongCancel").disabled=false;
+  const tick=async()=>await new Promise(res=>setTimeout(res,0));
+  const seed=+$("polySeed").value||2005;
+  const sel=$("polyLongLen").value;
+  const jobs=sel==="all"
+    ? [{len:16,control:0},{len:64,control:0},{len:256,control:0},{len:1024,control:0},{len:256,control:1}]
+    : [{len:+sel,control:0},{len:+sel,control:1}];
+  const totalChunks=jobs.length*10; let done=0;
+  const progress=label=>{
+    done++;
+    $("polyLongBar").style.width=Math.round(100*done/totalChunks)+"%";
+    $("polyLongStatus").textContent=label+" ("+done+"/"+totalChunks+" chunks)";
+  };
+  let html="<div class='gscroll'><table><tr><th>Length</th><th>Degree</th><th>Roots / 9 deltas</th><th>Unique (reproducing both)</th><th>Clamped</th><th>Survivors</th><th>r = true r</th><th>Forged 3rd tag accepted</th><th>Field muls (core-counted)</th><th>Wall ms (this browser)</th><th>Worst-case / Bernstein numerator</th></tr>";
+  for(const job of jobs){
+    if(mm.polylongcancel) break;
+    const t0=performance.now();
+    let hexes=[], rootsFound=0, feMuls=0;
+    for(let chunk=0;chunk<=8&&!mm.polylongcancel;chunk++){
+      const r=await core({op:"poly_long",seed:seed,len:job.len,control:job.control,chunk:chunk});
+      rootsFound+=+r.roots; feMuls+=+r.fe_muls;
+      if(r.root_hexes) hexes=hexes.concat(r.root_hexes.split(",").filter(x=>x));
+      progress("L="+job.len+(job.control?" control":"")+" delta "+r.delta+" root finding");
+      await tick();
+    }
+    if(mm.polylongcancel) break;
+    const a=await core({op:"poly_long",seed:seed,len:job.len,control:job.control,chunk:9,roots:hexes.join(",")});
+    progress("L="+job.len+(job.control?" control":"")+" assessment + forgery");
+    const ms=Math.round(performance.now()-t0);
+    html+="<tr><td>"+job.len+" B"+(job.control?" (different-key control)":"")+"</td><td>"+a.degree+"</td><td>"+rootsFound+"</td><td>"+a.unique_roots+" ("+a.reproducing_both+")</td><td>"+a.clamped+"</td><td><b>"+a.survivors+"</b></td><td>"+a.r_matches+"</td><td><b>"+a.forgery_accepted+"</b></td><td>"+feMuls.toLocaleString()+"</td><td>"+ms.toLocaleString()+"</td><td>"+a.worst_case+" / "+a.bernstein_numerator+"</td></tr>";
+    $("polyLongOut").innerHTML=html+"</table></div>";
+    await tick();
+  }
+  html+="</table></div><p class='small muted'>Recovered (r, s) and the forged third tag are verified in the core against the real key; the control has roots of the difference equation but none is a clamped survivor, so no forgery. Candidate count stays ~1 root per delta while work grows with degree squared -- the Bernstein linear term is a worst case, not the typical count.</p>";
+  $("polyLongOut").innerHTML=html;
+  $("polyLongBar").style.width=mm.polylongcancel?"0%":"100%";
+  $("polyLongStatus").textContent=mm.polylongcancel?"General-length recovery cancelled (partial table above).":"General-length recovery complete.";
+  $("polyLongBtn").disabled=false; $("polyLongCancel").disabled=true;
 };
 
 // boot

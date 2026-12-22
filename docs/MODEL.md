@@ -2365,13 +2365,8 @@ Measured (seed 2005):
   cc7a913bd75ed0821c1f29fbfec02bf7, identical to the
   true tag, accepted. Different-key control: 12
   roots, 0 clamped, 0 survivors, forgery rejected.
-  Scope, stated plainly: the exact solver here is
-  the two-block (17..32-byte message) case. Longer
-  messages give a higher-degree polynomial; its
-  roots are found by general finite-field root
-  finding (gcd with x^((p-1)/2) - 1 plus splitting)
-  and the candidate count grows with degree --
-  cited, not implemented.
+  That was the v0.27.0 two-block scope; the general
+  solver below (v0.28.0) removes it.
 - AEAD nonce reuse, compound failure: same key +
   same nonce, empty AAD, 16-byte messages
   ("SAIL AT DAWN!!!!" / "WEATHER IS BAD!!") reuse
@@ -2396,6 +2391,87 @@ Measured (seed 2005):
   fresh-key behaviour, reuse failure, guessing
   surface) and keyspace rows (r 2^106, s 2^128,
   tag 2^128, nonce 2^96) computed in core.
+
+### General-length root finding (v0.28.0)
+
+Boyko chose this extension 2026-12-22. Same equation,
+arbitrary length: q = ceil(L/16) blocks give a
+difference polynomial of degree at most q (constant
+term carries the tag difference). Delta stays in
+-4..4 at ANY length, and here is why: P(r) is reduced
+mod p before the pad is added, so tag = (P(r) + s)
+mod 2^128 with P(r) < p < 2^130 and s < 2^128; hence
+P(r) + s = tag + m*2^128 with m = floor((P+s)/2^128)
+in 0..4, and delta = m1 - m2 in -4..4 regardless of
+message length. (Bernstein's bound uses 8 target
+values; we simply try all nine deltas.)
+
+Algorithm (zero-crate, same limb field arithmetic):
+for each delta, g = gcd(f, x^p - x) over GF(p),
+computed by binary polynomial exponentiation mod f
+(130 squarings). Since x^p - x splits over GF(p)
+with every field element as a simple root, g is
+exactly the product of the distinct linear factors
+of f -- repeated roots appear once, irreducible
+factors of degree > 1 are discarded by the gcd.
+Cantor-Zassenhaus equal-degree splitting then
+separates g: random a (seeded RNG), gcd(g,
+a^((p-1)/2) - 1) collects the factors where a(root)
+is a quadratic residue; recurse. Every returned
+root is verified by evaluation; the count is
+asserted against deg g. Complexity per delta:
+O(log p * d^2) field multiplications for x^p mod f
+(d = degree, naive multiply/reduce, squaring
+symmetry exploited), O(d^2) gcd, splitting governed
+by k = number of roots, not d. Work is counted in
+field multiplications in the core (identical on
+CLI/WASM/GUI); wall time is measured by callers.
+UI chunks per delta (9 + assessment per length).
+
+Known-answer root sets (anchors + tests): cubic
+{x-2, x-12345, x+7} exact; (x-5)^2(x-9) -> {5, 9}
+once each; x^2 - 2 -> no roots (2 is a non-residue
+mod p, p = 3 mod 8, independently checked via the
+square-root routine); constructed degree-16 product
+of 16 known linear factors -> all 16 roots. That
+last case is when root count equals degree:
+constructed/adversarial polynomials.
+
+Measured (seed 2005, same reused (r, s) at every
+length, seeded random messages; 16B degree 1: 9 roots/9 deltas, 9 unique (6 reproducing both), 18 field muls; 64B degree 4: 10 roots, 10 unique (3 reproducing), 69,282 muls; 256B degree 16: 12 roots, 12 unique (6 reproducing), 1,035,352 muls; 1024B degree 64: 12 roots, 12 unique (6 reproducing), 16,001,596 muls -- counted work grows x~15 per 4x degree (~d^2) while root counts stay O(1) per delta; native wall time on the throttled VM 0.000/0.014/0.058/0.664 s).
+Roots satisfy the difference equation mod p;
+reproducing both tags is a further filter (s is
+derived from tag 1, so tag 1 is automatic, but a
+spurious root can give tag2 + 5k, k != 0, since
+p = -5 mod 2^128 -- the same effect as v0.27.0's
+10 roots / 6 reproducing), and the clamp --
+probability ~2^-24 for a random root -- is the
+discriminator, leaving exactly the true r;
+s is recovered exactly and the third-message tag
+is forged identical to the true tag at each length.
+Different-key control (256 bytes): 10 roots, 10 unique (5 reproducing both), 0 clamped, 0 survivors, forgery rejected.
+Identical messages/tags are degenerate (zero
+polynomial) and reported as such, never as
+candidates. Unequal lengths also recover (degree
+of the longer message; tested 100 vs 37 bytes).
+
+Candidate counts vs Bernstein, stated carefully:
+the worst case is degree-many roots per delta, i.e.
+at most 9d candidates over the nine deltas -- the
+same linear-in-degree worst case as Bernstein's
+8*ceil(L/16)/2^106 numerator (8d over 2^106 clamped
+r values). But that is a worst case over r for a
+fixed forgery attempt, not the typical root count:
+for random messages each field element is a root
+of a given delta polynomial with probability ~1/p,
+so the expected count is ~1 root per delta
+(Poisson-like) at ANY degree. Measured counts
+above stay O(1) while counted work grows ~d^2 --
+length makes the algebra heavier, not the candidate
+list longer. Root count ~ degree requires a
+constructed polynomial (degree-16 anchor above).
+Fresh-key AEAD control unchanged from v0.27.0
+(fresh nonce: 0 survivors, forgery rejected).
 
 ## Puzzle game
 

@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.27.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v0.28.0\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -147,8 +147,9 @@ fn usage() {
                                     Poly1305 FORGERY angle +\n  \
                                     ChaCha20-Poly1305 AEAD:\n  \
                                     one-time-key reuse root\n  \
-                                    recovery, nonce-reuse\n  \
-                                    compound break, forgery\n  \
+                                    recovery (general length,\n  \
+                                    Cantor-Zassenhaus), nonce-\n  \
+                                    reuse compound break, forgery\n  \
                                     bound + guessing measured.\n  \
                                     Construction trace: Boyko's\n  \
                                     Cryptographer repo (not here)\n\n  \
@@ -3902,6 +3903,23 @@ fn main() {
                         "controls rejected: wrong-key {} wrong-tag {} tamper {}",
                         st.wrong_key_reject, st.wrong_tag_reject, st.tamper_reject
                     );
+                    println!("general root finding (v0.28.0): difference polynomial degree = blocks; worst-case candidates 9*degree (nine deltas), Bernstein numerator 8*blocks, expected roots ~1 per delta for random messages at any degree");
+                    for len in pp::LONG_LENGTHS {
+                        println!(
+                            "  L={len:>5} bytes degree {:>2}: worst-case {} candidates, Bernstein bound 2^{:.1}",
+                            len / 16,
+                            9 * (len / 16),
+                            pp::forgery_bound_log2(len)
+                        );
+                    }
+                    let ka = pp::known_answer_roots(seed);
+                    println!(
+                        "known-answer roots: cubic {} found, repeated {} distinct, x^2-2 {} roots, constructed degree-16 product {} roots (root count = degree only by construction)",
+                        ka.cubic_found.len(),
+                        ka.repeated_found.len(),
+                        ka.no_root_found,
+                        ka.degree16_found.len()
+                    );
                     println!("keyspace (conventions stated)");
                     for r in pp::poly_keyspace_rows() {
                         println!(
@@ -3941,7 +3959,7 @@ fn main() {
                         ru.forgery_accepted
                     );
                     println!(
-                        "  scope: exact solver is the two-block case; longer messages = higher-degree roots (general root finding cited, not implemented). Different-key control: {} survivor(s), accepted {}",
+                        "  quadratic special case above; general-length solver below. Different-key control: {} survivor(s), accepted {}",
                         ru.control_survivors, ru.control_forgery_accepted
                     );
                     let ae = pp::aead_reuse_demo(seed);
@@ -3975,6 +3993,43 @@ fn main() {
                         ae.control_forgery_accepted,
                         t0.elapsed().as_secs_f64()
                     );
+                    println!("general-length key reuse: gcd(f, x^p - x) + Cantor-Zassenhaus splitting mod 2^130-5, delta -4..4 (m = floor((P+s)/2^128) in 0..4 at any length, since P < 2^130, s < 2^128)");
+                    for len in pp::LONG_LENGTHS {
+                        let t = Instant::now();
+                        let d = pp::long_demo(seed, len, false);
+                        println!(
+                            "  L={:>5} degree {:>2}: {} roots/9 deltas, {} unique ({} reproducing both), {} clamped, {} survivor(s), r matches {}, s matches {}, forged tag == true {}, accepted {} | {} field muls, {} split attempts, {:.3}s | worst-case {} candidates, Bernstein numerator {}",
+                            len,
+                            d.recovery.degree,
+                            d.recovery.roots_found,
+                            d.assessment.unique_roots,
+                            d.assessment.reproducing_both,
+                            d.assessment.clamped_candidates,
+                            d.assessment.survivors,
+                            d.assessment.r_matches,
+                            d.assessment.s_matches,
+                            d.assessment.forged_tag3 == Some(d.case.true_tag3),
+                            d.assessment.forgery_accepted,
+                            d.recovery.work.fe_muls,
+                            d.recovery.work.split_attempts,
+                            t.elapsed().as_secs_f64(),
+                            d.worst_case_candidates,
+                            d.bernstein_numerator
+                        );
+                    }
+                    let t = Instant::now();
+                    let ctl = pp::long_demo(seed, 256, true);
+                    println!(
+                        "  different-key control L=256: {} roots, {} unique ({} reproducing both), {} clamped, {} survivor(s), forgery accepted {} ({:.3}s) -- no clamped survivor, no forgery",
+                        ctl.recovery.roots_found,
+                        ctl.assessment.unique_roots,
+                        ctl.assessment.reproducing_both,
+                        ctl.assessment.clamped_candidates,
+                        ctl.assessment.survivors,
+                        ctl.assessment.forgery_accepted,
+                        t.elapsed().as_secs_f64()
+                    );
+                    println!("  candidate counts: worst case grows linearly with degree (Bernstein), measured count stays ~1 root per delta for random messages; work grows ~degree^2 (field muls above)");
                     let row = pp::guess_row(seed, 65_536, 12);
                     println!(
                         "truncated-tag guessing: {}-bit tag, {} guesses, {} successes (expected {:.1})",

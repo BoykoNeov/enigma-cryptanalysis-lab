@@ -149,3 +149,113 @@ fn forgery_bound_and_contrast_rows() {
     let ks = p::poly_keyspace_rows();
     assert!((ks[0].log10 - 31.91).abs() < 0.01);
 }
+
+#[test]
+fn general_root_finding_known_answers() {
+    let ka = p::known_answer_roots(2005);
+    // Cubic with known roots {2, 12345, -7}: exact set.
+    let mut want = ka.cubic_roots.clone();
+    want.sort();
+    assert_eq!(ka.cubic_found, want);
+    // Repeated root appears once: (x-5)^2 (x-9) -> {5, 9}.
+    assert_eq!(ka.repeated_found, vec![p::fe_from_u64(5), p::fe_from_u64(9)]);
+    // x^2 - 2 has no roots (2 non-residue mod p).
+    assert_eq!(p::sqrt_mod(&p::fe_from_u64(2)), None);
+    assert_eq!(ka.no_root_found, 0);
+    // Constructed degree-16 product: all 16 roots,
+    // root count = degree (worst case, by construction).
+    let mut want16 = ka.degree16_roots.clone();
+    want16.sort();
+    assert_eq!(ka.degree16_found.len(), 16);
+    assert_eq!(ka.degree16_found, want16);
+    // Every returned root really evaluates to zero.
+    let f = p::poly_from_roots(&ka.degree16_roots);
+    for r in &ka.degree16_found {
+        assert_eq!(p::poly_eval_fe(&f, r), p::ZERO);
+    }
+    // Constant and zero polynomials.
+    assert!(p::find_roots(&vec![p::fe_from_u64(3)], 1).roots.is_empty());
+    assert!(p::find_roots(&Vec::new(), 1).degenerate);
+    // fe hex round-trip, incl. values >= 2^128.
+    for v in [p::ZERO, p::ONE, [u64::MAX - 5, u64::MAX, 3], [5, 6, 2]] {
+        assert_eq!(p::fe_from_hex(&p::fe_hex(&v)), Some(v));
+    }
+    assert_eq!(p::fe_from_hex("zz"), None);
+}
+
+#[test]
+fn general_reuse_long_messages_forge() {
+    for len in p::LONG_LENGTHS {
+        let d = p::long_demo(2005, len, false);
+        assert_eq!(d.recovery.degree, len / 16, "len {len}");
+        assert!(!d.recovery.degenerate);
+        // Roots satisfy the difference equation mod p;
+        // reproducing both tags is a further filter
+        // (spurious roots can be off by a multiple of
+        // p, i.e. tag2 + 5k), and the clamp then leaves
+        // exactly the true r.
+        assert!(d.assessment.reproducing_both <= d.assessment.unique_roots);
+        assert!(d.assessment.reproducing_both >= 1);
+        assert_eq!(d.assessment.survivors, 1, "len {len}");
+        assert!(d.assessment.r_matches, "len {len}");
+        assert!(d.assessment.s_matches, "len {len}");
+        assert_eq!(d.assessment.forged_tag3, Some(d.case.true_tag3));
+        assert!(d.assessment.forgery_accepted, "len {len}");
+        // Candidate ceiling is linear in degree; the
+        // measured count stays far below it at length.
+        assert!(d.assessment.unique_roots <= d.worst_case_candidates.max(9));
+    }
+    // Different seed, 256 bytes: same exact recovery.
+    let d = p::long_demo(42, 256, false);
+    assert_eq!(d.assessment.survivors, 1);
+    assert!(d.assessment.r_matches && d.assessment.forgery_accepted);
+    // Unequal lengths also recover (degree = longer).
+    let (key, _) = p::generate(2005);
+    let m1 = vec![b'a'; 100];
+    let m2 = vec![b'b'; 37];
+    let rec = p::recover_general(&m1, &p::tag(&key, &m1), &m2, &p::tag(&key, &m2), 2005);
+    let (true_r, _) = p::split_key(&key);
+    assert!(rec
+        .candidates
+        .iter()
+        .any(|c| c.clamped && c.reproduces_both && c.r == true_r));
+}
+
+#[test]
+fn general_reuse_controls_and_chunks() {
+    // Different-key control at 256 bytes: roots of the
+    // difference equation exist, but none is clamped
+    // (and reproducing both tags is a further filter),
+    // so no survivor, no forgery.
+    let ctl = p::long_demo(2005, 256, true);
+    assert_eq!(ctl.assessment.survivors, 0);
+    assert_eq!(ctl.assessment.clamped_candidates, 0);
+    assert!(!ctl.assessment.forgery_accepted);
+    // Identical messages/tags are degenerate, reported.
+    let (key, _) = p::generate(2005);
+    let m = vec![b'x'; 64];
+    let t = p::tag(&key, &m);
+    assert!(p::recover_general(&m, &t, &m, &t, 2005).degenerate);
+    // Delta chunks compose to the full recovery, and
+    // the hex-assessment path (UI final chunk) agrees.
+    let case = p::long_case(2005, 256, false);
+    let mut hexes: Vec<String> = Vec::new();
+    let mut roots_found = 0usize;
+    for delta in -4i32..=4 {
+        let dr = p::recover_general_delta(
+            &case.msg1, &case.tag1, &case.msg2, &case.tag2, delta, 2005,
+        );
+        roots_found += dr.candidates.len();
+        hexes.extend(dr.candidates.iter().map(|c| p::fe_hex(&c.r)));
+    }
+    let full = p::long_demo(2005, 256, false);
+    assert_eq!(roots_found, full.recovery.roots_found);
+    let assessed = p::assess_root_hexes(&case, &hexes);
+    assert_eq!(assessed.unique_roots, full.assessment.unique_roots);
+    assert_eq!(assessed.survivors, 1);
+    assert!(assessed.r_matches && assessed.forgery_accepted);
+    // Work grows with degree (counted field muls).
+    let w16 = p::long_demo(2005, 16, false).recovery.work.fe_muls;
+    let w256 = full.recovery.work.fe_muls;
+    assert!(w256 > w16 * 4, "w16 {w16} w256 {w256}");
+}

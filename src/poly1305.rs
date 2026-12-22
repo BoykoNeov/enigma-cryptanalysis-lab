@@ -1,5 +1,6 @@
 //! Poly1305 + ChaCha20-Poly1305 AEAD, forgery angle
-//! only (v0.27.0).
+//! only (v0.27.0; general long-message root finding
+//! v0.28.0).
 //!
 //! DIVISION OF LABOUR (Boyko's overlap rule, 2026-12-21;
 //! CRYPTOGRAPHER-OVERLAP.md): Boyko chose this expansion
@@ -42,14 +43,8 @@
 //!   filtered by the clamp and by reproducing both
 //!   tags; the survivor's s follows from either tag,
 //!   and a tag for a third message is then forged and
-//!   verified. Scope, stated plainly: the exact solver
-//!   here is the two-block (<= 32-byte message, or
-//!   <= 32-byte AEAD MAC input) case. Longer messages
-//!   give a higher-degree polynomial whose roots are
-//!   found by general finite-field root finding
-//!   (e.g. gcd with x^((p-1)/2) - 1 plus splitting);
-//!   that algebra is cited, not implemented, and the
-//!   candidate count grows with the degree.
+//!   verified. That was the v0.27.0 two-block scope;
+//!   v0.28.0 (below) removes it.
 //! - AEAD nonce reuse as a compound failure: the same
 //!   (key, nonce) reuses BOTH the ChaCha20 keystream
 //!   (v0.26.0 two-time pad) and the Poly1305 one-time
@@ -72,6 +67,55 @@
 //!   guessed with probability 2^-t per attempt, and
 //!   the seeded count is compared with that rate.
 //!   Wrong-key, wrong-tag and tamper controls reject.
+//!
+//! - General root finding (v0.28.0, Boyko chose):
+//!   the same tag-difference equation at arbitrary
+//!   message length. With q = ceil(L/16) blocks the
+//!   difference polynomial has degree at most q (the
+//!   constant term carries the tag difference). The
+//!   dropped-top-bits delta still ranges over
+//!   -4..=4 at ANY length: P(r) is reduced mod p
+//!   before the pad is added, so tag = (P(r)+s)
+//!   mod 2^128 with P(r) < p < 2^130 and s < 2^128
+//!   gives P(r)+s = tag + m*2^128 for m in 0..=4,
+//!   and delta = m1-m2. Roots of each delta
+//!   polynomial over GF(p) are found properly:
+//!   g = gcd(f, x^p - x) is exactly the product of
+//!   the distinct linear factors of f over GF(p)
+//!   (x^p - x splits with every field element as a
+//!   simple root), computed by binary polynomial
+//!   exponentiation mod f; g is then split into
+//!   linear factors by Cantor-Zassenhaus
+//!   equal-degree splitting (random a, gcd(g,
+//!   a^((p-1)/2) - 1), seeded RNG). Zero-crate,
+//!   reusing the limb field arithmetic above.
+//!   Complexity per delta: O(log p * d^2) field
+//!   multiplications for x^p mod f (130 squarings
+//!   of degree-<d polynomials, naive multiply +
+//!   reduce), O(d^2) for the gcd, and splitting
+//!   work governed by k = number of roots found
+//!   (expected small; see below), not by d.
+//!   Measured at 16/64/256/1024 bytes (degree
+//!   1/4/16/64): roots over the nine deltas,
+//!   unique roots reproducing both tags (automatic
+//!   for any root, since s is derived from tag 1 --
+//!   the clamp is the real discriminator),
+//!   clamped survivors, s recovery, third-message
+//!   forgery accepted at each length, work counts
+//!   (field multiplications) for scaling, plus a
+//!   different-key control. Candidate counts vs
+//!   Bernstein: the worst case is degree-many roots
+//!   per delta (<= 9d candidates; Bernstein's bound
+//!   numerator is 8*ceil(L/16), the same linear-in-
+//!   degree worst case), but for random messages
+//!   the expected root count is about one per delta
+//!   regardless of degree (each field element is a
+//!   root with probability ~1/p), so the measured
+//!   candidate count stays O(1) while the work
+//!   grows ~d^2. Root count ~ degree happens for
+//!   constructed/adversarial polynomials, shown
+//!   exactly by a degree-16 product of 16 known
+//!   linear factors returning all 16 roots.
 //!
 //! This is a teaching/measurement implementation, not
 //! production cryptography: tag comparison folds all
@@ -1044,4 +1088,772 @@ pub fn poly_keyspace_rows() -> Vec<KeyspaceRow> {
 
 pub fn hex(b: &[u8]) -> String {
     hex_bytes(b)
+}
+
+// --------------------------------- general root finding (v0.28.0)
+//
+// Polynomials over GF(p), p = 2^130 - 5, coefficients
+// low-to-high, trimmed (zero polynomial = empty vec).
+// Root finding: g = gcd(f, x^p - x) keeps exactly the
+// distinct linear factors of f over GF(p); Cantor-
+// Zassenhaus equal-degree splitting (seeded random a,
+// gcd(g, a^((p-1)/2) - 1)) separates them. Naive
+// multiply/reduce: per delta O(log p * d^2) field
+// multiplications, d = degree. Work is counted in
+// field multiplications so scaling is measured in the
+// core, identically on CLI/WASM/GUI (wall time is
+// measured by the caller, never inside the core, so
+// WASM has no clock dependency).
+
+pub type Poly = Vec<Fe>;
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct RootWork {
+    /// Field multiplications inside polynomial
+    /// multiply/reduce/divide steps (counted, not
+    /// estimated).
+    pub fe_muls: u64,
+    pub poly_mulmods: u64,
+    pub gcd_calls: u64,
+    pub split_attempts: u64,
+}
+
+impl RootWork {
+    pub fn add(&mut self, other: &RootWork) {
+        self.fe_muls += other.fe_muls;
+        self.poly_mulmods += other.poly_mulmods;
+        self.gcd_calls += other.gcd_calls;
+        self.split_attempts += other.split_attempts;
+    }
+}
+
+fn poly_trim(a: &mut Poly) {
+    while a.last() == Some(&ZERO) {
+        a.pop();
+    }
+}
+
+pub fn poly_degree(a: &Poly) -> Option<usize> {
+    if a.is_empty() {
+        None
+    } else {
+        Some(a.len() - 1)
+    }
+}
+
+fn poly_sub(a: &Poly, b: &Poly) -> Poly {
+    let mut out = vec![ZERO; a.len().max(b.len())];
+    for (i, c) in a.iter().enumerate() {
+        out[i] = add_mod(&out[i], c);
+    }
+    for (i, c) in b.iter().enumerate() {
+        out[i] = sub_mod(&out[i], c);
+    }
+    poly_trim(&mut out);
+    out
+}
+
+fn poly_scale(a: &Poly, s: &Fe, work: &mut RootWork) -> Poly {
+    if *s == ZERO {
+        return Vec::new();
+    }
+    if *s == ONE {
+        return a.clone();
+    }
+    work.fe_muls += a.len() as u64;
+    let mut out: Poly = a.iter().map(|c| mul_mod(c, s)).collect();
+    poly_trim(&mut out);
+    out
+}
+
+fn poly_monic(a: &Poly, work: &mut RootWork) -> Poly {
+    match a.last() {
+        None => Vec::new(),
+        Some(&lead) => {
+            if lead == ONE {
+                a.clone()
+            } else {
+                let inv = inv_mod(&lead).expect("nonzero leading coefficient");
+                poly_scale(a, &inv, work)
+            }
+        }
+    }
+}
+
+/// Naive product; squaring exploits symmetry (cross
+/// terms doubled), roughly halving the field muls.
+fn poly_mul(a: &Poly, b: &Poly, work: &mut RootWork) -> Poly {
+    if a.is_empty() || b.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![ZERO; a.len() + b.len() - 1];
+    if a == b {
+        for i in 0..a.len() {
+            if a[i] == ZERO {
+                continue;
+            }
+            work.fe_muls += 1;
+            out[2 * i] = add_mod(&out[2 * i], &mul_mod(&a[i], &a[i]));
+            for j in i + 1..a.len() {
+                if a[j] == ZERO {
+                    continue;
+                }
+                work.fe_muls += 1;
+                let t = mul_mod(&a[i], &a[j]);
+                let t2 = add_mod(&t, &t);
+                out[i + j] = add_mod(&out[i + j], &t2);
+            }
+        }
+    } else {
+        for (i, ca) in a.iter().enumerate() {
+            if *ca == ZERO {
+                continue;
+            }
+            for (j, cb) in b.iter().enumerate() {
+                if *cb == ZERO {
+                    continue;
+                }
+                work.fe_muls += 1;
+                out[i + j] = add_mod(&out[i + j], &mul_mod(ca, cb));
+            }
+        }
+    }
+    poly_trim(&mut out);
+    out
+}
+
+/// Remainder of a modulo m (m nonzero). Generic
+/// leading coefficient (one inversion per call).
+fn poly_rem(a: &Poly, m: &Poly, work: &mut RootWork) -> Poly {
+    let dm = poly_degree(m).expect("modulus nonzero");
+    if poly_degree(a).map_or(true, |da| da < dm) {
+        return a.clone();
+    }
+    let lead_inv = inv_mod(m.last().unwrap()).expect("nonzero leading coefficient");
+    let mut r = a.clone();
+    while let Some(dr) = poly_degree(&r) {
+        if dr < dm {
+            break;
+        }
+        let coeff = if lead_inv == ONE {
+            r[dr]
+        } else {
+            work.fe_muls += 1;
+            mul_mod(&r[dr], &lead_inv)
+        };
+        let shift = dr - dm;
+        if coeff != ZERO {
+            for j in 0..=dm {
+                if m[j] == ZERO {
+                    continue;
+                }
+                work.fe_muls += 1;
+                let t = mul_mod(&coeff, &m[j]);
+                r[shift + j] = sub_mod(&r[shift + j], &t);
+            }
+        }
+        poly_trim(&mut r);
+    }
+    r
+}
+
+fn poly_div_exact(a: &Poly, m: &Poly, work: &mut RootWork) -> Poly {
+    // Quotient of a / m, assumed exact (splitting step).
+    let dm = poly_degree(m).expect("divisor nonzero");
+    let da = poly_degree(a).expect("dividend nonzero");
+    assert!(da >= dm);
+    let lead_inv = inv_mod(m.last().unwrap()).expect("nonzero leading coefficient");
+    let mut r = a.clone();
+    let mut q = vec![ZERO; da - dm + 1];
+    while let Some(dr) = poly_degree(&r) {
+        if dr < dm {
+            break;
+        }
+        let coeff = if lead_inv == ONE {
+            r[dr]
+        } else {
+            work.fe_muls += 1;
+            mul_mod(&r[dr], &lead_inv)
+        };
+        let shift = dr - dm;
+        q[shift] = coeff;
+        if coeff != ZERO {
+            for j in 0..=dm {
+                if m[j] == ZERO {
+                    continue;
+                }
+                work.fe_muls += 1;
+                let t = mul_mod(&coeff, &m[j]);
+                r[shift + j] = sub_mod(&r[shift + j], &t);
+            }
+        }
+        poly_trim(&mut r);
+    }
+    debug_assert!(r.is_empty(), "division in splitting must be exact");
+    poly_trim(&mut q);
+    q
+}
+
+fn poly_mulmod(a: &Poly, b: &Poly, m: &Poly, work: &mut RootWork) -> Poly {
+    work.poly_mulmods += 1;
+    let prod = poly_mul(a, b, work);
+    poly_rem(&prod, m, work)
+}
+
+/// base^exp mod m, exponent as field limbs (up to
+/// 2^130). Binary square-and-multiply.
+fn poly_powmod(base: &Poly, exp: &Fe, m: &Poly, work: &mut RootWork) -> Poly {
+    let mut result: Poly = vec![ONE];
+    let mut cur = poly_rem(base, m, work);
+    for i in 0..130 {
+        if (exp[i / 64] >> (i % 64)) & 1 == 1 {
+            result = poly_mulmod(&result, &cur, m, work);
+        }
+        if i != 129 {
+            cur = poly_mulmod(&cur, &cur, m, work);
+        }
+    }
+    result
+}
+
+fn poly_gcd(a: &Poly, b: &Poly, work: &mut RootWork) -> Poly {
+    work.gcd_calls += 1;
+    let mut x = a.clone();
+    let mut y = b.clone();
+    while !y.is_empty() {
+        let r = poly_rem(&x, &y, work);
+        x = y;
+        y = r;
+    }
+    poly_monic(&x, work)
+}
+
+pub fn poly_eval_fe(f: &Poly, x: &Fe) -> Fe {
+    let mut acc = ZERO;
+    for c in f.iter().rev() {
+        acc = add_mod(&mul_mod(&acc, x), c);
+    }
+    acc
+}
+
+/// Expand prod (x - r_i): known-answer polynomials for
+/// anchors/tests (constructed worst case, root count
+/// equal to degree).
+pub fn poly_from_roots(roots: &[Fe]) -> Poly {
+    let mut work = RootWork::default();
+    let mut f: Poly = vec![ONE];
+    for r in roots {
+        f = poly_mul(&f, &vec![neg_mod(r), ONE], &mut work);
+    }
+    f
+}
+
+pub struct RootSet {
+    /// Distinct roots in GF(p), sorted by limbs.
+    pub roots: Vec<Fe>,
+    /// True only for the zero polynomial (every field
+    /// element is a root; caller must treat as
+    /// degenerate, never as a candidate list).
+    pub degenerate: bool,
+    /// Degree of gcd(f, x^p - x) = number of distinct
+    /// roots in GF(p).
+    pub gcd_degree: usize,
+    pub work: RootWork,
+}
+
+fn random_fe(rng: &mut Rng) -> Fe {
+    // Seeded splitting randomness only; the tiny bias
+    // from folding [p, 2^130) onto [0, 5) is immaterial
+    // and stated here rather than hidden.
+    let v: Fe = [rng.next(), rng.next(), rng.next() & 0x3];
+    if cmp_fe(&v, &P) != core::cmp::Ordering::Less {
+        sub_raw(&v, &P)
+    } else {
+        v
+    }
+}
+
+/// All distinct roots of f in GF(p). Algorithm:
+/// g = gcd(f, x^p - x) (distinct linear factors only,
+/// so repeated roots appear once), then Cantor-
+/// Zassenhaus equal-degree splitting of g with seeded
+/// random polynomials a: gcd(g, a^((p-1)/2) - 1)
+/// collects the factors where a(root) is a quadratic
+/// residue. Expected attempts per split are O(1);
+/// a generous cap guards the loop, and every returned
+/// root is verified by evaluation before returning.
+pub fn find_roots(f_in: &Poly, seed: u64) -> RootSet {
+    let mut work = RootWork::default();
+    if f_in.is_empty() {
+        return RootSet {
+            roots: Vec::new(),
+            degenerate: true,
+            gcd_degree: 0,
+            work,
+        };
+    }
+    let f = poly_monic(f_in, &mut work);
+    let d = poly_degree(&f).unwrap();
+    if d == 0 {
+        return RootSet {
+            roots: Vec::new(),
+            degenerate: false,
+            gcd_degree: 0,
+            work,
+        };
+    }
+    if d == 1 {
+        let root = neg_mod(&f[0]);
+        return RootSet {
+            roots: vec![root],
+            degenerate: false,
+            gcd_degree: 1,
+            work,
+        };
+    }
+    // h = x^p mod f; g = gcd(f, h - x).
+    let x: Poly = vec![ZERO, ONE];
+    let h = poly_powmod(&x, &P, &f, &mut work);
+    let hmx = poly_sub(&h, &x);
+    let g = poly_gcd(&f, &hmx, &mut work);
+    let gcd_degree = poly_degree(&g).unwrap_or(0);
+    if gcd_degree == 0 {
+        return RootSet {
+            roots: Vec::new(),
+            degenerate: false,
+            gcd_degree,
+            work,
+        };
+    }
+    // (p - 1) / 2 = 2^129 - 3.
+    let half: Fe = [u64::MAX - 2, u64::MAX, 1];
+    let mut rng = Rng::new(seed ^ 0x4341_4e54_4f52_5a41); // "CANTORZA"
+    let mut roots: Vec<Fe> = Vec::new();
+    let mut stack: Vec<Poly> = vec![g];
+    while let Some(g) = stack.pop() {
+        let dg = poly_degree(&g).unwrap_or(0);
+        if dg == 0 {
+            continue;
+        }
+        if dg == 1 {
+            roots.push(neg_mod(&g[0]));
+            continue;
+        }
+        // Split g (product of dg distinct linear
+        // factors) into two proper factors.
+        let mut split: Option<Poly> = None;
+        for _ in 0..256 {
+            work.split_attempts += 1;
+            let mut a: Poly = (0..dg).map(|_| random_fe(&mut rng)).collect();
+            poly_trim(&mut a);
+            if a.is_empty() {
+                continue;
+            }
+            let b = poly_powmod(&a, &half, &g, &mut work);
+            let bm1 = poly_sub(&b, &vec![ONE]);
+            if bm1.is_empty() {
+                continue;
+            }
+            let d1 = poly_gcd(&g, &bm1, &mut work);
+            let dd = poly_degree(&d1).unwrap_or(0);
+            if dd > 0 && dd < dg {
+                split = Some(d1);
+                break;
+            }
+        }
+        let d1 = split.expect("Cantor-Zassenhaus splitting failed after 256 attempts");
+        let d2 = poly_div_exact(&g, &d1, &mut work);
+        stack.push(d1);
+        stack.push(d2);
+    }
+    roots.sort();
+    roots.dedup();
+    debug_assert!(roots.iter().all(|r| poly_eval_fe(&f, r) == ZERO));
+    assert_eq!(roots.len(), gcd_degree);
+    RootSet {
+        roots,
+        degenerate: false,
+        gcd_degree,
+        work,
+    }
+}
+
+/// Parse a hex field element (as produced by fe_hex).
+/// None on bad digits or a value >= p.
+pub fn fe_from_hex(s: &str) -> Option<Fe> {
+    if s.is_empty() || s.len() > 33 {
+        return None;
+    }
+    let mut v: Fe = ZERO;
+    for ch in s.chars() {
+        let digit = ch.to_digit(16)? as u64;
+        // v = v * 16 + digit, limbwise with overflow
+        // detection beyond 130 bits.
+        let mut carry = digit as u128;
+        for limb in v.iter_mut() {
+            let t = (*limb as u128) * 16 + carry;
+            *limb = t as u64;
+            carry = t >> 64;
+        }
+        if carry != 0 || v[2] > 3 {
+            return None;
+        }
+    }
+    if cmp_fe(&v, &P) == core::cmp::Ordering::Less {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+// ------------------------- general-length key reuse
+
+/// Coefficients of P(r) for a message: block i
+/// (0-based, q blocks) contributes c_i * r^(q-i), so
+/// coeff[k] for k = 1..=q is c_{q-k}; coeff[0] = 0.
+fn message_coeffs(msg: &[u8]) -> Poly {
+    let q = msg.len().div_ceil(16);
+    let mut coeff = vec![ZERO; q + 1];
+    for (i, block) in msg.chunks(16).enumerate() {
+        coeff[q - i] = fe_from_block(block);
+    }
+    poly_trim(&mut coeff);
+    coeff
+}
+
+/// Difference polynomial for one delta:
+/// P1(r) - P2(r) - ((t1 - t2) + delta * 2^128) = 0
+/// (mod p). Delta in -4..=4 at any length (see module
+/// docs: m = floor((P+s)/2^128) lies in 0..=4 because
+/// P < 2^130 and s < 2^128; delta = m1 - m2).
+pub fn difference_poly(
+    msg1: &[u8],
+    tag1: &[u8; 16],
+    msg2: &[u8],
+    tag2: &[u8; 16],
+    delta: i32,
+) -> Poly {
+    let mut f = poly_sub(&message_coeffs(msg1), &message_coeffs(msg2));
+    let tdiff = sub_mod(&fe_from_bytes16(tag1), &fe_from_bytes16(tag2));
+    let two128: Fe = [0, 0, 1];
+    let d = if delta >= 0 {
+        add_mod(&tdiff, &mul_mod(&fe_from_u64(delta as u64), &two128))
+    } else {
+        sub_mod(&tdiff, &mul_mod(&fe_from_u64((-delta) as u64), &two128))
+    };
+    if f.is_empty() {
+        f = vec![ZERO];
+    }
+    f[0] = sub_mod(&f[0], &d);
+    poly_trim(&mut f);
+    f
+}
+
+fn candidate_from_root(
+    delta: i32,
+    r: Fe,
+    msg1: &[u8],
+    tag1: &[u8; 16],
+    msg2: &[u8],
+    tag2: &[u8; 16],
+) -> Candidate {
+    // s = t1 - P1(r) (mod 2^128), so tag1 is
+    // reproduced automatically. Tag2 is NOT: a root
+    // satisfies P1-P2 = tdiff + delta*2^128 only mod
+    // p, and p = -5 (mod 2^128), so a spurious root
+    // can reproduce tag2 + 5k for k != 0. Reproducing
+    // both tags is a real filter, then the clamp.
+    let p1 = poly_eval(&r, msg1);
+    let p1_low = p1[0] as u128 | ((p1[1] as u128) << 64);
+    let s = u128::from_le_bytes(*tag1)
+        .wrapping_sub(p1_low)
+        .to_le_bytes();
+    Candidate {
+        delta,
+        r,
+        s,
+        clamped: is_clamped(&r),
+        reproduces_both: tag_rs(&r, &s, msg1) == *tag1 && tag_rs(&r, &s, msg2) == *tag2,
+    }
+}
+
+pub struct DeltaRecovery {
+    pub delta: i32,
+    pub degree: usize,
+    pub gcd_degree: usize,
+    pub degenerate: bool,
+    pub candidates: Vec<Candidate>,
+    pub work: RootWork,
+}
+
+/// Roots for a single delta -- the UI chunk unit, so a
+/// degree-64 recovery is nine bounded core calls with
+/// progress/cancel between them.
+pub fn recover_general_delta(
+    msg1: &[u8],
+    tag1: &[u8; 16],
+    msg2: &[u8],
+    tag2: &[u8; 16],
+    delta: i32,
+    seed: u64,
+) -> DeltaRecovery {
+    let f = difference_poly(msg1, tag1, msg2, tag2, delta);
+    let degree = poly_degree(&f).unwrap_or(0);
+    let rs = find_roots(
+        &f,
+        seed ^ (delta as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+    );
+    DeltaRecovery {
+        delta,
+        degree,
+        gcd_degree: rs.gcd_degree,
+        degenerate: rs.degenerate,
+        candidates: rs
+            .roots
+            .iter()
+            .map(|&r| candidate_from_root(delta, r, msg1, tag1, msg2, tag2))
+            .collect(),
+        work: rs.work,
+    }
+}
+
+pub struct GeneralRecovery {
+    /// Roots counted over all nine deltas, duplicates
+    /// across deltas included (same convention as the
+    /// v0.27.0 quadratic solver's roots_found).
+    pub roots_found: usize,
+    /// Deduplicated candidates (roots over all deltas);
+    /// reproducing both tags + clamp are the filters.
+    pub candidates: Vec<Candidate>,
+    pub clamped_candidates: usize,
+    pub degree: usize,
+    pub degenerate: bool,
+    pub work: RootWork,
+}
+
+/// Full general recovery: all nine deltas, arbitrary
+/// message lengths (equal or not). Identical messages
+/// with identical tags are degenerate (zero polynomial
+/// for delta = 0) and reported as such, never as a
+/// candidate list.
+pub fn recover_general(
+    msg1: &[u8],
+    tag1: &[u8; 16],
+    msg2: &[u8],
+    tag2: &[u8; 16],
+    seed: u64,
+) -> GeneralRecovery {
+    let mut roots_found = 0usize;
+    let mut candidates: Vec<Candidate> = Vec::new();
+    let mut work = RootWork::default();
+    let mut degree = 0usize;
+    let mut degenerate = false;
+    for delta in -4i32..=4 {
+        let dr = recover_general_delta(msg1, tag1, msg2, tag2, delta, seed);
+        degree = degree.max(dr.degree);
+        degenerate |= dr.degenerate;
+        work.add(&dr.work);
+        roots_found += dr.candidates.len();
+        for c in dr.candidates {
+            if !candidates.iter().any(|k: &Candidate| k.r == c.r) {
+                candidates.push(c);
+            }
+        }
+    }
+    let clamped_candidates = candidates.iter().filter(|c| c.clamped).count();
+    GeneralRecovery {
+        roots_found,
+        candidates,
+        clamped_candidates,
+        degree,
+        degenerate,
+        work,
+    }
+}
+
+pub const LONG_LENGTHS: [usize; 4] = [16, 64, 256, 1024];
+
+pub struct LongCase {
+    pub len: usize,
+    pub control: bool,
+    pub key: [u8; 32],
+    pub true_r: Fe,
+    pub msg1: Vec<u8>,
+    pub msg2: Vec<u8>,
+    pub msg3: Vec<u8>,
+    pub tag1: [u8; 16],
+    pub tag2: [u8; 16],
+    pub true_tag3: [u8; 16],
+}
+
+/// Seeded long-message case: same one-time key at
+/// every length (so r is fixed while degree grows),
+/// seeded random messages. Control: tag2 under a
+/// different one-time key.
+pub fn long_case(seed: u64, len: usize, control: bool) -> LongCase {
+    let (key, _nonce) = generate(seed);
+    let (true_r, _s) = split_key(&key);
+    let mut rng = Rng::new(
+        seed ^ 0x4c4f_4e47_504f_4c59 ^ (len as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+    );
+    let mut draw = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
+    let msg1 = draw(len);
+    let msg2 = draw(len);
+    let msg3 = draw(len);
+    let tag1 = tag(&key, &msg1);
+    let tag2 = if control {
+        let (key2, _) = generate(seed ^ 0x5eed);
+        tag(&key2, &msg2)
+    } else {
+        tag(&key, &msg2)
+    };
+    let true_tag3 = tag(&key, &msg3);
+    LongCase {
+        len,
+        control,
+        key,
+        true_r,
+        msg1,
+        msg2,
+        msg3,
+        tag1,
+        tag2,
+        true_tag3,
+    }
+}
+
+pub struct LongAssessment {
+    pub unique_roots: usize,
+    pub reproducing_both: usize,
+    pub clamped_candidates: usize,
+    /// Clamped + reproducing both tags.
+    pub survivors: usize,
+    pub recovered_r: Option<Fe>,
+    pub recovered_s: Option<[u8; 16]>,
+    pub r_matches: bool,
+    pub s_matches: bool,
+    pub forged_tag3: Option<[u8; 16]>,
+    pub forgery_accepted: bool,
+}
+
+/// Assess a deduplicated candidate list against a
+/// case: filter (reproducing both + clamped), recover
+/// (r, s), forge msg3, verify
+/// against the real key. Shared by the full recovery
+/// and by the UI final chunk (which receives the root
+/// hexes collected per delta chunk and re-derives
+/// everything in the core -- no JS crypto, no JS
+/// counting of survivors).
+pub fn assess_candidates(case: &LongCase, candidates: &[Candidate]) -> LongAssessment {
+    let survivors: Vec<&Candidate> = candidates
+        .iter()
+        .filter(|c| c.clamped && c.reproduces_both)
+        .collect();
+    let (_, true_s) = split_key(&case.key);
+    let first = survivors.first().copied();
+    let forged_tag3 = first.map(|c| tag_rs(&c.r, &c.s, &case.msg3));
+    LongAssessment {
+        unique_roots: candidates.len(),
+        reproducing_both: candidates.iter().filter(|c| c.reproduces_both).count(),
+        clamped_candidates: candidates.iter().filter(|c| c.clamped).count(),
+        survivors: survivors.len(),
+        recovered_r: first.map(|c| c.r),
+        recovered_s: first.map(|c| c.s),
+        r_matches: first.map(|c| c.r == case.true_r).unwrap_or(false),
+        s_matches: first.map(|c| c.s == true_s).unwrap_or(false),
+        forgery_accepted: forged_tag3
+            .map(|t| verify(&case.key, &case.msg3, &t))
+            .unwrap_or(false),
+        forged_tag3,
+    }
+}
+
+/// UI final chunk: rebuild candidates from root hexes
+/// collected over the delta chunks, deduplicate in
+/// the core, assess. Bad hex entries are ignored
+/// (counted nowhere); roots that do not reproduce
+/// both tags are reported via reproducing_both.
+pub fn assess_root_hexes(case: &LongCase, root_hexes: &[String]) -> LongAssessment {
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for h in root_hexes {
+        if let Some(r) = fe_from_hex(h) {
+            if !candidates.iter().any(|c: &Candidate| c.r == r) {
+                candidates.push(candidate_from_root(
+                    0,
+                    r,
+                    &case.msg1,
+                    &case.tag1,
+                    &case.msg2,
+                    &case.tag2,
+                ));
+            }
+        }
+    }
+    assess_candidates(case, &candidates)
+}
+
+pub struct LongDemo {
+    pub case: LongCase,
+    pub recovery: GeneralRecovery,
+    pub assessment: LongAssessment,
+    /// Worst-case candidate ceiling: degree roots per
+    /// delta, nine deltas.
+    pub worst_case_candidates: usize,
+    /// Bernstein bound numerator 8*ceil(L/16): the
+    /// same linear-in-degree worst case, over 2^106.
+    pub bernstein_numerator: usize,
+}
+
+pub fn long_demo(seed: u64, len: usize, control: bool) -> LongDemo {
+    let case = long_case(seed, len, control);
+    let recovery = recover_general(&case.msg1, &case.tag1, &case.msg2, &case.tag2, seed);
+    let assessment = assess_candidates(&case, &recovery.candidates);
+    LongDemo {
+        worst_case_candidates: 9 * recovery.degree,
+        bernstein_numerator: 8 * len.div_ceil(16),
+        case,
+        recovery,
+        assessment,
+    }
+}
+
+pub struct KnownAnswerRoots {
+    pub cubic_roots: Vec<Fe>,
+    pub cubic_found: Vec<Fe>,
+    pub repeated_found: Vec<Fe>,
+    pub no_root_found: usize,
+    pub degree16_roots: Vec<Fe>,
+    pub degree16_found: Vec<Fe>,
+    pub degree16_work: RootWork,
+}
+
+/// Known-answer root sets: constructed polynomials
+/// whose roots are known by construction, including
+/// the degree-16 product of 16 linear factors (root
+/// count = degree: the adversarial/worst case, as
+/// opposed to ~1 root per delta for random messages).
+pub fn known_answer_roots(seed: u64) -> KnownAnswerRoots {
+    let cubic_roots = vec![fe_from_u64(2), fe_from_u64(12_345), neg_mod(&fe_from_u64(7))];
+    let cubic_found = find_roots(&poly_from_roots(&cubic_roots), seed).roots;
+    // (x - 5)^2 (x - 9): distinct roots {5, 9} once.
+    let repeated = poly_from_roots(&[fe_from_u64(5), fe_from_u64(5), fe_from_u64(9)]);
+    let repeated_found = find_roots(&repeated, seed).roots;
+    // x^2 - 2: 2 is a non-residue mod p (p = 3 mod 8),
+    // so no roots -- checked independently via
+    // sqrt_mod in anchors/tests.
+    let no_root: Poly = vec![neg_mod(&fe_from_u64(2)), ZERO, ONE];
+    let no_root_found = find_roots(&no_root, seed).roots.len();
+    let degree16_roots: Vec<Fe> = (1..=16u64)
+        .map(|i| fe_from_u64(i * 1_000_003 + 17))
+        .collect();
+    let d16 = find_roots(&poly_from_roots(&degree16_roots), seed);
+    KnownAnswerRoots {
+        cubic_roots,
+        cubic_found,
+        repeated_found,
+        no_root_found,
+        degree16_roots,
+        degree16_found: d16.roots,
+        degree16_work: d16.work,
+    }
 }
