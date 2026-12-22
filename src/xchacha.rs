@@ -189,7 +189,24 @@ pub fn hchacha_state(key: &[u8; 32], input: &[u8; 16]) -> [u32; 16] {
 /// HChaCha20: 20 shared ChaCha rounds, no feed-forward,
 /// output = first row || last row, little-endian.
 pub fn hchacha20(key: &[u8; 32], input: &[u8; 16]) -> [u8; 32] {
-    let s = chacha::core_rounds(hchacha_state(key, input), 20);
+    hchacha_rounds(key, input, 20)
+}
+
+/// HChaChaR (v0.35.0): the subkey derivation at R
+/// rounds. This is how the deployed reduced-round
+/// XChaCha variants are actually defined: Linux
+/// kernel XChaCha12 (Adiantum; crypto/chacha.c
+/// `hchacha_block(&state, subctx.key, ctx->nrounds)`,
+/// then `subctx.nrounds = ctx->nrounds`) and
+/// RustCrypto XChaCha8/12 (`hchacha::<R>`) reduce
+/// BOTH the subkey derivation and the inner stream.
+/// libsodium has no reduced-round XChaCha variant at
+/// all (only XChaCha20). A hypothetical
+/// HChaCha20 + ChaChaR hybrid is a different,
+/// nonstandard construction; the lab measures it
+/// only as a labelled contrast (src/reduced.rs).
+pub fn hchacha_rounds(key: &[u8; 32], input: &[u8; 16], rounds: usize) -> [u8; 32] {
+    let s = chacha::core_rounds(hchacha_state(key, input), rounds);
     let mut out = [0u8; 32];
     for (j, &w) in [0usize, 1, 2, 3, 12, 13, 14, 15].iter().enumerate() {
         out[4 * j..4 * j + 4].copy_from_slice(&s[w].to_le_bytes());
@@ -198,9 +215,14 @@ pub fn hchacha20(key: &[u8; 32], input: &[u8; 16]) -> [u8; 32] {
 }
 
 pub fn subkey(key: &[u8; 32], nonce: &[u8; 24]) -> [u8; 32] {
+    subkey_rounds(key, nonce, 20)
+}
+
+/// Subkey at R rounds: HChaChaR(key, nonce[0..16]).
+pub fn subkey_rounds(key: &[u8; 32], nonce: &[u8; 24], rounds: usize) -> [u8; 32] {
     let mut input = [0u8; 16];
     input.copy_from_slice(&nonce[..16]);
-    hchacha20(key, &input)
+    hchacha_rounds(key, &input, rounds)
 }
 
 /// Derived IETF nonce: 00000000 || nonce[16..24].
@@ -214,12 +236,49 @@ pub fn derived_nonce(nonce: &[u8; 24]) -> [u8; 12] {
 /// (draft pseudocode and Appendix A.2 use counter 1;
 /// the AEAD reserves counter 0 for the Poly1305 key).
 pub fn keystream(key: &[u8; 32], nonce: &[u8; 24], counter: u32, len: usize) -> Vec<u8> {
-    chacha::keystream(&subkey(key, nonce), &derived_nonce(nonce), counter, len)
+    keystream_rounds(key, nonce, counter, len, 20)
+}
+
+/// XChaChaR keystream (v0.35.0): HChaChaR subkey,
+/// then ChaChaR under the derived nonce -- both
+/// stages at R rounds, per the kernel/RustCrypto
+/// definition above.
+pub fn keystream_rounds(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    counter: u32,
+    len: usize,
+    rounds: usize,
+) -> Vec<u8> {
+    chacha::keystream_rounds(
+        &subkey_rounds(key, nonce, rounds),
+        &derived_nonce(nonce),
+        counter,
+        len,
+        rounds,
+    )
 }
 
 /// Encrypt = decrypt (raw XChaCha20 stream).
 pub fn crypt(key: &[u8; 32], nonce: &[u8; 24], counter: u32, data: &[u8]) -> Vec<u8> {
-    chacha::crypt(&subkey(key, nonce), &derived_nonce(nonce), counter, data)
+    crypt_rounds(key, nonce, counter, data, 20)
+}
+
+/// Encrypt = decrypt (raw XChaChaR stream).
+pub fn crypt_rounds(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    counter: u32,
+    data: &[u8],
+    rounds: usize,
+) -> Vec<u8> {
+    chacha::crypt_rounds(
+        &subkey_rounds(key, nonce, rounds),
+        &derived_nonce(nonce),
+        counter,
+        data,
+        rounds,
+    )
 }
 
 // ------------------------------------------------------------ AEAD
@@ -240,9 +299,24 @@ pub struct Sealed {
 /// AEAD_XChaCha20_Poly1305 seal: RFC 8439 section 2.8
 /// under the HChaCha20 subkey / derived nonce.
 pub fn seal(key: &[u8; 32], nonce: &[u8; 24], aad: &[u8], plaintext: &[u8]) -> Sealed {
-    let sub = subkey(key, nonce);
+    seal_rounds(key, nonce, aad, plaintext, 20)
+}
+
+/// XChaChaR-Poly1305 seal (v0.35.0): HChaChaR subkey
+/// + ChaChaR-Poly1305 AEAD under the derived nonce.
+/// At R=20 this is exactly the draft AEAD above; at
+/// R=12/8 it is the RustCrypto reduced-round AEAD
+/// construction (non-standardised, stated plainly).
+pub fn seal_rounds(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    aad: &[u8],
+    plaintext: &[u8],
+    rounds: usize,
+) -> Sealed {
+    let sub = subkey_rounds(key, nonce, rounds);
     let dn = derived_nonce(nonce);
-    let inner = pp::aead_seal(&sub, &dn, aad, plaintext);
+    let inner = pp::aead_seal_rounds(&sub, &dn, aad, plaintext, rounds);
     let mut sealed = inner.ciphertext.clone();
     sealed.extend_from_slice(&inner.tag);
     Sealed {
@@ -265,7 +339,27 @@ pub fn open(
     ciphertext: &[u8],
     tag: &[u8; 16],
 ) -> Option<Vec<u8>> {
-    pp::aead_open(&subkey(key, nonce), &derived_nonce(nonce), aad, ciphertext, tag)
+    open_rounds(key, nonce, aad, ciphertext, tag, 20)
+}
+
+/// XChaChaR-Poly1305 open: verify first, decrypt only
+/// on success, at the seal's round count.
+pub fn open_rounds(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    aad: &[u8],
+    ciphertext: &[u8],
+    tag: &[u8; 16],
+    rounds: usize,
+) -> Option<Vec<u8>> {
+    pp::aead_open_rounds(
+        &subkey_rounds(key, nonce, rounds),
+        &derived_nonce(nonce),
+        aad,
+        ciphertext,
+        tag,
+        rounds,
+    )
 }
 
 // ------------------------------------------------------------ vectors

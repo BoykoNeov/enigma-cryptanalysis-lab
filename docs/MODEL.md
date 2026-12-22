@@ -3310,6 +3310,120 @@ a protocol failure, not a break of fresh-nonce
 GCM; SP 800-38D section 8 nonce-uniqueness
 requirements are the defence.
 
+## Reduced-round margin: ChaCha8/12, XChaCha8/12, Salsa20/8/12 (v0.35.0)
+
+Boyko chose reduced-round diffusion/bias measurement
+(measurement angle only; construction traces stay in
+Cryptographer, cross-linked; implemented from RFC 8439,
+Bernstein's Salsa20 spec and draft-arciszewski-xchacha-03
+as in v0.26.0/v0.29.0/v0.31.0, no copied code).
+
+Scope fact, verified and corrected: the brief assumed
+libsodium's XChaCha12/8 keeps HChaCha20 at 20 rounds.
+Checked 2026-12-22, that variant does not exist:
+libsodium exports no reduced-round ChaCha/XChaCha at
+all (crypto_stream_chacha20[_ietf], crypto_stream_
+xchacha20, crypto_aead_xchacha20poly1305_ietf,
+crypto_core_hchacha20 -- all 20 rounds; its reduced
+exports are crypto_stream_salsa208/2012). The deployed
+XChaCha12 definition, Linux kernel/Adiantum (Biggers
+2018, crypto/chacha.c), reduces BOTH stages:
+`hchacha_block(&state, subctx.key, ctx->nrounds)` then
+`subctx.nrounds = ctx->nrounds` with nrounds = 12;
+RustCrypto XChaCha8/12 (`hchacha::<R>`) and its
+non-standardised XChaCha8/12Poly1305 do the same. So
+XChaChaR here = HChaChaR subkey + ChaChaR inner, both
+at R rounds (src/xchacha.rs hchacha_rounds/subkey_
+rounds/seal_rounds; Poly1305 one-time key from the
+ChaChaR counter-0 block, src/poly1305.rs aead_seal_
+rounds). The HChaCha20 + ChaChaR hybrid is a labelled
+nonstandard contrast only: on draft A.1 inputs its tags
+(6aa8ca0e... at 8, 1f817b9f... at 12) differ from the
+real XChaCha8/12 tags (8a998abd..., 7e3887c5...), while
+its diffusion is indistinguishable by these instruments.
+
+Deployment, cited carefully: ChaCha12 is NOT a TLS/QUIC
+variant -- TLS 1.3, QUIC, WireGuard, SSH run
+ChaCha20-Poly1305 at 20 rounds. Reduced rounds live in
+Adiantum disk/file encryption (XChaCha12, Linux
+kernel/Android), PRNGs (ChaCha12 Rust CSPRNG, ChaCha8
+Go runtime), libsodium Salsa20/8/12, eSTREAM's
+Salsa20/12 portfolio choice, and RustCrypto's
+non-standardised reduced-round AEADs. Aumasson, "Too
+Much Crypto" (2019), argues 8 rounds suffice; cited as
+an argument, not adopted.
+
+Vectors: ChaCha8/12 all-zero blocks exact vs
+draft-strombergson-chacha-test-vectors-01 TC1 (expired
+draft, labelled; original 64-bit-nonce layout, but the
+all-zero state is identical to the IETF layout, so TC1
+block 0 pins the lab block function; non-zero draft
+cases do not transfer and are not claimed): ChaCha8
+3e00ef2f...0cfe42, ChaCha12 9bf49a6a...11326be.
+Salsa20/8/12 zero + sequential blocks cross-checked
+libsodium crypto_stream_salsa208/2012 identical
+(labelled cross-checked). HChaCha8/12 on draft 2.2.1
+inputs (753f897b...6badb, 0086ac44...4d5fe) and
+XChaCha8/12-Poly1305 on draft A.1 inputs (tags above)
+cross-checked against an independent Python
+implementation written from the draft/RFC text for this
+version, identical; no libsodium reduced AEAD exists to
+cross-check against and no published vector is claimed
+for them. Round-trip exact at 8/12/20 all families;
+AEAD tamper and wrong-round-count opens rejected.
+
+Instruments at v0.26.0/v0.29.0 budgets for
+comparability: seed 2008, 512 avalanche trials (one
+key bit, mean flipped bits of 512), 16,384 bias samples
+per round (nonce bit 0, key unknown, 512 output bits,
+noise floor 0.0117, death = first round below 2x
+floor), BM 2,200 train / 1,000 predict, LC to 8,000.
+XChaCha adaptations stated: 24-byte-nonce trial material
+at same seed/budget, bias on both paths -- prefix bit 0
+(through HChaChaR) and tail bit 128 (derived nonce,
+inner only). HChaChaR subkey avalanche per round 0..20
+at v0.31.0 material (seed 2018, 512 trials, ideal
+128/256).
+
+Measured (seed 2008): avalanche finals ChaCha8 256.4,
+ChaCha12 255.6, ChaCha20 255.2; Salsa20/8 256.6, /12
+255.7, /20 255.9; XChaCha8 256.2, XChaCha12 254.9,
+XChaCha20 255.8 (ideal 256). Saturation (>=250) ChaCha
+r3, Salsa r4 (v0.29.0 reproduced). HChaChaR subkey
+avalanche: key bit r1 9.4, r2 80.2, r3 128.1, r8 128.4,
+r12 127.5, r20 128.6; input bit r1 5.9, r2 68.0, r3
+126.7, r8 128.1, r12 128.5, r20 128.6; saturation
+(>=125) round 3 both -- reducing the derivation to
+12/8 costs no measurable diffusion. Bias: death
+boundary reproduced (ChaCha r3 0.0577, Salsa r3 0.4963;
+r4 0.0121/0.0137 below 2x floor 0.0234); finals
+ChaCha8 0.0120, ChaCha12 0.0145, ChaCha20 0.0121;
+Salsa20/8 0.0137, /12 0.0128, /20 0.0117; XChaCha
+prefix 8/12/20 = 0.0123/0.0111/0.0131, tail
+0.0131/0.0113/0.0137 -- every final at the noise floor
+on every path. BM/LC spots at 8/12/20 all families:
+LC 8000 -> 3,999-4,001 (~N/2), BM prediction
+48.1-53.8% (chance), weight ~0.500, lag bias <=0.0025.
+
+Margin table (core-generated, src/reduced.rs
+margin_rows): rounds beyond saturation / bias death --
+ChaCha8 +5/+4, ChaCha12 +9/+8, ChaCha20 +17/+16;
+Salsa20/8 +4/+4, /12 +8/+8, /20 +16/+16; XChaCha8
++5/+4, XChaCha12 +9/+8, XChaCha20 +17/+16 (XChaCha
+inherits the ChaCha core saturation/death, finals
+measured directly on both paths). Interpretation
+narrow: margin against THESE instruments (mean
+avalanche, one-difference single-bit bias, BM/LC).
+Published attacks use chosen differences, parities and
+enormous data -- ChaCha7 differential-linear ~2^207
+(Dey-Garai-Maitra/Dey 2023, 1 round below the 8-round
+variants, 5 below 12, 13 below 20) and Salsa20/8 key
+recovery (Aumasson et al. 2008, at the /8 round count,
+infeasible data/time) cited, not claimed, not
+reproduced. Nothing here touches deployed
+ChaCha20/XChaCha20/Salsa20/20, and "instruments see
+nothing at 8" is not "8 is as safe as 20".
+
 ## Puzzle game
 
 Seeded generator; difficulty 1: known rotors/rings/start, unknown

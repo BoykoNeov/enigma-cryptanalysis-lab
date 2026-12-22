@@ -416,7 +416,17 @@ pub fn verify(key: &[u8; 32], msg: &[u8], given: &[u8; 16]) -> bool {
 // ------------------------------------------------------------ AEAD
 
 pub fn one_time_key(key: &[u8; 32], nonce: &[u8; 12]) -> [u8; 32] {
-    let block = chacha::block(key, nonce, 0);
+    one_time_key_rounds(key, nonce, 20)
+}
+
+/// Reduced-round variant (v0.35.0): the Poly1305
+/// one-time key from the ChaChaR counter-0 block, as
+/// ChaCha8/12-Poly1305 and XChaCha8/12-Poly1305
+/// (RustCrypto reduced-round AEADs) define it. The
+/// MAC itself is unchanged; only the stream cipher
+/// round count moves.
+pub fn one_time_key_rounds(key: &[u8; 32], nonce: &[u8; 12], rounds: usize) -> [u8; 32] {
+    let block = chacha::block_rounds(key, nonce, 0, rounds);
     let mut otk = [0u8; 32];
     otk.copy_from_slice(&block[0..32]);
     otk
@@ -454,8 +464,21 @@ pub struct Sealed {
 }
 
 pub fn aead_seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Sealed {
-    let otk = one_time_key(key, nonce);
-    let ciphertext = chacha::crypt(key, nonce, 1, plaintext);
+    aead_seal_rounds(key, nonce, aad, plaintext, 20)
+}
+
+/// ChaChaR-Poly1305 seal (v0.35.0): RFC 8439 section
+/// 2.8 framing with R rounds in both the counter-0
+/// Poly1305-key block and the counter-1 encryption.
+pub fn aead_seal_rounds(
+    key: &[u8; 32],
+    nonce: &[u8; 12],
+    aad: &[u8],
+    plaintext: &[u8],
+    rounds: usize,
+) -> Sealed {
+    let otk = one_time_key_rounds(key, nonce, rounds);
+    let ciphertext = chacha::crypt_rounds(key, nonce, 1, plaintext, rounds);
     let mac_input = mac_data(aad, &ciphertext);
     let tag = tag(&otk, &mac_input);
     Sealed {
@@ -475,11 +498,24 @@ pub fn aead_open(
     ciphertext: &[u8],
     given_tag: &[u8; 16],
 ) -> Option<Vec<u8>> {
-    let otk = one_time_key(key, nonce);
+    aead_open_rounds(key, nonce, aad, ciphertext, given_tag, 20)
+}
+
+/// ChaChaR-Poly1305 open: verify first, decrypt only
+/// on success, at the same round count as the seal.
+pub fn aead_open_rounds(
+    key: &[u8; 32],
+    nonce: &[u8; 12],
+    aad: &[u8],
+    ciphertext: &[u8],
+    given_tag: &[u8; 16],
+    rounds: usize,
+) -> Option<Vec<u8>> {
+    let otk = one_time_key_rounds(key, nonce, rounds);
     if !verify(&otk, &mac_data(aad, ciphertext), given_tag) {
         return None;
     }
-    Some(chacha::crypt(key, nonce, 1, ciphertext))
+    Some(chacha::crypt_rounds(key, nonce, 1, ciphertext, rounds))
 }
 
 // ------------------------------------------------------------ RFC vectors

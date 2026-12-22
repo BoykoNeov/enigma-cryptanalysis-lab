@@ -25,6 +25,7 @@ pub mod poly1305;
 pub mod salsa;
 pub mod postwar;
 pub mod purple;
+pub mod reduced;
 pub mod sigaba;
 pub mod t52;
 pub mod typex;
@@ -5081,6 +5082,224 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && dist.reproduce_both == dist.candidates_total
                 && dist.true_in_candidates == 16 && dist.survivors_eq1 == 16
                 && dist.forgery_accepted == 16,
+        );
+    }
+
+
+    // Reduced-round margin anchors (v0.35.0). Boyko
+    // chose XChaCha12/8 + ChaCha12/8 reduced-round
+    // diffusion/bias measurement (Salsa20/8/12
+    // reference, same instruments). Scope fact
+    // corrected in src/reduced.rs: libsodium has no
+    // reduced-round XChaCha variant; kernel
+    // XChaCha12 (Adiantum) and RustCrypto XChaCha8/12
+    // reduce BOTH HChaCha derivation and inner
+    // ChaCha. Construction traces stay in
+    // Cryptographer; measurement only.
+    {
+        use reduced as rd;
+        let clean = |h: &str| h.replace('\n', "");
+        let x8 = rd::xchacha_draft_aead(8);
+        let x12 = rd::xchacha_draft_aead(12);
+        let hy8 = rd::hybrid_draft_aead(8);
+        let hy12 = rd::hybrid_draft_aead(12);
+        push(
+            "Reduced-round vectors (ChaCha8/12 draft TC1, Salsa/8/12 libsodium, XChaCha8/12 cross-checked)",
+            format!(
+                "ChaCha8 zero {}... ChaCha12 zero {}...; Salsa20/8 zero {}... /12 zero {}... seq {}.../{}...; HChaCha8 {}... HChaCha12 {}...; XChaCha8-Poly1305 tag {} XChaCha12 tag {}; hybrid HChaCha20+ChaChaR tags {}/{} (differ, nonstandard)",
+                &rd::hex(&rd::chacha_zero(8))[..32],
+                &rd::hex(&rd::chacha_zero(12))[..32],
+                &rd::hex(&rd::salsa_zero(8))[..32],
+                &rd::hex(&rd::salsa_zero(12))[..32],
+                &rd::hex(&rd::salsa_seq(8))[..32],
+                &rd::hex(&rd::salsa_seq(12))[..32],
+                &rd::hex(&rd::hchacha_draft(8))[..32],
+                &rd::hex(&rd::hchacha_draft(12))[..32],
+                rd::hex(&x8.tag),
+                rd::hex(&x12.tag),
+                rd::hex(&hy8.tag),
+                rd::hex(&hy12.tag)
+            ),
+            "ChaCha8/12 zero blocks exact vs draft-strombergson-chacha-test-vectors-01 TC1 (expired draft; all-zero state identical in original/IETF layouts); Salsa20/8/12 zero+sequential cross-checked libsodium crypto_stream_salsa208/2012 identical; HChaCha8/12 + XChaCha8/12-Poly1305 draft-input values cross-checked independent Python implementation identical (no libsodium reduced AEAD exists, no published vector claimed); hybrid differs",
+            rd::hex(&rd::chacha_zero(8)) == clean(rd::CHACHA8_ZERO_HEX)
+                && rd::hex(&rd::chacha_zero(12)) == clean(rd::CHACHA12_ZERO_HEX)
+                && rd::hex(&rd::salsa_zero(8)) == clean(rd::SALSA8_ZERO_HEX)
+                && rd::hex(&rd::salsa_zero(12)) == clean(rd::SALSA12_ZERO_HEX)
+                && rd::hex(&rd::salsa_seq(8)) == clean(rd::SALSA8_SEQ_HEX)
+                && rd::hex(&rd::salsa_seq(12)) == clean(rd::SALSA12_SEQ_HEX)
+                && rd::hex(&rd::hchacha_draft(8)) == rd::HCHACHA8_DRAFT_HEX
+                && rd::hex(&rd::hchacha_draft(12)) == rd::HCHACHA12_DRAFT_HEX
+                && rd::hex(&x8.ciphertext) == clean(rd::XCHACHA8_AEAD_CT_HEX)
+                && rd::hex(&x8.tag) == rd::XCHACHA8_AEAD_TAG_HEX
+                && rd::hex(&x12.ciphertext) == clean(rd::XCHACHA12_AEAD_CT_HEX)
+                && rd::hex(&x12.tag) == rd::XCHACHA12_AEAD_TAG_HEX
+                && rd::hex(&hy8.tag) == rd::HYBRID8_AEAD_TAG_HEX
+                && rd::hex(&hy12.tag) == rd::HYBRID12_AEAD_TAG_HEX
+                && hy8.tag != x8.tag
+                && hy12.tag != x12.tag,
+        );
+        let mut rt_ok = true;
+        let mut wrong_ok = true;
+        for &r in &rd::VARIANTS {
+            let d = rd::demo(2008, "REDUCED ROUND MARGIN CHECK ACROSS VARIANTS", r);
+            rt_ok &= d.chacha_round_trip
+                && d.salsa_round_trip
+                && d.xchacha_opened_ok
+                && d.xchacha_tamper_rejected;
+            wrong_ok &= d.wrong_rounds_rejected;
+        }
+        push(
+            "Reduced-round round-trip + AEAD tamper/wrong-rounds rejection (8/12/20)",
+            format!(
+                "ChaChaR/SalsaR stream round-trip + XChaChaR-Poly1305 open/tamper-reject all variants {}; opening at a different round count rejected {}",
+                rt_ok, wrong_ok
+            ),
+            "exact round-trip at 8/12/20 for all three families; tampered tag rejected; cross-round-count open rejected (round count is part of the construction)",
+            rt_ok && wrong_ok,
+        );
+        // Avalanche finals + HChaChaR saturation, same
+        // budgets as v0.26/v0.29/v0.31.
+        let cav = chacha::avalanche(2008, 512);
+        let sav = salsa::avalanche(2008, 512);
+        let xsums = rd::x_avalanche_partial(2008, 0, 512);
+        let xav: Vec<f64> = xsums.iter().map(|&x| x as f64 / 512.0).collect();
+        let (hk, hi) = rd::hchacha_avalanche_rounds_partial(xchacha::DEFAULT_SEED, 0, 512);
+        let hkm: Vec<f64> = hk.iter().map(|&x| x as f64 / 512.0).collect();
+        let him: Vec<f64> = hi.iter().map(|&x| x as f64 / 512.0).collect();
+        let csat = chacha::avalanche_saturation(&cav, 250.0);
+        let ssat = chacha::avalanche_saturation(&sav, 250.0);
+        let hksat = rd::hchacha_saturation(&hkm, 125.0);
+        let hisat = rd::hchacha_saturation(&him, 125.0);
+        push(
+            "Reduced-round avalanche finals + HChaChaR subkey saturation (512 trials)",
+            format!(
+                "mean flipped bits of 512 at final round: ChaCha8 {:.1} ChaCha12 {:.1} ChaCha20 {:.1}; Salsa20/8 {:.1} /12 {:.1} /20 {:.1}; XChaCha8 {:.1} XChaCha12 {:.1} XChaCha20 {:.1}; saturation ChaCha {:?} Salsa {:?}; HChaChaR subkey mean of 256: key-bit r1 {:.1} r2 {:.1} r3 {:.1} r4 {:.1} r8 {:.1} r12 {:.1} r20 {:.1} saturation {:?}, input-bit r1 {:.1} r2 {:.1} r3 {:.1} r4 {:.1} r8 {:.1} r12 {:.1} r20 {:.1} saturation {:?} (ideal 128)",
+                cav[8].mean_bits, cav[12].mean_bits, cav[20].mean_bits,
+                sav[8].mean_bits, sav[12].mean_bits, sav[20].mean_bits,
+                xav[0], xav[1], xav[2], csat, ssat,
+                hkm[1], hkm[2], hkm[3], hkm[4], hkm[8], hkm[12], hkm[20], hksat,
+                him[1], him[2], him[3], him[4], him[8], him[12], him[20], hisat
+            ),
+            "every 8/12/20 variant at ideal 256/512 within sampling spread; saturation ChaCha round 3, Salsa round 4 (v0.29.0 reproduced); HChaChaR subkey avalanche saturates (>=125/256) by round 4 at the latest and is ideal at 8/12/20 -- reducing the derivation to 12/8 costs no measurable diffusion",
+            [cav[8].mean_bits, cav[12].mean_bits, cav[20].mean_bits,
+             sav[8].mean_bits, sav[12].mean_bits, sav[20].mean_bits,
+             xav[0], xav[1], xav[2]]
+                .iter()
+                .all(|&m| (m - 256.0).abs() < 12.0)
+                && csat == Some(3)
+                && ssat == Some(4)
+                && hksat.map(|r| r <= 4).unwrap_or(false)
+                && hisat.map(|r| r <= 4).unwrap_or(false)
+                && [hkm[8], hkm[12], hkm[20], him[8], him[12], him[20]]
+                    .iter()
+                    .all(|&m| (m - 128.0).abs() < 8.0),
+        );
+        // Bias finals at 8/12/20 + r3/r4 death boundary.
+        let cb = |r: usize| {
+            chacha::bias_row(r, 16_384, &chacha::bias_partial(2008, 0, 16_384, r))
+        };
+        let sb = |r: usize| {
+            chacha::bias_row(r, 16_384, &salsa::bias_partial(2008, 0, 16_384, r))
+        };
+        let (cb3, cb4, cb8, cb12, cb20) = (cb(3), cb(4), cb(8), cb(12), cb(20));
+        let (sb3, sb4, sb8, sb12, sb20) = (sb(3), sb(4), sb(8), sb(12), sb(20));
+        let xp: Vec<chacha::BiasRow> = rd::VARIANTS
+            .iter()
+            .map(|&r| rd::x_bias_row(2008, 16_384, r, 0))
+            .collect();
+        let xt: Vec<chacha::BiasRow> = rd::VARIANTS
+            .iter()
+            .map(|&r| rd::x_bias_row(2008, 16_384, r, 128))
+            .collect();
+        let floor = cb8.noise_floor;
+        push(
+            "Reduced-round final-round bias (16,384 samples, nonce bit 0; XChaCha prefix+tail)",
+            format!(
+                "max single-bit bias, noise floor {:.4}: ChaCha r3 {:.4} r4 {:.4} | ChaCha8 {:.4} (bit {}) ChaCha12 {:.4} ChaCha20 {:.4}; Salsa r3 {:.4} r4 {:.4} | Salsa20/8 {:.4} /12 {:.4} /20 {:.4}; XChaCha prefix-path 8 {:.4} 12 {:.4} 20 {:.4}, tail-path 8 {:.4} 12 {:.4} 20 {:.4}",
+                floor,
+                cb3.max_bias, cb4.max_bias, cb8.max_bias, cb8.max_bit, cb12.max_bias, cb20.max_bias,
+                sb3.max_bias, sb4.max_bias, sb8.max_bias, sb12.max_bias, sb20.max_bias,
+                xp[0].max_bias, xp[1].max_bias, xp[2].max_bias,
+                xt[0].max_bias, xt[1].max_bias, xt[2].max_bias
+            ),
+            "death boundary reproduced (residual at r3, below 2x floor at r4, both cores); every 8/12/20 final-round bias below 2x noise floor on every path incl. XChaCha prefix (through HChaChaR) and tail (inner only) -- indistinguishable from noise at this sample size, one difference, single bits",
+            cb3.max_bias > 3.0 * floor
+                && sb3.max_bias > 0.45
+                && cb4.max_bias < 2.0 * floor
+                && sb4.max_bias < 2.0 * floor
+                && [cb8.max_bias, cb12.max_bias, cb20.max_bias,
+                    sb8.max_bias, sb12.max_bias, sb20.max_bias,
+                    xp[0].max_bias, xp[1].max_bias, xp[2].max_bias,
+                    xt[0].max_bias, xt[1].max_bias, xt[2].max_bias]
+                    .iter()
+                    .all(|&b| b < 2.0 * floor),
+        );
+        // BM/LC spot checks at 8/12/20, all families.
+        let mut bm_lines = Vec::new();
+        let mut bm_ok = true;
+        for family in ["chacha", "salsa", "xchacha"] {
+            for &r in &rd::VARIANTS {
+                let spot = rd::bm_spot_check(2008, family, r);
+                bm_ok &= (spot.weight - 0.5).abs() < 0.01
+                    && spot.lag_max_bias < 0.01
+                    && (spot.lc[4].1 as f64 - 4000.0).abs() < 400.0
+                    && spot.bm_predict_pct > 40.0
+                    && spot.bm_predict_pct < 60.0;
+                bm_lines.push(format!(
+                    "{}R{} w{:.3} lag{:.4} LC8000={} BM{:.1}%",
+                    spot.family, spot.rounds, spot.weight, spot.lag_max_bias,
+                    spot.lc[4].1, spot.bm_predict_pct
+                ));
+            }
+        }
+        push(
+            "Reduced-round BM/LC spot check (8/12/20, all families)",
+            bm_lines.join("; "),
+            "LC ~N/2 (8000->~4000) and BM prediction ~50% (chance) at every variant incl. 8 rounds -- the LFSR instruments see nothing to lock onto at any deployed round count",
+            bm_ok,
+        );
+        // Margin table arithmetic from the measured
+        // finals above (saturation measured here;
+        // bias death r4 measured here at the boundary
+        // and in full in v0.29.0 anchors).
+        let measured: Vec<(&str, usize, f64, f64, usize)> = vec![
+            ("chacha", 8, cav[8].mean_bits, cb8.max_bias, cb8.max_bit),
+            ("chacha", 12, cav[12].mean_bits, cb12.max_bias, cb12.max_bit),
+            ("chacha", 20, cav[20].mean_bits, cb20.max_bias, cb20.max_bit),
+            ("salsa", 8, sav[8].mean_bits, sb8.max_bias, sb8.max_bit),
+            ("salsa", 12, sav[12].mean_bits, sb12.max_bias, sb12.max_bit),
+            ("salsa", 20, sav[20].mean_bits, sb20.max_bias, sb20.max_bit),
+            ("xchacha", 8, xav[0], xp[0].max_bias.max(xt[0].max_bias), if xp[0].max_bias >= xt[0].max_bias { xp[0].max_bit } else { xt[0].max_bit }),
+            ("xchacha", 12, xav[1], xp[1].max_bias.max(xt[1].max_bias), if xp[1].max_bias >= xt[1].max_bias { xp[1].max_bit } else { xt[1].max_bit }),
+            ("xchacha", 20, xav[2], xp[2].max_bias.max(xt[2].max_bias), if xp[2].max_bias >= xt[2].max_bias { xp[2].max_bit } else { xt[2].max_bit }),
+        ];
+        let margin = rd::margin_rows(&measured, floor);
+        let margin_ok = margin.len() == 9
+            && margin.iter().all(|m| {
+                m.beyond_saturation == m.rounds - m.saturation_round
+                    && m.beyond_bias_death == m.rounds - m.bias_death_round
+                    && m.bias_final < 2.0 * m.noise_floor
+            })
+            && margin[0].beyond_bias_death == 4
+            && margin[1].beyond_bias_death == 8
+            && margin[2].beyond_bias_death == 16
+            && margin[6].beyond_saturation == 5;
+        push(
+            "Reduced-round margin table (core-generated)",
+            margin
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{}: avalanche {:.1}/512 bias {:.4} (floor {:.4}), +{} beyond saturation r{}, +{} beyond bias death r{}",
+                        m.variant, m.avalanche_final, m.bias_final, m.noise_floor,
+                        m.beyond_saturation, m.saturation_round,
+                        m.beyond_bias_death, m.bias_death_round
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+            "8-round variants keep 4-5 rounds beyond instrument death/saturation, 12-round 8-9, 20-round 16-17; margin vs THESE instruments only -- ChaCha7/Salsa20/8 literature cited not claimed, deployed 20-round variants untouched",
+            margin_ok,
         );
     }
 
@@ -11474,6 +11693,213 @@ pub fn call(input: &str) -> String {
                 let packed = fields.drain(1..).map(|(_, v)| v).collect::<Vec<_>>().join(";");
                 fields.push(("birthday_rows".into(), packed));
                 out_fields(fields)
+            }
+        }
+
+
+        "reduced_info" | "reduced_enc" => {
+            use reduced as rd;
+            let seed: u64 = get("seed").parse().unwrap_or(rd::DEFAULT_SEED);
+            let rounds: usize = get("rounds").parse().unwrap_or(12usize);
+            let text = get("text");
+            let text = if text.is_empty() {
+                "HELLO REDUCED ROUNDS THIS USES A FRESH NONCE".to_string()
+            } else { text };
+            let d = rd::demo(seed, &text, rounds);
+            let lines = vec![
+                format!("rounds={}", d.rounds),
+                format!("plain_text={}", String::from_utf8_lossy(&d.plain)),
+                format!("chacha_cipher={}", rd::hex(&d.chacha_cipher)),
+                format!("salsa_cipher={}", rd::hex(&d.salsa_cipher)),
+                format!("xchacha_cipher={}", rd::hex(&d.xchacha_sealed.ciphertext)),
+                format!("xchacha_tag={}", rd::hex(&d.xchacha_sealed.tag)),
+                format!("xchacha_subkey={}", rd::hex(&d.xchacha_sealed.subkey)),
+                format!("round_trip={}", d.chacha_round_trip && d.salsa_round_trip && d.xchacha_opened_ok),
+                format!("tamper_rejected={}", d.xchacha_tamper_rejected),
+                format!("wrong_rounds_rejected={}", d.wrong_rounds_rejected),
+                format!(
+                    "vector=ChaCha8 zero {}... ChaCha12 zero {}... (draft-strombergson TC1 exact); Salsa20/8 zero {}... /12 {}... (libsodium cross-checked); XChaCha8-Poly1305 tag {} XChaCha12 tag {} (independent-implementation cross-checked; no libsodium reduced AEAD)",
+                    &rd::hex(&rd::chacha_zero(8))[..32],
+                    &rd::hex(&rd::chacha_zero(12))[..32],
+                    &rd::hex(&rd::salsa_zero(8))[..32],
+                    &rd::hex(&rd::salsa_zero(12))[..32],
+                    rd::hex(&rd::xchacha_draft_aead(8).tag),
+                    rd::hex(&rd::xchacha_draft_aead(12).tag)
+                ),
+            ];
+            lines.join("\n")
+        }
+        "reduced_stats" => {
+            // Margin table + HChaChaR saturation + BM
+            // spots, core-computed at the v0.26/v0.29
+            // budgets (finals only; the chunked card
+            // measures the full curves).
+            use reduced as rd;
+            let seed: u64 = get("seed").parse().unwrap_or(rd::DEFAULT_SEED);
+            let cav = chacha::avalanche(seed, 512);
+            let sav = salsa::avalanche(seed, 512);
+            let xsums = rd::x_avalanche_partial(seed, 0, 512);
+            let xav: Vec<f64> = xsums.iter().map(|&x| x as f64 / 512.0).collect();
+            let (hk, hi) = rd::hchacha_avalanche_rounds_partial(xchacha::DEFAULT_SEED, 0, 512);
+            let hkm: Vec<f64> = hk.iter().map(|&x| x as f64 / 512.0).collect();
+            let him: Vec<f64> = hi.iter().map(|&x| x as f64 / 512.0).collect();
+            let cb = |r: usize| chacha::bias_row(r, 16_384, &chacha::bias_partial(seed, 0, 16_384, r));
+            let sb = |r: usize| chacha::bias_row(r, 16_384, &salsa::bias_partial(seed, 0, 16_384, r));
+            let mut measured: Vec<(&str, usize, f64, f64, usize)> = Vec::new();
+            let mut floor = 0.0;
+            for &r in &rd::VARIANTS {
+                let b = cb(r);
+                floor = b.noise_floor;
+                measured.push(("chacha", r, cav[r].mean_bits, b.max_bias, b.max_bit));
+            }
+            for &r in &rd::VARIANTS {
+                let b = sb(r);
+                measured.push(("salsa", r, sav[r].mean_bits, b.max_bias, b.max_bit));
+            }
+            for (i, &r) in rd::VARIANTS.iter().enumerate() {
+                let p = rd::x_bias_row(seed, 16_384, r, 0);
+                let t = rd::x_bias_row(seed, 16_384, r, 128);
+                let worse = if p.max_bias >= t.max_bias { p } else { t };
+                measured.push(("xchacha", r, xav[i], worse.max_bias, worse.max_bit));
+            }
+            let mut lines = vec![format!(
+                "reducedstats={:.4},{:?},{:?},{:?},{:?}",
+                floor,
+                chacha::avalanche_saturation(&cav, 250.0),
+                chacha::avalanche_saturation(&sav, 250.0),
+                rd::hchacha_saturation(&hkm, 125.0),
+                rd::hchacha_saturation(&him, 125.0)
+            )];
+            for m in rd::margin_rows(&measured, floor) {
+                lines.push(format!(
+                    "margin={}|{}|{:.1}|{:.4}|{}|{:.4}|{}|{}|{}|{}|{}|{}",
+                    m.variant, m.rounds, m.avalanche_final, m.bias_final, m.bias_bit,
+                    m.noise_floor, m.saturation_round, m.bias_death_round,
+                    m.beyond_saturation, m.beyond_bias_death, m.deployment, m.literature
+                ));
+            }
+            for r in 0..=20usize {
+                lines.push(format!("hchacha_av={r},{:.1},{:.1}", hkm[r], him[r]));
+            }
+            for family in ["chacha", "salsa", "xchacha"] {
+                for &r in &rd::VARIANTS {
+                    let spot = rd::bm_spot_check(seed, family, r);
+                    lines.push(format!(
+                        "bmspot={}|{}|{:.4}|{:.4}|{}|{}|{:.1}",
+                        spot.family, spot.rounds, spot.weight, spot.lag_max_bias,
+                        spot.lc[4].1, spot.bm_lc, spot.bm_predict_pct
+                    ));
+                }
+            }
+            lines.join("\n")
+        }
+        "reduced_margin" => {
+            // Core margin table from aggregated measured
+            // finals (chunked card): m=family,rounds,
+            // avalanche,bias,bit;... noise_floor=F
+            use reduced as rd;
+            let floor: f64 = get("noise_floor").parse().unwrap_or(0.0117);
+            let mut measured: Vec<(&str, usize, f64, f64, usize)> = Vec::new();
+            // Leak family strings for the call duration
+            // is avoided by matching to statics.
+            for part in get("m").split(';') {
+                let f: Vec<&str> = part.split(',').collect();
+                if f.len() != 5 { continue; }
+                let family: &'static str = match f[0] {
+                    "salsa" => "salsa",
+                    "xchacha" => "xchacha",
+                    _ => "chacha",
+                };
+                measured.push((
+                    family,
+                    f[1].parse().unwrap_or(20),
+                    f[2].parse().unwrap_or(0.0),
+                    f[3].parse().unwrap_or(0.0),
+                    f[4].parse().unwrap_or(0),
+                ));
+            }
+            let mut lines = Vec::new();
+            for m in rd::margin_rows(&measured, floor) {
+                lines.push(format!(
+                    "margin={}|{}|{:.1}|{:.4}|{}|{:.4}|{}|{}|{}|{}|{}|{}",
+                    m.variant, m.rounds, m.avalanche_final, m.bias_final, m.bias_bit,
+                    m.noise_floor, m.saturation_round, m.bias_death_round,
+                    m.beyond_saturation, m.beyond_bias_death, m.deployment, m.literature
+                ));
+            }
+            lines.join("\n")
+        }
+        "reduced_attack" => {
+            // Chunked: 0..=15 avalanche ranges (32
+            // trials each, 512 total; ChaCha/Salsa sums
+            // rounds 0..=20, XChaCha sums at 8/12/20,
+            // HChaChaR key/input sums rounds 0..=20 at
+            // seed 2018 material); 100..=179 bias
+            // sample ranges (20 scans x 4 x 4,096 =
+            // 16,384 samples: ChaCha/Salsa rounds
+            // 1,2,3,4,8,12,20, XChaCha prefix/tail
+            // finals 8/12/20); 200..=208 BM spots.
+            use reduced as rd;
+            let seed: u64 = get("seed").parse().unwrap_or(rd::DEFAULT_SEED);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            if chunk <= 15 {
+                let cs = chacha::avalanche_partial(seed, chunk * 32, 32);
+                let ss_ = salsa::avalanche_partial(seed, chunk * 32, 32);
+                let xs = rd::x_avalanche_partial(seed, chunk * 32, 32);
+                let (hk, hi) = rd::hchacha_avalanche_rounds_partial(
+                    xchacha::DEFAULT_SEED, chunk * 32, 32,
+                );
+                let join = |a: &[u64]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
+                out_fields(vec![
+                    ("chunk_label".into(), format!("avalanche trials {}/16", chunk + 1)),
+                    ("trials".into(), "32".into()),
+                    ("chacha_sums".into(), join(&cs)),
+                    ("salsa_sums".into(), join(&ss_)),
+                    ("x_sums".into(), join(&xs)),
+                    ("h_key_sums".into(), join(&hk)),
+                    ("h_input_sums".into(), join(&hi)),
+                ])
+            } else if (100..=179).contains(&chunk) {
+                let idx = chunk - 100;
+                let scan = idx / 4;
+                let start = (idx % 4) * 4096;
+                let rounds_list = [1usize, 2, 3, 4, 8, 12, 20];
+                let (family, path, rounds, counts) = if scan < 7 {
+                    let r = rounds_list[scan];
+                    ("chacha", "nonce", r, chacha::bias_partial(seed, start, 4096, r))
+                } else if scan < 14 {
+                    let r = rounds_list[scan - 7];
+                    ("salsa", "nonce", r, salsa::bias_partial(seed, start, 4096, r))
+                } else if scan < 17 {
+                    let r = rd::VARIANTS[scan - 14];
+                    ("xchacha", "prefix", r, rd::x_bias_partial(seed, start, 4096, r, 0))
+                } else {
+                    let r = rd::VARIANTS[scan - 17];
+                    ("xchacha", "tail", r, rd::x_bias_partial(seed, start, 4096, r, 128))
+                };
+                out_fields(vec![
+                    ("chunk_label".into(), format!("{family} {path} bias round {rounds} samples {}/4", idx % 4 + 1)),
+                    ("family".into(), family.into()),
+                    ("path".into(), path.into()),
+                    ("rounds".into(), rounds.to_string()),
+                    ("samples".into(), "4096".into()),
+                    ("bias_counts".into(), counts.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+                ])
+            } else {
+                let idx = (chunk - 200).min(8);
+                let family = ["chacha", "salsa", "xchacha"][idx / 3];
+                let rounds = rd::VARIANTS[idx % 3];
+                let spot = rd::bm_spot_check(seed, family, rounds);
+                out_fields(vec![
+                    ("chunk_label".into(), format!("BM spot {} rounds {}", spot.family, spot.rounds)),
+                    ("family".into(), spot.family.into()),
+                    ("rounds".into(), spot.rounds.to_string()),
+                    ("weight".into(), format!("{:.4}", spot.weight)),
+                    ("lag_max_bias".into(), format!("{:.4}", spot.lag_max_bias)),
+                    ("lc8000".into(), spot.lc[4].1.to_string()),
+                    ("bm_lc".into(), spot.bm_lc.to_string()),
+                    ("bm_predict_pct".into(), format!("{:.1}", spot.bm_predict_pct)),
+                ])
             }
         }
 

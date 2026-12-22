@@ -2007,3 +2007,71 @@ gcm demo|encipher|attack|stats (alias aes-gcm).
 Four new anchors (223 with --hill, 220 without),
 ten new tests (277 total). Version 0.34.0;
 checkpoint updated.
+
+## D145 -- Reduced-round scope: definition corrected
+
+Boyko chose XChaCha12/8 + ChaCha12/8 reduced-round
+diffusion/bias measurement (Salsa20/8/12 reference if
+clean -- it was, same instruments). Brief's scope
+assumption (libsodium XChaCha12/8 keeps HChaCha20 at
+20) verified WRONG and corrected plainly: libsodium
+has no reduced-round ChaCha/XChaCha variant (exports
+checked; reduced exports are Salsa20/8/12 only).
+Deployed definitions reduce both stages: Linux kernel
+XChaCha12/Adiantum crypto/chacha.c
+hchacha_block(..., ctx->nrounds) + subctx.nrounds =
+ctx->nrounds; RustCrypto XChaCha8/12 hchacha::<R>.
+XChaChaR = HChaChaR + ChaChaR implemented that way;
+HChaCha20+ChaChaR hybrid measured only as labelled
+nonstandard contrast (tags differ, diffusion
+indistinguishable). Overlap rechecked: measurement
+only, construction traces stay in Cryptographer,
+cross-linked UI/CLI/README/header, no copied code.
+ChaCha12 deployment claim narrowed: not TLS/QUIC
+(those run ChaCha20); Adiantum/PRNG/RustCrypto cited.
+
+## D146 -- Vectors and cross-checks
+
+ChaCha8/12 zero blocks exact vs
+draft-strombergson-chacha-test-vectors-01 TC1 (expired
+draft labelled; all-zero state identical original/IETF
+layouts, non-zero cases not claimed). Salsa20/8/12
+zero+sequential cross-checked libsodium
+crypto_stream_salsa208/2012 identical. HChaCha8/12 +
+XChaCha8/12-Poly1305 draft-input values cross-checked
+independent Python implementation identical, labelled
+cross-checked not published (no libsodium reduced AEAD
+exists). R=20 reproduces RFC/draft values asserted in
+earlier versions.
+
+## D147 -- Instruments, margin table, interpretation
+
+Same seed/budgets as v0.26.0/v0.29.0 (seed 2008, 512
+avalanche trials, 16,384 bias samples/round, BM
+2,200/1,000) for comparability; XChaCha 24-byte trial
+material + prefix/tail bias paths stated; HChaChaR
+subkey avalanche per round at v0.31.0 material.
+Headlines: finals avalanche ideal all variants;
+HChaChaR saturation round 3 both bits; bias finals at
+noise floor every path; BM chance at 8/12/20. Margin
+table core-generated (margin_rows): beyond
+saturation/bias-death 8-round +4..5, 12-round +8..9,
+20-round +16..17, deployment + literature reach cited
+per row. Interpretation narrow in UI/CLI/docs:
+instrument margin only, ChaCha7/Salsa20/8 literature
+cited not claimed, deployed 20-round untouched.
+
+## D148 -- Packaging v0.35.0
+
+UI Electronic tab: reduced-round card next to XChaCha
+card (encipher/seal at 8/12/20, margin+BM stats,
+105-chunk measurement progress/cancel, JS aggregates
+chunk partials and core generates margin table from
+measured finals). CLI enigma chacha|salsa|xchacha
+reduced. Six new anchors (229 with --hill, 226
+without), eight new tests (285 total). Version
+0.35.0; checkpoint updated. Pages note: index.html
+push still pending from v0.34.0 (blocked pre-approval
+twice, feedback filed); the pending index push now
+carries v0.34.0+v0.35.0 -- coordinator handles publish
+and space refresh, worker does not push.

@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.34.0
+# Enigma + Cryptanalysis Lab v0.35.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -181,7 +181,20 @@ two candidates typically, third-message filter
 identifies H + E_K(J0), universal forgery for that
 nonce accepted by the real opener, AES key itself
 not recovered; unequal lengths/AAD and fresh-nonce
-controls measured). AES-128 implemented from FIPS 197
+controls measured), and reduced-round margin
+measurement (v0.35.0: ChaCha8/12, XChaCha8/12 --
+HChaChaR + ChaChaR both reduced, the kernel/Adiantum
+and RustCrypto definition; libsodium has no reduced
+ChaCha variant, scope corrected -- and Salsa20/8/12
+reference, same seed/trials/samples as the ChaCha/
+Salsa instruments: avalanche finals ideal, HChaChaR
+subkey saturation round 3, final-round bias at the
+noise floor on every path incl. XChaCha prefix/tail,
+BM chance at 8/12/20, core margin table +4..5 rounds
+beyond instrument death at 8 rounds, +8..9 at 12,
++16..17 at 20; ChaCha7/Salsa20/8 literature cited not
+claimed, ChaCha12 not a TLS/QUIC variant, deployed
+20-round variants untouched). AES-128 implemented from FIPS 197
 as a primitive only -- construction traces are
 deliberately not duplicated here: that is
 [Boyko's Cryptographer repo](https://github.com/BoykoNeov/Cryptographer),
@@ -205,7 +218,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (223 with --hill, 220 without)
+enigma validate [--hill]     validation anchors (229 with --hill, 226 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -333,7 +346,7 @@ enigma comp128 demo|encipher|attack|stats [--seed N]
                                COMP128-1 A3/A8: Ki+RAND ->
                                SRES+Kc, Kc truncated to
                                54 bits; birthday + enum.
-enigma chacha demo|encipher|attack|stats|compare
+enigma chacha demo|encipher|attack|stats|compare|reduced
     [--seed N --text TEXT --rounds N]
                                ChaCha20 ATTACK ANGLE only:
                                avalanche, reduced-round
@@ -341,7 +354,7 @@ enigma chacha demo|encipher|attack|stats|compare
                                nonce-reuse two-time pad.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
-enigma salsa demo|encipher|attack|stats|compare
+enigma salsa demo|encipher|attack|stats|compare|reduced
     [--seed N --text TEXT --rounds N]
                                Salsa20 MEASUREMENT angle +
                                Salsa-vs-ChaCha comparison
@@ -375,7 +388,7 @@ enigma xsalsa demo|encipher|attack|stats
                                birthday bound 64/96/192.
                                Construction trace: Boyko's
                                Cryptographer repo (not here)
-enigma xchacha demo|encipher|attack|stats
+enigma xchacha demo|encipher|attack|stats|reduced
     [--seed N --text TEXT]   XChaCha20/HChaCha20
                                EXTENDED-NONCE angle vs
                                XSalsa20 (draft-arciszewski-
@@ -744,6 +757,23 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   labelled, contrast vs GCM-SIV/SIV/Poly1305.
   AES/GCM construction trace deliberately absent:
   see [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
+- `src/reduced.rs` -- reduced-round margin measurement
+  (v0.35.0): ChaCha8/12, XChaCha8/12 (HChaChaR +
+  ChaChaR both reduced -- Linux kernel/Adiantum and
+  RustCrypto definition; libsodium has no reduced
+  ChaCha variant, brief scope corrected), Salsa20/8/12
+  reference. ChaCha8/12 zero blocks exact vs
+  draft-strombergson TC1 (expired draft labelled),
+  Salsa/8/12 cross-checked libsodium, HChaCha8/12 +
+  XChaCha8/12-Poly1305 cross-checked independent
+  implementation (no published vector claimed),
+  HChaCha20+ChaChaR hybrid labelled contrast. Same
+  instruments/budgets as v0.26.0/v0.29.0: avalanche
+  finals, HChaChaR subkey saturation round 3,
+  final-round bias prefix/tail, BM/LC spots, core
+  margin table with deployment/literature cited per
+  row. Construction traces deliberately absent: see
+  [Cryptographer](https://github.com/BoykoNeov/Cryptographer).
 - `src/lib.rs` — scenarios, puzzle generator, validation anchors, and the
   text protocol shared by WASM and the desktop GUI server.
 - `src/ui.html` — the whole GUI (machine with animated signal path,
@@ -773,7 +803,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   family table, Diplomat two-control-wheel + window rings + error
   demo, five-rotor and single-rotor strips, stepping/
   period/keyspace panels, chunked attacks, Electronic /
-  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / AES-SIV / AES-GCM-SIV / AES-GCM forbidden attack tab: register
+  KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / reduced rounds ChaCha8/12 XChaCha8/12 Salsa20/8/12 / AES-SIV / AES-GCM-SIV / AES-GCM forbidden attack tab: register
   diagrams, step-through, bias/LC/contrast panels,
   chunked BM/correlation, component, TMTO, KNOB,
   hinge, birthday and enumeration attacks, ChaCha
@@ -793,7 +823,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   contrast/bounds), AES-GCM seal panel + 13-chunk
   forbidden attack (H recovery, collapse, forgery,
   unequal/control, constructed roots, scaling,
-  64-trial distribution, contrast), cross-link
+  64-trial distribution, contrast), reduced-round card (encipher/seal at 8/12/20, margin table + BM spots, 105-chunk measurement), cross-link
   to Cryptographer for construction). Every number it shows comes
   from the Rust core.
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
@@ -801,7 +831,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 
 ## Validation
 
-`enigma validate --hill`: 223/223 anchors (220/220 without), including the published vector
+`enigma validate --hill`: 229/229 anchors (226/226 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for
@@ -1345,6 +1375,31 @@ degree 2/5/17, candidates 1/3/3. Provenance:
 implemented from NIST SP 800-38D; AES/GCM
 construction trace stays in Boyko's Cryptographer
 repo -- cross-linked instead.
+Reduced-round margin anchors (v0.35.0): ChaCha8/12
+zero blocks exact vs draft-strombergson TC1 (expired
+draft; all-zero state identical original/IETF);
+Salsa20/8/12 zero+sequential cross-checked libsodium
+crypto_stream_salsa208/2012 identical; HChaCha8/12 +
+XChaCha8/12-Poly1305 draft-input values cross-checked
+independent Python implementation identical (tags
+8a998abd.../7e3887c5...; no libsodium reduced AEAD
+exists, no published vector claimed), hybrid
+HChaCha20+ChaChaR tags differ (nonstandard contrast);
+round-trip + tamper/wrong-rounds rejection 8/12/20.
+Seed 2008, 512 avalanche trials / 16,384 bias samples
+(v0.26.0/v0.29.0 budgets): finals ChaCha8 256.4/512
+bias 0.0120, ChaCha12 255.6/0.0145, ChaCha20
+255.2/0.0121; Salsa20/8 256.6/0.0137, /12
+255.7/0.0128, /20 255.9/0.0117; XChaCha8 256.2,
+XChaCha12 254.9, XChaCha20 255.8, bias prefix
+0.0123/0.0111/0.0131 tail 0.0131/0.0113/0.0137
+(floor 0.0117); saturation ChaCha r3/Salsa r4,
+HChaChaR subkey saturation r3 both bits, bias death
+r4 both; BM prediction 48.1-53.8% and LC ~4000/8000
+at every variant. Margin +4..5 (8 rounds), +8..9
+(12), +16..17 (20) beyond instrument saturation/
+death; ChaCha7 ~2^207 / Salsa20/8 literature cited
+not claimed; deployed 20-round untouched.
 Provenance: Nema wiring/notch rings published and used as
 published; KL-7 wiring/cams seeded, stepping modelled
 (classified), labelled.
