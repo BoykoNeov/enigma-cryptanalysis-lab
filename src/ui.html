@@ -1614,11 +1614,11 @@ input[type=range]{accent-color:var(--accent)}
 <p><b>Honest scope: no server, no online play.</b> Two ways to race the same intercept: <b>hot-seat</b> (pass-and-play on this device, players take turns submitting guessed settings) and <b>async challenge codes</b> (a code regenerates the identical ciphertext and givens anywhere &mdash; share it, race at different times, compare result codes; honour system, the checksum catches typos, not cheating). Bot opponents run the lab&rsquo;s real attacks on the same givens: hill-climbing (known order+rings scope), Bombe crib search, and seeded annealing. Match % is a referee number computed after submission; bots never see the truth. Scoring: 10 points per match percent &minus; 2/second &minus; 100/hint.</p>
 <div class="row">
 <div><label>Seed</label><input type="number" id="raceSeed" value="7" style="width:90px"></div>
-<div><label>Difficulty</label><select id="raceDiff">
+<div><label>Difficulty</label><select id="raceDiff" style="max-width:92vw">
 <option value="1">1 &mdash; known rotors/rings/start, unknown plugboard</option>
 <option value="2" selected>2 &mdash; known order+rings, unknown start+plugboard</option>
 <option value="3">3 &mdash; full unknown, with crib</option></select></div>
-<div><label>Players (comma names, hot-seat)</label><input id="racePlayers" value="Player 1, Player 2" size="24"></div>
+<div><label>Players (comma names, hot-seat)</label><input id="racePlayers" value="Player 1, Player 2" size="24" style="max-width:92vw"></div>
 <button class="act" id="raceGenBtn">New race</button></div>
 <div class="row" style="margin-top:8px">
 <div><label>Challenge code (async)</label><input id="raceCodeIn" size="22" placeholder="RACE1-7-2-...."></div>
