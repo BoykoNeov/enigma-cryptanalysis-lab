@@ -80,3 +80,18 @@ fn bomba_triple_availability_formula() {
     assert!(expected_usable_frac(140, 7) < 0.2);
     assert!(expected_usable_frac(600, 7) > 0.8);
 }
+
+/// D169: protocol fields are clamped. `days=0` gave NaN fractions and a
+/// huge `n`/`days` could stall the browser; an out-of-range era is
+/// clamped to the post-1940 negative control instead of passing through.
+#[test]
+fn protocol_bomba_stats_clamped() {
+    let out = enigma::call("op=bomba_stats\nn=400\npairs=99\nsim=1\ndays=0");
+    assert!(!out.contains("NaN"), "{out}");
+    assert!(out.contains("sim_days=1"), "{out}");
+    assert!(out.contains("pairs=13"), "{out}");
+    let out = enigma::call("op=bomba_stats\nn=999999999");
+    assert!(out.contains("n=2000"), "{out}");
+    let out = enigma::call("op=zy_day\nseed=1938\nera=9\nn=20");
+    assert!(out.contains("era=2"), "{out}");
+}

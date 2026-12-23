@@ -733,7 +733,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "Female frequency per type, 26,000 seeded indicators",
             format!("{:.4} / {:.4} / {:.4}", freqs[0], freqs[1], freqs[2]),
-            "each approx 1/26, measured mean fixed points <1 so ~0.037 (tol 0.006)",
+            "each approx 1/26; order I,II,III has mean fixed points <1, so ~0.037 (0.037-0.043 over the six I-III orders; tol 0.006)",
             freqs.iter().all(|f| (f - 1.0 / 26.0).abs() < 0.006),
         );
     }
@@ -6545,7 +6545,7 @@ pub fn call(input: &str) -> String {
         }
         "zy_day" => {
             let seed: u64 = get("seed").parse().unwrap_or(1938);
-            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
+            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS).min(ERA_POST1940);
             let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
@@ -6657,7 +6657,7 @@ pub fn call(input: &str) -> String {
         }
         "zy_stack" => {
             let seed: u64 = get("seed").parse().unwrap_or(1938);
-            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
+            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS).min(ERA_POST1940);
             let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
@@ -6723,7 +6723,7 @@ pub fn call(input: &str) -> String {
                 return "error=solve is disabled in challenge mode".into();
             }
             let seed: u64 = get("seed").parse().unwrap_or(1938);
-            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
+            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS).min(ERA_POST1940);
             let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
@@ -6814,7 +6814,7 @@ pub fn call(input: &str) -> String {
         }
         "bomba_day" => {
             let seed: u64 = get("seed").parse().unwrap_or(BOMBA_DEMO_SEED);
-            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
+            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS).min(ERA_POST1940);
             let n: usize = get("n").parse().unwrap_or(BOMBA_DEMO_MESSAGES).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
@@ -6896,7 +6896,7 @@ pub fn call(input: &str) -> String {
         }
         "bomba_sweep" | "bomba_solve" => {
             let seed: u64 = get("seed").parse().unwrap_or(BOMBA_DEMO_SEED);
-            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
+            let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS).min(ERA_POST1940);
             let n: usize = get("n").parse().unwrap_or(BOMBA_DEMO_MESSAGES).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
@@ -7007,8 +7007,8 @@ pub fn call(input: &str) -> String {
             lines.join("\n")
         }
         "bomba_stats" => {
-            let n: usize = get("n").parse().unwrap_or(400);
-            let pairs: usize = get("pairs").parse().unwrap_or(7);
+            let n: usize = get("n").parse().unwrap_or(400).clamp(1, 2000);
+            let pairs: usize = get("pairs").parse().unwrap_or(7).min(13);
             let expected = expected_usable_triples(n, pairs);
             let mut fields = vec![
                 ("n".into(), n.to_string()),
@@ -7024,7 +7024,7 @@ pub fn call(input: &str) -> String {
                 ),
             ];
             if get("sim") == "1" {
-                let days: usize = get("days").parse().unwrap_or(60);
+                let days: usize = get("days").parse().unwrap_or(60).clamp(1, 200);
                 let (frac, mean) = usable_triple_stats(&t, 5000, days, n);
                 fields.push(("sim_days".into(), days.to_string()));
                 fields.push(("sim_frac".into(), format!("{frac:.3}")));

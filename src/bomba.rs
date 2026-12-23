@@ -215,9 +215,10 @@ pub fn bomba_sweep(table: &PermTable, triple: &BombaTriple) -> BombaSweep {
 /// triples for one letter is lambda^3 (product of the three type
 /// counts), times 26 letters, times P(letter unplugged) =
 /// (26 - 2*pairs)/26. This is an approximation (females are not
-/// perfectly independent, and the measured female rate per type is
-/// ~0.036 rather than 1/26); the lab also measures it by seeded
-/// simulation and reports both.
+/// perfectly independent, and the female rate per type depends on the
+/// rotor order: 0.037-0.043 over the six I-III orders, about 1/26 on
+/// average); the lab also measures it by seeded simulation and
+/// reports both.
 pub fn expected_usable_triples(n_messages: usize, plug_pairs: usize) -> f64 {
     let lambda = n_messages as f64 / 676.0;
     26.0 * lambda.powi(3) * (26.0 - 2.0 * plug_pairs as f64) / 26.0
@@ -245,7 +246,7 @@ pub fn usable_triple_stats(
     let mut days_with = 0usize;
     let mut total_usable = 0usize;
     for d in 0..days {
-        let day = generate_day(t, seed0 + d as u64, ERA_SHEETS, n_messages, false, 0);
+        let day = generate_day(t, seed0.wrapping_add(d as u64), ERA_SHEETS, n_messages, false, 0);
         let females = extract_females(&day.public());
         let triples = find_triples(&females, usize::MAX);
         let usable = triples
@@ -258,8 +259,8 @@ pub fn usable_triple_stats(
         total_usable += usable;
     }
     (
-        days_with as f64 / days as f64,
-        total_usable as f64 / days as f64,
+        days_with as f64 / days.max(1) as f64,
+        total_usable as f64 / days.max(1) as f64,
     )
 }
 

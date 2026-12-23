@@ -309,8 +309,9 @@ pub fn indicator_increments(order: [usize; 3], grund: [u8; 3]) -> [[u8; 3]; 6] {
         if pos[0] != before[0] {
             dl += 1;
         }
-        // Middle may step once (own notch, carrying left) and/or once
-        // from the right notch; count total middle steps this press.
+        // The middle moves at most one position per keypress (the
+        // double step moves it on two consecutive presses, D159);
+        // read the change rather than assume it.
         let dm_step = (pos[1] + 26 - before[1]) % 26;
         dm += dm_step;
         inc[j] = [dl, dm, (j + 1) as u8];

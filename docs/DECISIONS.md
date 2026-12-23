@@ -2558,3 +2558,49 @@ period 2,520, attack 100% at 500 (equivalent, not literal), wrong
 sixes control 3.5%, Coral 100% exact plug at 2,000, setting exact of
 46,875, Jade 1 stop of 29,296,875, family totals 27.79 / 32.98 /
 31.28 / 32.66. Version 0.38.7.
+
+## D169 -- Review of the Polish attacks (Bomba, Zygalski)
+
+Line-by-line review of `bomba.rs`, `zygalski.rs` and the `zy_*` /
+`bomba_*` ops (v0.38.8). No bug in either attack; unclamped protocol
+fields, two stale counts and one misleading rate.
+
+- `bomba_stats` took `n`, `pairs` and `days` unclamped: `days=0`
+  returned NaN fractions, a huge `n` or `days` would stall the tab,
+  and `pairs` above 13 gave a negative expectation. Now n 1-2,000,
+  pairs 0-13, days 1-200 (the UI sends up to 1,000 and 60).
+  `usable_triple_stats` guards zero days and wraps its seed. The
+  five ops that read `era` clamp it to 0-2 (an unknown era was
+  silently treated as the sheets era). Test
+  `protocol_bomba_stats_clamped`.
+- Female rate: `bomba.rs` called ~0.036 per type "the measured
+  rate". That is order I,II,III, the one the anchor uses; over the
+  six I-III orders it is 0.037-0.043 (mean fixed points of
+  E4.E1 / 26), about 1/26 on average. Comment, anchor wording and
+  MODEL ("about 1 message in 8 or 9", was "~1 in 8") corrected.
+- Stale counts (both depend on stepping; D159's double-step fix is
+  the only stepping change since they were written): catalogue holes
+  in the 26x26 grids for the six I-III orders 41,887 (was 41,889;
+  51x51 total 161,078 unchanged), per-pair simultaneities in the
+  Bomba demo 647 of 17,576 (was 648). Added: 0.90 false stops per
+  run over 50 wrong-order sweeps, against the expected ~1.
+- `indicator_increments` comment said the middle may step twice in a
+  keypress; since D159 it moves at most one position. The code reads
+  the change, so nothing else was affected.
+
+Checked and found sound: the simultaneity derivation (unplugged k
+gives E1(k) = plug(m) = E4(k)), ring-independent stepping from the
+clear Grundstellung, sweep and brute-force agreement, triple
+enumeration and counts, Poisson formulas; female fixed-point
+constraint (plug[X] fixes E4.E1), constraint and conjugacy
+plugboard backtracking (both directions of the involution), joint
+characteristic invariants under plug conjugacy, left ring tried
+against bodies in era 0 (indicator keys do not depend on it, body
+offsets do), era-1 rings have no equivalence (Grundstellung in
+clear), observed-map completion by elimination. Reproduced exactly:
+density 0.378-0.432 by order, sheets demo 11 females, survivors
+6,727 / 400 / 9 / 3, rings QSO 100%; solve rate 8/10 at 140 and
+10/10 at 200 (seeds 1936-1945); characteristic truth present (545
+candidates); post-1940 control 4.2%; Bomba demo letter L, 1 stop =
+QSO, 100%; formula 8% / 66% / 92% at 140 / 400 / 600; simulation
+68%, 2.88 per day. Version 0.38.8.

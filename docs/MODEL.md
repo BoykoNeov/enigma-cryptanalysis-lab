@@ -241,7 +241,8 @@ against the procedure it attacked:
   own Grundstellung per message and sends it in the clear, followed by
   the doubled message key. The characteristic dies (every message has a
   different Grundstellung), but a *female* (samica: letters 1=4, 2=5 or
-  3=6, each type ~1/26 of traffic, ~1 message in 8 has one) constrains
+  3=6, each type ~1/26 of traffic -- 0.037-0.043 depending on rotor
+  order -- so about 1 message in 8 or 9 has one) constrains
   the core position Grundstellung − rings to the positions where a
   female is possible: the fixed-point set of E_{k+4}·E_{k+1} must be
   non-empty. Measured density over all 17,576 positions: 0.378–0.432
@@ -279,7 +280,7 @@ rings; that era needs the characteristic.) Reflector B is assumed
 known; plugboard is generated with 7 pairs (the count rose from about
 five toward ten across 1938–39); rotor pool I–III (6 orders) before
 15 Dec 1938, I–V (60 orders) after. Catalogue arithmetic, computed in
-the core: 6 orders = 156 sheets, 105,456 positions, 41,889 holes in
+the core: 6 orders = 156 sheets, 105,456 positions, 41,887 holes in
 26×26 grids (~161k in 51×51 sheets); 60 orders = 1,560 sheets,
 1,054,560 positions — the tenfold blow-up that exhausted Polish
 resources (historically, only two of the six orders' sheet sets had
@@ -314,10 +315,11 @@ E4(k) — simultaneity at the true rings. If k is plugged, the true
 rings give no simultaneity and the run fails; another letter/triple
 must be tried. (Asserted in tests for every distinct-type triple of
 the demo day, plugged and unplugged alike.) Each simultaneity holds
-at ~1/26 of positions (measured 648/17,576 per pair in the demo), so
+at ~1/26 of positions (measured 647/17,576 per pair in the demo), so
 expected false stops ≈ 17,576/26^3 = 1, plus the truth when k is
-unplugged — matching reports that the bomba "usually stopped a few
-times (0, 1, 2 or 3)". A stop yields candidate ring settings only;
+unplugged (measured 0.90 per run over 50 wrong-order sweeps of the
+demo day's triples) — matching reports that the bomba "usually
+stopped a few times (0, 1, 2 or 3)". A stop yields candidate ring settings only;
 plugboard finishing is the same female-constraint + climb as the
 sheets solve, labelled historical vs modern shortcut as there.
 
