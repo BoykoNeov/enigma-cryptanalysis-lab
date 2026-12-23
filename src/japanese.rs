@@ -253,7 +253,7 @@ pub struct RedDemo {
 pub fn red_demo(seed: u64, len: usize) -> RedDemo {
     let wiring = red_generate_wiring(seed);
     let key = red_generate_key(seed, &wiring);
-    let plain = pu::plain_letters(len, (seed as usize * 37) % 997);
+    let plain = pu::plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 997));
     let (cipher, trace) = red_encipher(&wiring, &key, &plain);
     RedDemo {
         wiring,
@@ -524,7 +524,7 @@ pub fn purple_fixed_sixes_trials(seed: u64, lens: &[usize], trials: usize) -> Ve
                 rng.shuffle(&mut twenty);
                 key.plug[..6].copy_from_slice(&six);
                 key.plug[6..].copy_from_slice(&twenty);
-                let plain = pu::plain_letters(len, (s as usize * 37) % 997);
+                let plain = pu::plain_letters(len, crate::machine::seed_offset(s, 37, 0, 997));
                 let (cipher, _) = pu::encipher(&wiring, &key, &plain);
                 let res = pu::attack_restart_set(
                     &cipher,
@@ -705,7 +705,7 @@ pub fn coral_decipher(wiring: &BankWiring, key: &CoralKey, cipher: &[u8]) -> Vec
 pub fn coral_demo(seed: u64, len: usize) -> CoralDemo {
     let wiring = bank_generate_wiring(seed, 3, 26, 0x434F_5241_4C00_0001);
     let key = coral_generate_key(seed);
-    let plain = pu::plain_letters(len, (seed as usize * 37) % 997);
+    let plain = pu::plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 997));
     let cipher = coral_encipher(&wiring, &key, &plain);
     let positions = (0..len.min(160))
         .map(|i| {

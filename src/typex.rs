@@ -357,7 +357,7 @@ pub fn generate_key(seed: u64, notch_count: usize) -> TypexKey {
 pub fn demo(seed: u64, len: usize, notch_count: usize) -> TypexDemo {
     let wiring = generate_wiring(seed);
     let key = generate_key(seed, notch_count);
-    let plain = plain_letters(len, (seed as usize * 41) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 41, 0, 997));
     let cipher = encipher(&wiring, &key, &plain).0;
     TypexDemo {
         wiring,

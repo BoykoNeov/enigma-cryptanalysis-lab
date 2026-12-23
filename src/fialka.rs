@@ -1244,7 +1244,7 @@ pub fn demo(seed: u64, len: usize, adjustable: bool) -> FialkaDemo {
 pub fn demo_series(seed: u64, len: usize, adjustable: bool, series: Series) -> FialkaDemo {
     let wiring = wiring_for(series, seed);
     let key = generate_key(seed, adjustable);
-    let plain = plain_letters(len, (seed as usize * 37) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 997));
     let cipher = run(&wiring, &key, &plain, false).0;
     FialkaDemo {
         wiring,
@@ -1422,8 +1422,8 @@ pub fn keyspace_rows() -> Vec<KeyspaceRow> {
         ),
         mk(
             "PROTON-2 effective (stated collapse)",
-            order + order + 10.0 * 2f64.log10() + 3.0 * start + card,
-            "per slot core offset/ring/start collapse to window + electrical offset (30^2), pin phase 30: 30^30; further equivalences may exist",
+            order + order + 10.0 * 2f64.log10() + 2.0 * start + card,
+            "per slot window/ring/core offset/pin ring act only through electrical offset and pin phase (30^2 each slot): 30^20; further equivalences may exist",
         ),
         mk(
             "Attack scope: starts unknown, rest known",
@@ -1650,7 +1650,7 @@ pub fn crib_search(
                     pos[CRIB_SLOTS[3]] = d;
                     let start = pos;
                     let mut ok = true;
-                    for i in 0..crib.len() {
+                    for i in 0..crib.len().min(cipher.len()) {
                         let out = press_tables(
                             wiring,
                             key,

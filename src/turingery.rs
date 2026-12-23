@@ -604,7 +604,7 @@ pub fn turingery_demo(
     let fresh_settings = demo_settings(seed ^ 0x4652_4553_4800_0001, model, false);
     let fresh_plain = german_plain(
         msg_len,
-        (seed as usize * 271 + 12345) % corpus_plain_len(),
+        crate::machine::seed_offset(seed, 271, 12345, corpus_plain_len()),
     );
     let fresh_cipher = lorenz_encipher(&true_pins, &fresh_settings, &fresh_plain);
     let attack_recovered = lorenz_attack(&recovery.pins, model, &fresh_cipher);
@@ -622,7 +622,7 @@ pub fn turingery_demo(
     let stale_settings = demo_settings(seed ^ 0x5354_414C_4500_0003, model, false);
     let stale_plain = german_plain(
         msg_len,
-        (seed as usize * 389 + 777) % corpus_plain_len(),
+        crate::machine::seed_offset(seed, 389, 777, corpus_plain_len()),
     );
     let stale_cipher = lorenz_encipher(&stale_pins, &stale_settings, &stale_plain);
     let c_stale = count12_model(&recovery.pins, model, &stale_cipher);

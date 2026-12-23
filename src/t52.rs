@@ -289,7 +289,7 @@ pub struct T52Demo {
 pub fn t52_demo(seed: u64, variant: T52Variant, len: usize) -> T52Demo {
     let machine = generate_machine(seed, variant);
     let starts = demo_starts(seed);
-    let plain = german_plain(len, (seed as usize * 211) % 5000);
+    let plain = german_plain(len, crate::machine::seed_offset(seed, 211, 0, 5000));
     let cipher = machine.encipher(&starts, &plain);
     T52Demo {
         machine,
@@ -340,8 +340,8 @@ pub struct T52Depth {
 pub fn depth_demo(seed: u64, variant: T52Variant, len: usize) -> T52Depth {
     let machine = generate_machine(seed, variant);
     let starts = demo_starts(seed);
-    let plain1 = german_plain(len, (seed as usize * 211) % 5000);
-    let plain2 = german_plain(len, (seed as usize * 211 + 1733) % 5000);
+    let plain1 = german_plain(len, crate::machine::seed_offset(seed, 211, 0, 5000));
+    let plain2 = german_plain(len, crate::machine::seed_offset(seed, 211, 1733, 5000));
     let cipher1 = machine.encipher(&starts, &plain1);
     let cipher2 = machine.encipher(&starts, &plain2);
     let mut mismatch = 0usize;
@@ -431,7 +431,7 @@ pub fn contrast_stats(seed: u64, variant: T52Variant, n: usize) -> ContrastStats
     }
     let depth = depth_demo(seed, variant, n);
     // Lorenz depth mismatch is identically zero; measure it anyway.
-    let plain2 = german_plain(n, (seed as usize * 211 + 1733) % 5000);
+    let plain2 = german_plain(n, crate::machine::seed_offset(seed, 211, 1733, 5000));
     let lc2: Vec<u8> = plain2
         .iter()
         .zip(ks.key.iter())
@@ -737,7 +737,7 @@ pub struct T52AttackDemo {
 pub fn attack_demo(seed: u64, n_known: usize, msg_len: usize) -> T52AttackDemo {
     let machine = generate_machine(seed, T52Variant::Ab);
     let starts = demo_starts(seed);
-    let plain = german_plain(n_known, (seed as usize * 211) % 5000);
+    let plain = german_plain(n_known, crate::machine::seed_offset(seed, 211, 0, 5000));
     let cipher = machine.encipher(&starts, &plain);
     let rec = recover_patterns(&plain, &cipher, &machine.assign, seed);
     let (pins_correct, pins_total) = score_patterns(&machine, &starts, &rec);
@@ -751,7 +751,7 @@ pub fn attack_demo(seed: u64, n_known: usize, msg_len: usize) -> T52AttackDemo {
             fresh_starts[w] = rng.below(WHEEL_SIZES[w]);
         }
     }
-    let fresh_plain = german_plain(msg_len, (seed as usize * 211 + 2909) % 5000);
+    let fresh_plain = german_plain(msg_len, crate::machine::seed_offset(seed, 211, 2909, 5000));
     let fresh_cipher = machine.encipher(&fresh_starts, &fresh_plain);
     // Role offsets in recovered coordinates: QEK roles 0, QEP roles shift.
     let mut qek_roles = [false; 10];
@@ -819,7 +819,7 @@ pub fn attack_trials(seed: u64, lengths: &[usize], trials: usize) -> Vec<T52Tria
                 let s = seed.wrapping_add(7919 * trial as u64 + len as u64);
                 let machine = generate_machine(s, T52Variant::Ab);
                 let starts = demo_starts(s);
-                let plain = german_plain(len, (s as usize * 211) % 5000);
+                let plain = german_plain(len, crate::machine::seed_offset(s, 211, 0, 5000));
                 let cipher = machine.encipher(&starts, &plain);
                 let rec = recover_patterns(&plain, &cipher, &machine.assign, s);
                 let (c, t) = score_patterns(&machine, &starts, &rec);

@@ -461,7 +461,7 @@ pub fn demo(seed: u64, len: usize) -> SigabaDemo {
         *p = rng.below(26) as u8;
     }
     let start = setup_from_indicator(&wiring, &key, indicator);
-    let plain = plain_letters(len, (seed as usize * 43) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 43, 0, 997));
     let cipher = run(&wiring, &key, start, &plain, false).0;
     SigabaDemo {
         wiring,

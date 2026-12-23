@@ -2648,11 +2648,11 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 rows[0].log10, rows[1].log10, rows[2].log10, rows[3].log10,
                 rows[4].log10, rows[5].log10, rows[6].log10
             ),
-            "card 32.42, fixed 53.75, nominal 107.64, effective 92.87, starts 14.77",
+            "card 32.42, fixed 53.75, nominal 107.64, effective 78.10, starts 14.77",
             (rows[0].log10 - 32.42).abs() < 0.01
                 && (rows[1].log10 - 53.75).abs() < 0.01
                 && (rows[2].log10 - 107.64).abs() < 0.01
-                && (rows[3].log10 - 92.87).abs() < 0.01
+                && (rows[3].log10 - 78.10).abs() < 0.01
                 && (rows[4].log10 - 14.77).abs() < 0.01,
         );
         // Component exhaustive exact; annealing measured
@@ -7263,7 +7263,7 @@ pub fn call(input: &str) -> String {
             let pins = generate_pins(seed);
             let settings = demo_settings(seed, model, p5);
             let plain = if text.is_empty() {
-                german_plain(get("len").parse().unwrap_or(400usize).clamp(1, 8000), (seed as usize * 137) % corpus_plain_len())
+                german_plain(get("len").parse().unwrap_or(400usize).clamp(1, 8000), crate::machine::seed_offset(seed, 137, 0, corpus_plain_len()))
             } else {
                 encode_ita2(&text)
             };
@@ -9531,6 +9531,12 @@ pub fn call(input: &str) -> String {
                 ("found_windows".into(), pw::kl7_windows(&atk.start)),
                 ("true_windows".into(), pw::kl7_windows(&d.key.start)),
                 ("exact".into(), (atk.start == d.key.start).to_string()),
+                (
+                    "equivalent".into(),
+                    (atk.start != d.key.start
+                        && pw::kl7_equivalent_start(&d.wiring, &d.key, atk.start, d.key.start))
+                    .to_string(),
+                ),
                 ("score".into(), format!("{:.3}", atk.score)),
                 ("match_pct".into(), format!("{:.1}", pw::match_pct(&atk.plain, &d.plain))),
                 ("evals".into(), atk.evals.to_string()),

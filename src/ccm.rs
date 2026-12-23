@@ -411,7 +411,7 @@ fn demo_with(wiring: CcmWiring, key: CcmKey, seed: u64, len: usize) -> CcmDemo {
     let indicator_vec = run_at(&wiring, &key, daily_alignment, &key.start, false).0;
     let mut indicator = [0u8; 5];
     indicator.copy_from_slice(&indicator_vec);
-    let plain = plain_letters(len, (seed as usize * 47) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 47, 0, 997));
     let cipher = run_host(Host::Sigaba, &wiring, &key, &plain, false).0;
     let period = period(&wiring, &key);
     CcmDemo {

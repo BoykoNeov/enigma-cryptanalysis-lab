@@ -4622,7 +4622,7 @@ $("pwAttackBtn").onclick=async()=>{
     "<div class='gscroll'><table><tr><th>Attack</th><th>Result</th></tr>"+
     "<tr><td>Crib search ("+cribLen+" chars, crib <span class='mono'>"+crib+"</span>)</td><td><b>"+stops+" stops</b> of "+candidates+" candidates; truth ("+trueWin+") in stops: <b>"+truth+"</b>"+(stopList.length?"<br><span class='mono small'>"+stopList.slice(0,12).join(" ")+"</span>":"")+"</td></tr>"+
     "<tr><td>Wrong wheel order control</td><td><b>"+wrongStops+" stops</b></td></tr>"+
-    (best?"<tr><td>Annealing over starts ("+len+" chars, best of 4)</td><td><b>"+best.match_pct+"% plaintext</b> (found "+(best.found_windows||"")+" vs true "+(best.true_windows||"")+", "+best.evals+" evals)</td></tr>":"")+
+    (best?"<tr><td>Annealing over starts ("+len+" chars, best of 4)</td><td><b>"+best.match_pct+"% plaintext</b> (found "+(best.found_windows||"")+" vs true "+(best.true_windows||"")+(best.equivalent==="true"?" &mdash; <b>equivalent start</b> (one keypress reaches the same windows; identical ciphertext)":"")+", "+best.evals+" evals)</td></tr>":"")+
     "</table></div>"+
     (best?"<div class='gscroll'><table><tr><td>True plaintext</td><td class='mono small'>"+best.plain_text+"</td></tr>"+
     "<tr><td>Annealing output</td><td class='mono small'>"+best.decrypted+"</td></tr></table></div>":"")+

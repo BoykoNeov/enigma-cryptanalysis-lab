@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.3
+# Enigma + Cryptanalysis Lab v0.38.4
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -1029,7 +1029,7 @@ divergence to noise; stepping chain heads (slots 2 and 9)
 advance 1.000, per-slot frequencies within 0.05 of naive
 chain theory over 300,000 presses, cycle bound from
 `enigma fialka stats`; keyspace card log10 32.42, fixed
-daily 53.75, PROTON-2 nominal 107.64, effective 92.87,
+daily 53.75, PROTON-2 nominal 107.64, effective 78.10,
 starts-only 14.77; component exhaustive (900) exact,
 annealing <25% at 600 chars both scopes asserted as
 measured limits; crib search over chain-head starts

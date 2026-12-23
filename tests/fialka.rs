@@ -126,7 +126,7 @@ fn keyspace_arithmetic() {
     assert!((rows[0].log10 - 32.42).abs() < 0.01, "card {}", rows[0].log10);
     assert!((rows[1].log10 - 53.75).abs() < 0.01);
     assert!((rows[2].log10 - 107.64).abs() < 0.01);
-    assert!((rows[3].log10 - 92.87).abs() < 0.01);
+    assert!((rows[3].log10 - 78.10).abs() < 0.01);
     assert!((rows[4].log10 - 14.77).abs() < 0.01);
 }
 
@@ -339,4 +339,39 @@ fn series_parse_ids_and_default() {
     assert_eq!(fk::Series::Hungarian5K.id(), "5k");
     assert!(fk::Series::Soviet68.published());
     assert!(fk::Series::Hungarian5K.published());
+}
+
+/// The effective keyspace counts 30^2 per slot, not 30^3: a window
+/// shift absorbed by core offset + pin ring (published series) or
+/// ring + pin ring (lab series) enciphers identically.
+#[test]
+fn window_shift_absorbed_by_offsets() {
+    for series in [fk::Series::LabSeeded, fk::Series::Polish3K, fk::Series::Czech6K, fk::Series::Soviet68, fk::Series::Hungarian5K] {
+        for seed in 0..12u64 {
+            let d = fk::demo_series(seed, 200, true, series);
+            let mut k2 = d.key.clone();
+            for s in 0..10 {
+                let t = ((seed as usize + s * 7) % 29 + 1) as i32;
+                let sh = |v: u8, by: i32| ((v as i32 + by).rem_euclid(30)) as u8;
+                k2.pos[s] = sh(k2.pos[s], t);
+                if series.published() {
+                    k2.core_off[s] = sh(k2.core_off[s], t);
+                    k2.pin_off[s] = sh(k2.pin_off[s], -t);
+                } else {
+                    k2.rings[s] = sh(k2.rings[s], t);
+                    k2.pin_off[s] = sh(k2.pin_off[s], t);
+                }
+            }
+            assert_ne!(k2, d.key);
+            assert_eq!(fk::run(&d.wiring, &k2, &d.plain, false).0, d.cipher, "{series:?} seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn crib_longer_than_cipher_does_not_panic() {
+    let d = fk::demo_series(5, 4, false, fk::Series::Polish3K);
+    let crib = fk::plain_letters(12, 0);
+    let r = fk::crib_search(&d.wiring, &d.key, &d.cipher, &crib, Some(0));
+    assert_eq!(r.candidates, 27_000);
 }

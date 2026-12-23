@@ -329,6 +329,15 @@ pub fn fmt_int(mut n: u128) -> String {
     s
 }
 
+/// Corpus offset derived from a seed: (seed*mul + add) mod m,
+/// computed in wrapping u64 so desktop (64-bit usize) and the
+/// browser (wasm32, 32-bit usize) agree for every u64 seed.
+/// Identical to the former `(seed as usize * mul + add) % m`
+/// on 64-bit release builds, so desktop outputs are unchanged.
+pub fn seed_offset(seed: u64, mul: u64, add: u64, m: usize) -> usize {
+    (seed.wrapping_mul(mul).wrapping_add(add) % m.max(1) as u64) as usize
+}
+
 /// Small deterministic RNG (xorshift64*) so every demo is reproducible.
 pub struct Rng(pub u64);
 impl Rng {

@@ -336,7 +336,7 @@ pub struct Demo {
 
 fn plain_codes(seed: u64, len: usize) -> Vec<u8> {
     let all = encode_ita2(CORPUS);
-    let off = (seed as usize * 37) % all.len();
+    let off = crate::machine::seed_offset(seed, 37, 0, all.len());
     (0..len).map(|i| all[(off + i) % all.len()]).collect()
 }
 

@@ -289,7 +289,7 @@ pub struct HagelinDemo {
 pub fn demo(seed: u64, len: usize) -> HagelinDemo {
     let machine = generate_machine(seed);
     let starts = demo_starts(seed);
-    let plain = plain_letters(len, (seed as usize * 37) % 4000);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 4000));
     let s = stream(&machine, &starts, len);
     let cipher = apply(&plain, &s.d);
     HagelinDemo {
@@ -886,7 +886,7 @@ pub struct AttackDemo {
 pub fn attack_demo(seed: u64, known_len: usize, msg_len: usize) -> AttackDemo {
     let machine = generate_machine(seed);
     let starts = demo_starts(seed);
-    let plain = plain_letters(known_len, (seed as usize * 37) % 4000);
+    let plain = plain_letters(known_len, crate::machine::seed_offset(seed, 37, 0, 4000));
     let s = stream(&machine, &starts, known_len);
     let cipher = apply(&plain, &s.d);
     let obs: Vec<u8> = cipher
@@ -913,7 +913,7 @@ pub fn attack_demo(seed: u64, known_len: usize, msg_len: usize) -> AttackDemo {
     for w in 0..6 {
         fresh_starts[w] = rng.below(SIZES[w]);
     }
-    let fresh_plain = plain_letters(msg_len, (seed as usize * 91 + 2000) % 4000);
+    let fresh_plain = plain_letters(msg_len, crate::machine::seed_offset(seed, 91, 2000, 4000));
     let fs = stream(&machine, &fresh_starts, msg_len);
     let fresh_cipher = apply(&fresh_plain, &fs.d);
     // Recovered pattern is in known-message coordinates; a fresh
@@ -971,7 +971,7 @@ pub fn kp_trials(seed: u64, lengths: &[usize], trials: usize) -> Vec<TrialRow> {
                 let s = seed + (i as u64) * 104729 + len as u64;
                 let machine = generate_machine(s);
                 let starts = demo_starts(s);
-                let plain = plain_letters(len, (s as usize * 37) % 4000);
+                let plain = plain_letters(len, crate::machine::seed_offset(s, 37, 0, 4000));
                 let st = stream(&machine, &starts, len);
                 let cipher = apply(&plain, &st.d);
                 let obs: Vec<u8> = cipher
@@ -1026,8 +1026,8 @@ pub struct DepthDemo {
 pub fn depth_demo(seed: u64, len: usize) -> DepthDemo {
     let machine = generate_machine(seed);
     let starts = demo_starts(seed);
-    let plain1 = plain_letters(len, (seed as usize * 37) % 4000);
-    let plain2 = plain_letters(len, (seed as usize * 53 + 1500) % 4000);
+    let plain1 = plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 4000));
+    let plain2 = plain_letters(len, crate::machine::seed_offset(seed, 53, 1500, 4000));
     let s = stream(&machine, &starts, len);
     let cipher1 = apply(&plain1, &s.d);
     let cipher2 = apply(&plain2, &s.d);

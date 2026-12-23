@@ -439,7 +439,7 @@ pub struct PurpleDemo {
 pub fn demo(seed: u64, len: usize) -> PurpleDemo {
     let wiring = generate_wiring(seed);
     let key = generate_key(seed);
-    let plain = plain_letters(len, (seed as usize * 37) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 997));
     let (cipher, trace) = encipher(&wiring, &key, &plain);
     PurpleDemo {
         wiring,

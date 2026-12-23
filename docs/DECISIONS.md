@@ -2368,3 +2368,52 @@ of 820 has another start that deciphers identically), Purple (steps
 after the letter, so the start enciphers the first letter). Enigma I
 and M4 Bombe paths already enumerate predecessors (`back_step`). Version
 0.38.3.
+
+## D163 -- Fialka effective keyspace: two quantities per slot, not three
+
+Line-by-line review of `fialka.rs` (v0.38.4). The "PROTON-2 effective"
+row counted 30^3 per slot (window, electrical offset, pin phase). The
+window acts on nothing by itself: the wiring sees window + ring - core
+offset (published series) or window - ring + core offset (lab series),
+and the blocking pin is sensed at a phase that is window + ring + pin
+ring (published) or window - pin ring (lab). Shifting every window and
+compensating with core offset and pin ring (lab: ring and pin ring)
+enciphers identically: 12/12 seeded keys in each of the five series
+(test `window_shift_absorbed_by_offsets`). Effective is therefore
+30^2 per slot, 30^20 in all: log10 **78.10**, not 92.87. Nominal
+107.64, fixed daily 53.75 and starts-only 14.77 are unchanged. Anchor,
+test, README and MODEL updated. Also: `crib_search` now clamps the crib
+to the ciphertext length (it indexed past the end if the crib was
+longer; no caller did that, since the op clamps the crib to 24 of 600).
+
+## D164 -- KL-7 twin starts; D162's sweep was incomplete
+
+D162 said every attack asserting an exact start had been checked for
+twin starts. It missed KL-7. The modelled KL-7 steps before the signal,
+and its crossed cam mask is not one-to-one: slots 1, 2, 6 and 7 govern
+each other in a loop, so a position can have two predecessors. Measured:
+2,787 of 40,000 sampled states (7.0%), 38 of 400 demo starts. A twin
+always differs in slot 5, 6 or 7, so the four-slot crib search (slots
+0, 1, 2, 4, the rest held at the truth) never meets one, and its "unique
+truth" claims stand. The seven-slot annealing can return one; at lab
+lengths it fails anyway (3.8% / 3.9% plaintext), so no measured figure
+changes. `postwar::kl7_equivalent_start` added; the `kl7_attack` op
+reports `equivalent` next to `exact`, and the UI labels an equivalent
+start. Seed 1952 has no twin (test). This is a property of the modelled
+stepping, not a claim about the classified original. NEMA checked and
+clear: drive wheels 1, 5, 9 step every letter and every other wheel's
+move depends only on drive wheels, so each position has one predecessor.
+SIGABA's cipher rotors step after the letter: not affected.
+
+## D165 -- Seed-derived corpus offsets agree across desktop and browser
+
+Thirty-seven call sites (every machine's demo text and several trial
+loops) chose a corpus offset as `(seed as usize * k + a) % m`. On wasm32
+`usize` is 32 bits, so `seed as usize` drops the high half of the seed
+and the product wraps at 2^32: for large seeds (a race challenge code can
+carry any 64-bit seed) the browser picked a different plaintext than the
+CLI from the same seed, and a debug build could panic on overflow. All
+now call `machine::seed_offset`, which computes in wrapping u64. On a
+64-bit release build that is the same arithmetic, so no desktop output
+and no documented figure changes; the browser now matches the desktop
+for every seed. Version 0.38.4.

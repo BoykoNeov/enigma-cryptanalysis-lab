@@ -233,8 +233,9 @@ pub fn decode_ita2(codes: &[u8]) -> String {
 }
 
 /// Bletchley shiftless reading: every code as its letters-shift symbol,
-/// space shown as '9' is NOT used here; space stays a space, shifts show
-/// as + and - so the stream structure is visible.
+/// with the Bletchley digits for the non-printing codes (space '9',
+/// carriage return '3', line feed '4'), null '/', and the shifts as '+'
+/// (figures) and '-' (letters), so the stream structure is visible.
 pub fn shiftless(codes: &[u8]) -> String {
     codes
         .iter()
@@ -899,7 +900,7 @@ pub struct LorenzDemo {
 pub fn lorenz_demo(seed: u64, model: LorenzModel, p5: bool, len: usize) -> LorenzDemo {
     let pins = generate_pins(seed);
     let settings = demo_settings(seed, model, p5);
-    let plain = german_plain(len, (seed as usize * 137) % corpus_plain_len());
+    let plain = german_plain(len, crate::machine::seed_offset(seed, 137, 0, corpus_plain_len()));
     let cipher = lorenz_encipher(&pins, &settings, &plain);
     LorenzDemo {
         pins,
@@ -983,7 +984,7 @@ fn abbreviate(text: &str) -> String {
 pub fn depth_demo(seed: u64, len: usize) -> DepthDemo {
     let pins = generate_pins(seed);
     let settings = demo_settings(seed, LorenzModel::Sz40, false);
-    let plain1 = german_plain(len, (seed as usize * 71) % corpus_plain_len());
+    let plain1 = german_plain(len, crate::machine::seed_offset(seed, 71, 0, corpus_plain_len()));
     // Second message: abbreviated retransmission of (mostly) the same
     // text, same wheel starts -- the operator error.
     let text1 = decode_ita2(&plain1);

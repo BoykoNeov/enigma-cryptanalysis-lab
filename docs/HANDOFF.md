@@ -5,8 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.3 (audit fixes D159,
-  D160, seed fix D161, Enigma K twin starts D162). No pull request.
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.4 (audit fixes D159,
+  D160, seed fix D161, Enigma K twin starts D162, module review D163-D165).
+  No pull request.
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
@@ -37,10 +38,37 @@ the docs were re-measured where the anchors print them.
 Every exact-start claim was checked for Typex-style twins; only Enigma K
 standard stepping had them. See DECISIONS D162.
 
+## Module review: SIGABA, Fialka, KL-7, Lorenz (done, v0.38.4)
+
+Read line by line: `sigaba.rs`, `fialka.rs`, the NEMA and KL-7 parts of
+`postwar.rs`, `lorenz.rs`. Found and fixed:
+
+- Fialka "PROTON-2 effective" keyspace overstated by 30^10: 78.10, not
+  92.87 (D163). `crib_search` clamps a crib longer than the ciphertext.
+- KL-7 (modelled) has twin starts, 7% of positions; D162's sweep missed it.
+  No measured figure changes (D164). NEMA checked clear.
+- Corpus offsets from seeds differed between desktop and browser for large
+  seeds (`seed as usize` is 32 bits on wasm32); 37 call sites now use
+  `machine::seed_offset` (D165).
+- `lorenz::shiftless` doc comment contradicted the code.
+
+Checked and found sound: SIGABA maze (bunching, index bank, magnet pairing),
+control odometer, setup and full-period arithmetic; Fialka reflector
+(13 pairs + fixed + 3-cycle), magic-contact decipher path, published
+stepping and flipped-core transform; KL-7 re-entry termination and its
+decipher inverse; Lorenz ITA2 tables (letters and figures), SZ42A
+limitation and its count mask, psi contingency scoring.
+
+Left as is, noted: `lorenz_decipher` with P5 regenerates the keystream per
+character (O(n^2)); fine at lab lengths. Annealing restarts use
+`seed + r * 7919`, so restart r of seed s equals restart 0 of seed
+s + 7919r; harmless for single runs.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
-  `analysis.rs` and `attacks.rs`. Other modules were checked by the tests,
+  `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
+  and KL-7) and `lorenz.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations

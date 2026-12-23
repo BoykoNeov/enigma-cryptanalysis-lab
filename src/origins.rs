@@ -291,7 +291,7 @@ pub struct KryhaDemo {
 
 pub fn kryha_demo(seed: u64, len: usize) -> KryhaDemo {
     let key = kryha_generate_key(seed);
-    let plain = plain_letters(len, (seed as usize * 37) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 37, 0, 997));
     let cipher = kryha_run(&key, &plain, false);
     let period = kryha_period(&key.kicks);
     KryhaDemo {
@@ -686,7 +686,7 @@ pub struct HebernDemo {
 pub fn hebern_demo(seed: u64, len: usize) -> HebernDemo {
     let wiring = hebern_generate_wiring(seed);
     let key = hebern_generate_key(seed);
-    let plain = plain_letters(len, (seed as usize * 53) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 53, 0, 997));
     let cipher = hebern_run(&wiring, &key, key.start, &plain, false);
     HebernDemo {
         wiring,
@@ -1094,7 +1094,7 @@ pub struct KryhaAdjDemo {
 
 pub fn kryha_adj_demo(seed: u64, len: usize) -> KryhaAdjDemo {
     let key = kryha_adj_generate_key(seed);
-    let plain = plain_letters(len, (seed as usize * 41) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 41, 0, 997));
     let cipher = kryha_adj_run(&key, &plain, false);
     let period = key.period();
     KryhaAdjDemo { key, plain, cipher, period }
@@ -1361,7 +1361,7 @@ pub struct Hebern1Demo {
 
 pub fn hebern1_demo(seed: u64, len: usize) -> Hebern1Demo {
     let key = hebern1_generate_key(seed);
-    let plain = plain_letters(len, (seed as usize * 59) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 59, 0, 997));
     let cipher = hebern1_run(&key, key.start, &plain);
     Hebern1Demo { key, plain, cipher, period: HEBERN1_PERIOD }
 }
@@ -1796,7 +1796,7 @@ pub struct DiplomatDemo {
 
 pub fn diplomat_demo(seed: u64, len: usize) -> DiplomatDemo {
     let key = diplomat_generate_key(seed);
-    let plain = plain_letters(len, (seed as usize * 43) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 43, 0, 997));
     let trace = diplomat_trace(&key, &plain, false);
     let cipher = trace.iter().map(|t| t.cipher).collect();
     DiplomatDemo { key, plain, cipher, trace }
@@ -2055,8 +2055,8 @@ pub struct DiplomatDepthStats {
 pub fn diplomat_depth_stats(seed: u64) -> DiplomatDepthStats {
     let key = diplomat_generate_key(seed);
     let n = 2000usize;
-    let plain1 = plain_letters(n, (seed as usize * 43) % 997);
-    let plain2 = plain_letters(n, (seed as usize * 43 + 1800) % 3653);
+    let plain1 = plain_letters(n, crate::machine::seed_offset(seed, 43, 0, 997));
+    let plain2 = plain_letters(n, crate::machine::seed_offset(seed, 43, 1800, 3653));
     let t1 = diplomat_trace(&key, &plain1, false);
     let t2 = diplomat_trace(&key, &plain2, false);
     let offset_agreement = t1
@@ -2565,7 +2565,7 @@ pub struct LiliputDemo {
 
 pub fn liliput_demo(seed: u64, len: usize, historical: bool) -> LiliputDemo {
     let key = liliput_key(seed, historical);
-    let plain = plain_letters(len, (seed as usize * 47) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 47, 0, 997));
     let cipher = liliput_run(&key, &plain, false);
     let period = key.period();
     LiliputDemo { key, plain, cipher, period }

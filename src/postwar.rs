@@ -395,7 +395,7 @@ pub struct NemaDemo {
 
 fn german_plain(len: usize, seed: u64) -> Vec<u8> {
     let pool = clean_text(CORPUS);
-    let off = (seed as usize * 131) % pool.len().max(1);
+    let off = crate::machine::seed_offset(seed, 131, 0, pool.len().max(1));
     (0..len).map(|i| pool[(off + i) % pool.len()]).collect()
 }
 
@@ -639,6 +639,33 @@ pub fn kl7_mask(wiring: &Kl7Wiring, key: &Kl7Key, pos: [u8; KL7_SLOTS]) -> [bool
     mv
 }
 
+/// True when starts `a` and `b` step to the same windows before
+/// the first letter, so they encipher identically from letter one
+/// (KL-7 steps before the signal, as modelled). The crossed cam
+/// mask is not one-to-one: slots 1, 2, 6, 7 govern each other in a
+/// loop, so a position can have two predecessors. Measured: 2,787
+/// of 40,000 sampled states (7.0%) and 38 of 400 demo starts have
+/// such a twin, always differing in slot 5, 6 or 7 (so the
+/// four-slot crib search, which holds those fixed, never meets
+/// one); the seven-slot annealing can return one (v0.38.4, D164).
+pub fn kl7_equivalent_start(
+    wiring: &Kl7Wiring,
+    key: &Kl7Key,
+    a: [u8; KL7_SLOTS],
+    b: [u8; KL7_SLOTS],
+) -> bool {
+    let step = |mut p: [u8; KL7_SLOTS]| {
+        let mv = kl7_mask(wiring, key, p);
+        for s in 0..KL7_SLOTS {
+            if mv[s] {
+                p[s] = (p[s] + 1) % 36;
+            }
+        }
+        p
+    };
+    step(a) == step(b)
+}
+
 struct Kl7Tables {
     fwd: [[[u8; 36]; 36]; KL7_SLOTS],
     inv: [[[u8; 36]; 36]; KL7_SLOTS],
@@ -818,7 +845,7 @@ pub fn kl7_demo(seed: u64, len: usize) -> Kl7Demo {
 }
 
 fn kl7_demo_with(wiring: Kl7Wiring, key: Kl7Key, seed: u64, len: usize) -> Kl7Demo {
-    let plain = plain_letters(len, (seed as usize * 53) % 997);
+    let plain = plain_letters(len, crate::machine::seed_offset(seed, 53, 0, 997));
     let t = kl7_tables(&wiring, &key);
     let mut pos = key.start;
     let mut cipher = Vec::with_capacity(len);

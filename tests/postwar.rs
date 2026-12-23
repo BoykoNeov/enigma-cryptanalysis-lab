@@ -132,3 +132,49 @@ fn keyspace_arithmetic() {
     assert!((kl7[3].log10 - 13.06).abs() < 0.01);
     assert!((kl7[5].log10 - 30.80).abs() < 0.01);
 }
+
+/// The twin of a KL-7 start, if any: same windows after the first
+/// step. Candidates differ from the post-step windows by 0 or 1 per
+/// movable slot (slot 4 always steps, slot 3 is static).
+fn kl7_twin(d: &pw::Kl7Demo) -> Option<[u8; 8]> {
+    let a = d.key.start;
+    let mv = pw::kl7_mask(&d.wiring, &d.key, a);
+    let mut post = a;
+    for s in 0..8 {
+        if mv[s] {
+            post[s] = (post[s] + 1) % 36;
+        }
+    }
+    let free = [0usize, 1, 2, 5, 6, 7];
+    (0..64u32).find_map(|m| {
+        let mut b = post;
+        b[4] = (post[4] + 35) % 36;
+        for (j, &s) in free.iter().enumerate() {
+            if m >> j & 1 == 1 {
+                b[s] = (post[s] + 35) % 36;
+            }
+        }
+        (b != a && pw::kl7_equivalent_start(&d.wiring, &d.key, a, b)).then_some(b)
+    })
+}
+
+/// KL-7 (modelled) steps before the signal and its crossed cam
+/// mask is not one-to-one, so some starts have a twin that
+/// enciphers identically from the first letter.
+#[test]
+fn kl7_twin_starts_encipher_identically() {
+    let mut with_twin = 0;
+    for seed in 0..400u64 {
+        let d = pw::kl7_demo(seed, 120);
+        if let Some(b) = kl7_twin(&d) {
+            with_twin += 1;
+            let a = d.key.start;
+            assert!(b[5] != a[5] || b[6] != a[6] || b[7] != a[7]);
+            assert_eq!(pw::kl7_run(&d.wiring, &d.key, b, &d.plain, false).0, d.cipher);
+            assert_eq!(pw::kl7_run(&d.wiring, &d.key, b, &d.cipher, true).0, d.plain);
+        }
+    }
+    assert_eq!(with_twin, 38);
+    // Seed 1952 (the documented anchor) has no twin.
+    assert_eq!(kl7_twin(&pw::kl7_demo(1952, 8)), None);
+}

@@ -1376,10 +1376,15 @@ lab 0.0338 (theory 1/30 = 0.0333).
 alone 30! = **32.42** -- more than SIGABA's whole nominal
 30.80, and Enigma's plugboard-10 factor is 14.18. Fixed-
 rotor daily key (order 10! x starts 30^10 x card) **53.75**;
-PROTON-2 nominal **107.64**; effective after the stated
-per-slot collapse (core offset/ring/start to window +
-electrical offset, pin phase separate) **92.87**, further
-equivalences may exist. Attack scope with everything but
+PROTON-2 nominal **107.64**; effective **78.10** after the
+per-slot collapse: window, ring, core offset and pin ring
+act only through two quantities per slot, the electrical
+offset and the pin phase (30^2 per slot, 30^20 in all).
+Shifting every window and compensating with core offset
+and pin ring (or ring and pin ring, lab series) enciphers
+identically, 40/40 seeded keys in each series tested. v0.38.3 and
+earlier said 92.87, counting the window as a third
+quantity (D163). Further equivalences may exist. Attack scope with everything but
 the ten start positions known: 30^10, log10 **14.77** --
 stealing the card removes 32.42 and still leaves that.
 
@@ -1583,6 +1588,17 @@ starts (36^4) unique truth at 6 and 10 chars, wrong rotor
 order 0 stops; annealing over seven movable starts **3.8%**
 at 600 chars, **3.9%** at 2,000. Never "unbreakable":
 measured resistance under stated scopes/budgets.
+
+**Twin starts** (v0.38.4, D164): the modelled stepping acts
+before the signal and the crossed cam mask is not
+one-to-one (slots 1, 2, 6, 7 govern each other in a loop),
+so 7.0% of positions (2,787 of 40,000 sampled; 38 of 400
+demo starts) have a second predecessor and encipher
+identically from the first letter. Twins always differ in
+slot 5, 6 or 7, so the four-slot crib search never meets
+one; the seven-slot annealing reports `equivalent` next to
+`exact`. Seed 1952 has no twin. A property of this
+reconstruction, not a claim about the original.
 
 
 
