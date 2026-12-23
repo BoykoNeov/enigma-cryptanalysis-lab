@@ -157,6 +157,9 @@ fn tables() -> &'static KTables {
         let ukw = shifted(UKW_WIRING).0;
         let mut etw = [0u8; 26];
         let mut etw_inv = [0u8; 26];
+        // ETW lists the keys in contact order: key Q is wired to contact
+        // A, W to B, and so on. So a key enters at its index in ETW
+        // (etw_inv) and a contact lights the key it lists (etw).
         for (i, c) in ETW.bytes().enumerate() {
             etw[i] = c - b'A';
             etw_inv[(c - b'A') as usize] = i as u8;
@@ -279,7 +282,7 @@ pub fn press(s: &KSettings, input: u8) -> KTrace {
     let mut stages: Vec<(&'static str, u8)> = Vec::with_capacity(10);
     let mut x = input % 26;
     stages.push(("key", x));
-    x = t.etw[x as usize];
+    x = t.etw_inv[x as usize];
     stages.push(("ETW", x));
     let labels_fwd = ["right rotor", "middle rotor", "left rotor"];
     for (k, slot) in [2usize, 1, 0].iter().enumerate() {
@@ -293,7 +296,7 @@ pub fn press(s: &KSettings, input: u8) -> KTrace {
         x = t.inv[v][s.order[*slot]][off[*slot] as usize][x as usize];
         stages.push((labels_back[k], x));
     }
-    x = t.etw_inv[x as usize];
+    x = t.etw[x as usize];
     stages.push(("ETW back / lamp", x));
     KTrace {
         input: input % 26,
@@ -586,7 +589,7 @@ pub fn attack_chunk(
                         }
                         p_r = if p_r == 25 { 0 } else { p_r + 1 };
                         o_r = if o_r == 25 { 0 } else { o_r + 1 };
-                        let mut x = t.etw[c as usize];
+                        let mut x = t.etw_inv[c as usize];
                         x = fwd_r[o_r as usize][x as usize];
                         x = fwd_m[o_m as usize][x as usize];
                         x = fwd_l[o_l as usize][x as usize];
@@ -594,7 +597,7 @@ pub fn attack_chunk(
                         x = inv_l[o_l as usize][x as usize];
                         x = inv_m[o_m as usize][x as usize];
                         x = inv_r[o_r as usize][x as usize];
-                        buf[i] = t.etw_inv[x as usize];
+                        buf[i] = t.etw[x as usize];
                     }
                     let score = quadgram_score(&buf);
                     if score > best_score {

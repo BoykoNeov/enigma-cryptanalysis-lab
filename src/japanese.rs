@@ -414,7 +414,30 @@ pub struct RedAttackDemo {
     pub demo: RedDemo,
     pub result: RedAttack,
     pub match_pct: f64,
+    /// Found plugboard literally equal to the true one.
     pub plug_exact: bool,
+    /// Found plugboard equivalent to the true one (see
+    /// [`red_plug_shift`]): the strongest claim ciphertext supports.
+    pub plug_equivalent: bool,
+}
+
+/// A Red half-rotor moves a plug index along the cycle given by its
+/// wheel order, by the rotor position. Relabelling a plugboard group
+/// by any shift S_k of that cycle (plug'[i] = plug[S_k(i)]) commutes
+/// with every rotor position, so the two plugboards encipher
+/// identically: ciphertext fixes each group only up to such a shift
+/// (6 sixes orders, 20 twenties orders per class). Returns the shift
+/// k with found = truth after S_k, if there is one.
+pub fn red_plug_shift(wheel: &[u8], found: &[u8], truth: &[u8]) -> Option<usize> {
+    let n = wheel.len();
+    (0..n).find(|&k| {
+        (0..n).all(|i| found[i] == truth[wheel[(wheel_pos(wheel, i as u8) + k) % n] as usize])
+    })
+}
+
+pub fn red_plug_equivalent(wiring: &RedWiring, found: &RedAttack, truth: &RedKey) -> bool {
+    red_plug_shift(&wiring.six_wheel, &found.six_plug, &truth.six_plug).is_some()
+        && red_plug_shift(&wiring.twenty_wheel, &found.twenty_plug, &truth.twenty_plug).is_some()
 }
 
 pub fn red_attack_demo(seed: u64, len: usize, restarts: usize, iters: usize) -> RedAttackDemo {
@@ -436,6 +459,7 @@ pub fn red_attack_demo(seed: u64, len: usize, restarts: usize, iters: usize) -> 
     RedAttackDemo {
         plug_exact: result.six_plug == d.key.six_plug
             && result.twenty_plug == d.key.twenty_plug,
+        plug_equivalent: red_plug_equivalent(&d.wiring, &result, &d.key),
         match_pct: 100.0 * matches as f64 / len.max(1) as f64,
         demo: d,
         result,

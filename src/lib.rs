@@ -2050,12 +2050,11 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "Red ciphertext-only attack, indicator known, 500 chars",
             format!(
-                "plaintext {:.1}%, sixes plug exact {}",
-                a.match_pct,
-                a.result.six_plug == a.demo.key.six_plug
+                "plaintext {:.1}%, plug equivalent {} (literal {})",
+                a.match_pct, a.plug_equivalent, a.plug_exact
             ),
-            ">=99% plaintext (twenties plug up to wheel-shift equivalence)",
-            a.match_pct >= 99.0,
+            ">=99% plaintext, plug equal up to wheel-shift (both groups)",
+            a.match_pct >= 99.0 && a.plug_equivalent,
         );
         // Recovery-length comparison at 500 chars, 4 seeded trials
         // each, same seed schedule: Red exact 4/4, Purple with
@@ -8368,6 +8367,7 @@ pub fn call(input: &str) -> String {
                         ("restart".into(), restart.to_string()),
                         ("found_plug".into(), format!("{}|{}", pu::letters_of(&res.six_plug), pu::letters_of(&res.twenty_plug))),
                         ("true_plug".into(), format!("{}|{}", pu::letters_of(&d.key.six_plug), pu::letters_of(&d.key.twenty_plug))),
+                        ("plug_equivalent".into(), jp::red_plug_equivalent(&d.wiring, &res, &d.key).to_string()),
                         ("score".into(), format!("{:.3}", res.score)),
                         ("match_pct".into(), format!("{:.1}", 100.0 * matches as f64 / len.max(1) as f64)),
                         ("plain_text".into(), pu::display(&d.plain[..d.plain.len().min(400)])),

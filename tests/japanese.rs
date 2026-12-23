@@ -36,7 +36,31 @@ fn red_break_wheel_arithmetic() {
 fn red_attack_recovers_plaintext() {
     let a = jp::red_attack_demo(1931, 500, 1, 12_000);
     assert!(a.match_pct > 99.0, "match {}", a.match_pct);
-    assert_eq!(a.result.six_plug, a.demo.key.six_plug);
+    // Only the equivalence class is determined (red_plug_shift).
+    assert!(a.plug_equivalent);
+}
+
+#[test]
+fn red_shifted_plugboard_enciphers_identically() {
+    let d = jp::red_demo(1931, 400);
+    let w = &d.wiring;
+    for k in 1..6 {
+        let mut key = d.key.clone();
+        for i in 0..6 {
+            key.six_plug[i] = d.key.six_plug[w.six_wheel[(w.six_wheel.iter().position(|&x| x == i as u8).unwrap() + k) % 6] as usize];
+        }
+        assert_ne!(key.six_plug, d.key.six_plug);
+        assert_eq!(jp::red_encipher(w, &key, &d.plain).0, d.cipher, "six shift {k}");
+        assert_eq!(jp::red_plug_shift(&w.six_wheel, &key.six_plug, &d.key.six_plug), Some(k));
+    }
+    let mut key = d.key.clone();
+    for i in 0..20 {
+        key.twenty_plug[i] = d.key.twenty_plug[w.twenty_wheel[(w.twenty_wheel.iter().position(|&x| x == i as u8).unwrap() + 7) % 20] as usize];
+    }
+    assert_eq!(jp::red_encipher(w, &key, &d.plain).0, d.cipher);
+    let mut other = d.key.clone();
+    other.six_plug.swap(0, 1);
+    assert!(jp::red_plug_shift(&w.six_wheel, &other.six_plug, &d.key.six_plug).is_none());
 }
 
 #[test]

@@ -179,3 +179,22 @@ fn indicator_round_trip() {
         assert_eq!(encipher_k(&body, &d.cipher).0, d.plain);
     }
 }
+
+/// Known answers from an independent implementation (Daniel Palloks'
+/// Universal Enigma v2.61, same wheels and stepping). A reversed
+/// entry wheel stays reciprocal, so only outside vectors catch it.
+#[test]
+fn matches_independent_simulator() {
+    let letters = |s: &str| s.bytes().map(|b| b - b'A').collect::<Vec<u8>>();
+    let plain = letters("WETTERBERICHTNORDSEEABCDEFGHIJKLMNOPQRSTUVWXYZWETTERBERICHTNORDSEE");
+    let cases: [(usize, [usize; 3], [u8; 3], u8, [u8; 4], &str); 4] = [
+        (0, [0, 1, 2], [0, 0, 0], 0, [0, 0, 0, 0], "TPGRIEXBZTMIPIXYGUQXCHREALHSZUBEUYNUKSGYNGPFBFEIEMPWXHHMFNVHFKUYGI"),
+        (0, [2, 0, 1], [3, 17, 9], 5, [11, 24, 3, 2], "ENBCGLMFFSJVQEEWBQNVLPEUBKXNCYUWCRHTZFHWFZRZEJRRPANXMTTKTZRKAJUJFJ"),
+        (1, [0, 1, 2], [0, 0, 0], 0, [0, 0, 0, 0], "TWMHCAPMFRJZJFTVHVXUGTWRSETOGHONWSJXRQJUVIYRRMVVLIFBUQEYISBHPCMFPT"),
+        (1, [1, 2, 0], [1, 22, 13], 4, [7, 8, 12, 23], "NKKQBCTWDOSZSEBOVCMAJYJONDHSWNUUZFWXHUOLFFTGLOUBCJNYGHSWXJZJGKTCWN"),
+    ];
+    for (variant, order, rings, ukw_ring, pos, want) in cases {
+        let s = enigma::enigma_k::KSettings { variant, stepping: 0, order, rings, ukw_ring, pos };
+        assert_eq!(enigma::enigma_k::encipher_k(&s, &plain).0, letters(want), "{s:?}");
+    }
+}

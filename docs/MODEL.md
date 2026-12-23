@@ -674,6 +674,22 @@ historical problem; the wrong-wiring negative control quantifies
 it. Ring settings exist per rotor; the UKW has a settable
 position and no ring.
 
+Entry wheel convention (shared with the K below, corrected in
+v0.38.1): an ETW string lists the keys in contact order, so
+key Q is wired to contact A, W to B, and so on (Crypto
+Museum's stated convention). A key therefore enters at its
+index in the string and a contact lights the key it lists.
+Up to v0.38.0 the lab applied the string the other way round.
+That is still a reciprocal, fixed-point-free machine, so every
+self-consistency check passed, but its ciphertext was not the
+historical machine's. Since v0.38.1 G31, G312, K and Swiss K
+match an independent simulator (Daniel Palloks' Universal
+Enigma v2.61) letter for letter on seven settings
+(`matches_independent_simulator` in tests/enigma_g.rs and
+tests/enigma_k.rs). Measured figures moved slightly: G
+wrong-wiring control -5.642/4.0% -> -5.638/6.0%, K
+wrong-variant control -5.577/4.0% -> -5.580/4.5%.
+
 Stepping model (stated): before the signal passes, the right
 rotor always advances; the middle advances iff the right rotor's
 pre-step window letter is a turnover letter of the rotor in the
@@ -930,13 +946,13 @@ takes 105,456 candidates -- unknown UKW costs exactly x26, the
 settable reflector is nearly free to the attacker. Seeded
 trials (variants alternating): exact order+UKW+start 4/4 at
 100, 200 and 400 chars. Wrong-variant control (Swiss cipher
-attacked as commercial): best score -5.577, 4.0% match -- the
+attacked as commercial): best score -5.580, 4.5% match -- the
 rewiring, not the reflector, was the protection.
 
 Wehrmacht contrast (seed 1943, 200 chars, identical seeded
 Wehrmacht setup to the G contrast, so rows reconcile): Swiss K
 exhaustive 100% (2,741,856 candidates; 105,456 with UKW known)
-vs Wehrmacht position-only 5.5%, hill-climb plugboard 3.5% at
+vs Wehrmacht position-only 5.5%, hill-climb plugboard 4.0% at
 200 chars and 4.5% at 600. Consistent with the v0.9 G numbers
 (G 100%, same Wehrmacht rows).
 
@@ -986,9 +1002,17 @@ modelled, starts + pin pattern are the state.
 
 Nominal keyspace log10 **27.79**: plugboard 6! x 20! (21.24) x
 pin choices C(11,4)+C(11,5)+C(11,6) = 1,254 x starts 60x47
-(setting 6.55). Equivalences not folded in (e.g. twenties
-plugboard order is recovered only up to a wheel-shift
-equivalence class; plaintext recovery is exact regardless).
+(setting 6.55). Equivalences not folded in: a half-rotor
+moves a plug index along the cycle of its wheel order, so
+relabelling a plugboard group by any shift of that cycle
+commutes with every rotor position and enciphers identically.
+Both groups are therefore recovered only up to a wheel-shift
+class (6 sixes orders, 20 twenties orders per class; tested in
+`red_shifted_plugboard_enciphers_identically`), and the attack
+reports equivalence, not literal equality. Plaintext recovery
+is exact regardless. (Up to v0.38 the sixes order was reported
+as exact: that held only for the tie-break on the default
+seed.)
 
 ### Coral (JNA-20) and Jade (JN-157)
 
@@ -3639,13 +3663,16 @@ the throttled VM are not comparable to a desktop.
 
 Measured bot race, seed 7 (native release, throttled VM; referee
 match %): difficulty 1 -- hill-climb 100.0% (0.01 s), Bombe 100.0%
-(1 stop / 17,576, 0.08 s), annealing 100.0% (8 restarts, 62,098
-evals, 2.58 s). Difficulty 2 -- hill-climb 100.0% (0.23 s), Bombe
-100.0% (1 stop, 0.07 s), annealing 4.3% (76,480 evals, 4.28 s:
+(1 stop / 17,576, 0.08 s), annealing 100.0% (8 restarts, 61,990
+evals, 0.40 s). Difficulty 2 -- hill-climb 100.0% (0.23 s), Bombe
+100.0% (1 stop, 0.07 s), annealing 4.1% (76,573 evals, 1.00 s:
 start+plugboard annealing at this budget does not find the start).
 Difficulty 3 -- Bombe full search 100.0% (59 stop positions /
 50,618,880 candidates, 565 expanded, 70.6 s native; WASM chunks
-slower, progress/cancel provided), annealing 6.9% (90,795 evals),
-hill-climb declared out of scope. The race is therefore honest
+slower, progress/cancel provided), annealing 4.3% (90,864 evals),
+hill-climb declared out of scope. (Annealing figures re-measured
+in v0.38.1 after a plugboard-move fix: the v0.38.0 move broke
+reciprocity whenever it touched an unplugged letter; difficulty
+1 is unaffected, 2 and 3 moved from 4.3% and 6.9%.) The race is therefore honest
 about attack scope: crib + Bombe wins everywhere, hill-climb wins
 where its givens hold, annealing only where the core is known.

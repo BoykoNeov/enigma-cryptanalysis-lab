@@ -3679,7 +3679,7 @@ $("jpAttackBtn").onclick=async()=>{
       "<p class='small muted'>Rattler scope: the plugboard sequence is given and a six-symbol crib is known &mdash; then the setting is a pure exhaustive search, hand-set banks included.</p>";
   }else{
     $("jpAttackOut").innerHTML="<p>"+jpNames[v]+", "+len+" chars: plugboard <span class='mono'>"+r.found_plug+"</span> (true <span class='mono'>"+r.true_plug+"</span>"+
-      (v===1?", exact "+r.plug_exact:"; twenties order up to wheel-shift equivalence")+
+      (v===1?", exact "+r.plug_exact:"; equivalent "+r.plug_equivalent+": each group is fixed only up to a shift along its half-rotor's wheel order, and every such shift enciphers identically")+
       ") &rarr; <b>plaintext "+r.match_pct+"%</b>, score "+r.score+".</p>"+
       "<table><tr><td>True plaintext</td><td class='mono small'>"+r.plain_text.slice(0,300)+"</td></tr>"+
       "<tr><td>Decrypted</td><td class='mono small'>"+r.decrypted.slice(0,300)+"</td></tr>"+

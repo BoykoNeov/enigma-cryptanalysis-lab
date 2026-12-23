@@ -2254,3 +2254,33 @@ short. GUI server: Host check, timeouts, full request bodies.
 Known, unchanged: Rng::new(seed) forces the state odd, so
 seeds 2k and 2k+1 that reach it unmixed give the same stream.
 Fixing it would change every odd-seed figure in these docs.
+
+## D160 -- Entry wheel direction (K/G), race plugboard move, Red equivalence
+
+Entry wheel (Enigma G31/G312, commercial K, Swiss K): the ETW
+string QWERTZUIOASDFGHJKPYXCVBNML lists keys in contact order (key
+Q on contact A). The lab applied it inverted. A reflector machine
+with an inverted ETW is still reciprocal and has no fixed points,
+so no internal test could see the difference; only an external
+vector could. Fixed, and pinned with seven known answers from Daniel
+Palloks' Universal Enigma v2.61 (an independent implementation),
+covering K, Swiss K, G31 and G312 with non-zero rings and starts.
+Exhaustive attacks are unaffected in kind; controls moved slightly
+(G wrong-wiring -5.638 / 6.0%, K wrong-variant -5.580 / 4.5%).
+
+Race annealing bot: the plugboard move assigned four entries
+unconditionally. When one of the two letters was unplugged the
+writes overlapped and left a non-reciprocal plugboard, a machine
+that cannot exist. It now uses attacks::swap_partners, which
+handles every case; a debug assertion checks the involution.
+Seed 7 annealing re-measured: 100% / 4.1% / 4.3% at difficulties
+1 / 2 / 3 (was 100% / 5.2% / 6.9% after the merge). Full-search stop
+transport also rejects rotor ids >= 8 instead of panicking later.
+
+Red plugboard: a half-rotor moves a plug index along the cycle of
+its wheel order, so relabelling a group by any shift of that cycle
+commutes with every rotor position; 6 sixes orders and 20 twenties
+orders per class encipher identically. The anchor and test claimed
+the sixes order exact, which held only for the tie-break on the
+default seed. They now assert equivalence (red_plug_shift), proven
+by a test that enciphers with every shifted plugboard.

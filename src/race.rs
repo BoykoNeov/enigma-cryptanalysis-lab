@@ -15,7 +15,7 @@
 //! plaintext after the bot finishes; bots never see the truth.
 
 use crate::analysis::quadgram_score;
-use crate::attacks::*;
+use crate::attacks::{swap_partners, *};
 use crate::machine::*;
 use crate::{puzzle_generate, settings_to_fields};
 
@@ -210,20 +210,14 @@ pub fn anneal_restart(
         let mv = rng.below(100);
         if mv < 70 {
             // Swap plugboard partners of two letters.
-            let a = rng.below(26) as u8;
-            let b = rng.below(26) as u8;
-            if a == b {
+            let a = rng.below(26);
+            let b = rng.below(26);
+            if a == b || trial.plug[a] as usize == b {
                 continue;
             }
-            let pa = trial.plug[a as usize];
-            let pb = trial.plug[b as usize];
-            if pa == b {
-                continue;
-            }
-            trial.plug[a as usize] = pb;
-            trial.plug[pb as usize] = a;
-            trial.plug[b as usize] = pa;
-            trial.plug[pa as usize] = b;
+            // Handles unplugged letters too; plain four-way assignment
+            // would leave a plugboard that is no longer reciprocal.
+            swap_partners(&mut trial.plug, a, b);
         } else if mv < 85 && diff >= 2 {
             let r = rng.below(3);
             trial.pos[r] = rng.below(26) as u8;
@@ -255,6 +249,7 @@ pub fn anneal_restart(
     }
     // Final plugboard climb polish on the best state (same finisher the
     // hill-climb bot uses; labelled in docs).
+    debug_assert!((0..26).all(|i| best.plug[best.plug[i] as usize] as usize == i));
     let (plug, quad, plain) = plugboard_climb(t, ct, &best);
     best.plug = plug;
     AnnealResult {
@@ -321,7 +316,7 @@ pub fn decode_full_stop(s: &str) -> Option<FullStop> {
     }
     let r: Vec<usize> = parts[0].split(',').filter_map(|v| v.parse().ok()).collect();
     let off = clean_text(parts[1]);
-    if r.len() != 3 || off.len() != 3 {
+    if r.len() != 3 || off.len() != 3 || r.iter().any(|&v| v >= 8) {
         return None;
     }
     let deduced = parse_deduced(parts[3]);

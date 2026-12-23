@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.0
+# Enigma + Cryptanalysis Lab v0.38.1
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -862,8 +862,8 @@ the public page) regenerating the identical intercept anywhere --
 Bot opponents run the real attacks chunked with progress/cancel:
 hill-climb, Bombe crib (full search at difficulty 3), seeded
 annealing. Seed 7 measured: difficulty 1 all three bots 100%;
-difficulty 2 hill/Bombe 100%, annealing 4.3%; difficulty 3 Bombe
-100% (59 stop positions / 50,618,880 candidates), annealing 6.9%,
+difficulty 2 hill/Bombe 100%, annealing 4.1%; difficulty 3 Bombe
+100% (59 stop positions / 50,618,880 candidates), annealing 4.3%,
 hill-climb declared out of scope. Scoring 10/match-percent -
 2/second - 100/hint, exact cases anchored.
 
@@ -934,8 +934,8 @@ double-indicator round-trip exact, keyspace 48,190,861,056 vs
 Wehrmacht plugboard-10 factor 150,738,274,937,250, ciphertext-only
 exhaustive start search exact at 200 chars (456,976 candidates;
 2,741,856 with unknown order), no-plugboard contrast (G 100% vs
-Wehrmacht pos-only 5.5% and hill-climb 3.5% at 200 chars), and
-wrong-wiring negative control (best score -5.642, 4.0% match).
+Wehrmacht pos-only 5.5% and hill-climb 4.0% at 200 chars), and
+wrong-wiring negative control (best score -5.638, 6.0% match).
 Purple anchors: stepping counts over one period exact (sixes
 15,625, fast 14,975 = 599/625, middle 625, slow 25), sixes/
 twenties closure + decipher round-trip exact over seeded keys,
@@ -965,9 +965,9 @@ keyspace); Swiss K ciphertext-only exhaustive order+UKW+start
 exact at 200 chars (2,741,856 candidates, rings known);
 reflector cost exactly x26 (105,456 candidates with UKW known,
 both exact); no-plugboard contrast at 200 chars (K 100% vs
-Wehrmacht pos-only 5.5%, hill-climb 3.5% at 200 and 4.5% at
+Wehrmacht pos-only 5.5%, hill-climb 4.0% at 200 and 4.5% at
 600 -- Wehrmacht rows identical to the G contrast at the same
-seed/length); wrong-variant control (best score -5.577, 4.0%
+seed/length); wrong-variant control (best score -5.580, 4.5%
 match). Seeded trials: exact order+UKW+start 4/4 at 100, 200
 and 400 chars (variants alternating). Attack scope: variant
 wiring + rings known, standard stepping; rings-unknown

@@ -183,3 +183,22 @@ fn wrong_wiring_control_finds_nothing() {
     assert!(score < -4.0, "wrong-wiring best score {score}");
     assert!(match_pct < 20.0, "wrong-wiring match {match_pct}%");
 }
+
+/// Known answers from an independent implementation (Daniel Palloks'
+/// Universal Enigma v2.61, same wheels and stepping). A reversed
+/// entry wheel stays reciprocal, so only outside vectors catch it.
+#[test]
+fn matches_independent_simulator() {
+    let letters = |s: &str| s.bytes().map(|b| b - b'A').collect::<Vec<u8>>();
+    let plain = letters("WETTERBERICHTNORDSEEABCDEFGHIJKLMNOPQRSTUVWXYZWETTERBERICHTNORDSEE");
+    let cases: [(usize, [usize; 3], [u8; 3], u8, [u8; 4], &str); 3] = [
+        (0, [0, 1, 2], [0, 0, 0], 0, [0, 0, 0, 0], "RYSEYLENQKDFBFQHLMQCOHUJWVKWGUIXPCAZGHBRWHAGNSVJQHBUPFNHEVGSZIWIZN"),
+        (1, [0, 1, 2], [0, 0, 0], 0, [0, 0, 0, 0], "XQAQTWNAICPQMRKEVCAAHEHPFVVAREZMJZWVEKFRSTTMKQRDCANXGOKADJOPCEJLYT"),
+        (1, [2, 0, 1], [3, 17, 9], 0, [11, 24, 3, 2], "ENSOYYTKBVLGAIQKAWAUIWYXBAQBFKHRQJTVTXAIRYGRMUYFICDKJNQDJXGJVJRVAB"),
+    ];
+    for (variant, order, rings, ukw_ring, pos, want) in cases {
+        assert_eq!(ukw_ring, 0, "the lab's G has no reflector ring");
+        let s = enigma::enigma_g::GSettings { wiring: variant, order, rings, pos };
+        assert_eq!(enigma::enigma_g::encipher_g(&s, &plain).0, letters(want), "{s:?}");
+    }
+}
