@@ -45,9 +45,11 @@ plugboard: AAAAA → BDZGO (published test vector).
 
 - Rotor orders (3 of I–V, ordered): 60.
 - Start positions: 26³ = 17,576.
-- Ring settings: 26³ nominally, 26² = 676 effective for most of a message
-  (the right ring is largely absorbed into the start position; it still
-  shifts middle-rotor stepping times, which is why it is not fully free).
+- Ring settings: 26³ nominally, 26² = 676 effective. The left ring is
+  absorbed exactly: shifting it with the left window keeps every
+  electrical offset, and no rotor reads the left notch. (v0.38.5 and
+  earlier said the right ring; it only shifts when the middle steps, so
+  it is mostly, not exactly, absorbed. D167.)
 - Plugboard with k pairs: 26! / ((26−2k)! k! 2^k); k=10 gives
   150,738,274,937,250.
 - Total (approx.): 60 × 17,576 × 676 × 1.507e14 ≈ 1.07e23.
@@ -746,14 +748,15 @@ recovers exact order+start and 100% plaintext at 200 chars
 browser), exact in seeded trials at 120-200 chars. Wehrmacht
 contrast at the same 200 chars (same plaintext family, known
 order+rings): position-only exhaustive search without plugboard
-recovery 4.0-5.5% plaintext; the lab's hill-climbing plugboard
-attack 3.5-5.0% at 200 chars and seed-dependent at 600
-(100% on some seeds, ~4.5% on others; 4 of 6 seeds recovered in
-development checks) -- the plugboard does not make Wehrmacht
+recovery 3.0-5.5% plaintext; the lab's hill-climbing plugboard
+attack 4.0-10.0% at 200 chars and 100% at 600 on 5 of 6 seeds
+(1940-1945; seed 1945 stays at 5.3%). Re-measured in v0.38.6: the
+earlier "4 of 6, ~4.5% on others" predates the hill-refinement
+fix (D159, D167) -- the plugboard does not make Wehrmacht
 Enigma unbreakable, it makes it need several times the traffic
 and a smarter attack than enumeration. Wrong
-wiring set (G312 ciphertext, standard wiring): best score -5.62
-vs -3.41 true, 7.5% match -- wiring knowledge is load-bearing,
+wiring set (G312 ciphertext, standard wiring, seed 1943): best
+score -5.638 vs -3.411 true, 6.0% match -- wiring knowledge is load-bearing,
 as it was for ISK. Unknown rings are not searched (26^3 more);
 that, plus rodding/indicator-depth recovery of wiring and rings,
 is the honest remaining gap.
@@ -938,14 +941,16 @@ NEMA in 1946.
 | Abwehr G | 6 | 17,576 | 456,976 | 1 | 1 | 48,190,861,056 | 10.68 |
 
 K nominal = 6 x 26^8 (UKW window in positions, UKW ring as
-reflector factor). Enigma I/M4 rings are effective 26^2 (right
-ring absorbed); M4 reflector factor = 2 thin x 2 Greek x 26
+reflector factor). Enigma I/M4 rings are effective 26^2 (left
+ring absorbed exactly); M4 reflector factor = 2 thin x 2 Greek x 26
 Greek positions; G UKW window counted in positions (v0.9
 accounting, reconciled). Exact equivalences shrink K further:
 UKW window/ring pairs collapse 676 -> 26 electrical offsets,
 and left window/ring shift together is an exact equivalence
 (nothing left of L steps, UKW fixed), giving an effective
-trajectory space of 6 x 26^6 = 1,853,494,656. Even nominally,
+trajectory space of 6 x 26^6 = 1,853,494,656 (an upper bound:
+the 650 twin pairs per order below give identical trajectories
+and are not merged). Even nominally,
 the Wehrmacht plugboard-10 factor alone
 (150,738,274,937,250) exceeds the whole K keyspace by ~120x.
 
@@ -979,8 +984,9 @@ rewiring, not the reflector, was the protection.
 Wehrmacht contrast (seed 1943, 200 chars, identical seeded
 Wehrmacht setup to the G contrast, so rows reconcile): Swiss K
 exhaustive 100% (2,741,856 candidates; 105,456 with UKW known)
-vs Wehrmacht position-only 5.5%, hill-climb plugboard 4.0% at
-200 chars and 4.5% at 600. Consistent with the v0.9 G numbers
+vs Wehrmacht position-only 5.0%, hill-climb plugboard 4.0% at
+200 chars and 100% at 600 (v0.38.5 and earlier said 5.5% and 4.5%,
+measured before D159; D167). Consistent with the v0.9 G numbers
 (G 100%, same Wehrmacht rows).
 
 Limit, stated: with rings also unknown the effective space is
@@ -1155,9 +1161,10 @@ about a specific historical machine.
 
 **Stepping statistics** (seed 1943, nested notch sets, exact
 cycle enumeration): advance frequencies left/middle/right =
-0.045/0.235/1.000 at 5 notches (period 8,788),
-0.090/0.333/1.000 at 7 (3,718), 0.173/0.500/1.000 at 9
-(period **1,352** -- multiple notches can collapse the cycle
+0.045/0.235/1.000 at 5 notches (period 5,746),
+0.090/0.333/1.000 at 7 (2,028), 0.173/0.500/1.000 at 9
+(period **1,352**; the 5- and 7-notch periods were 8,788 and
+3,718 before the double-step fix, D159, D167 -- multiple notches can collapse the cycle
 far below 26^3; period depends on the seeded notch sets).
 Measured 100,000-press frequencies match the cycle within
 0.01. Enigma single-notch for scale: middle ~0.10, left
@@ -1167,7 +1174,10 @@ Measured 100,000-press frequencies match the cycle within
 P(10,5) x 2^5 x 26^5 positions x 26^5 rings, log10 **20.14**
 (notch casing equipment x3 not counted); effective
 trajectories after stationary/left offset collapse log10
-**15.89**; daily positions only **11,881,376** (log10 7.07);
+**15.89** (an upper bound: start twins are not merged; with the
+seed-1943 notch sets only 15,392 / 14,612 / 14,924 of the 17,576
+stepping states are reachable after one keypress at 5/7/9
+notches, 0.06-0.08 lower in log10); daily positions only **11,881,376** (log10 7.07);
 Enigma I log10 23.33 (reconciles with the family table);
 plugboard-10 factor alone log10 14.18. Honest surprise
 stated in UI: Typex nominal keyspace is *smaller* than

@@ -294,7 +294,7 @@ pub fn plugboard_combinations(k: u32) -> u128 {
 pub struct Keyspace {
     pub rotor_orders: u128, // choose 3 of 5, ordered = 60 (I-V pool)
     pub positions: u128,    // 26^3
-    pub rings_effective: u128, // 26^2 (right ring is absorbed into position for most of a message)
+    pub rings_effective: u128, // 26^2: the left ring is absorbed exactly (nothing reads the left notch)
     pub plugboard_10: u128,
     pub total_approx: u128,
 }

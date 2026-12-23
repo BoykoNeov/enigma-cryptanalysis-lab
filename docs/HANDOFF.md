@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `claude/nice-ramanujan-in5aym` carries v0.38.5 (audit fixes D159, D160,
-  seed fix D161, Enigma K twin starts D162, module reviews D163-D166).
-  `main` was last updated at v0.38.4. No pull request.
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.6 (audit fixes D159,
+  D160, seed fix D161, Enigma K twin starts D162, module reviews
+  D163-D167). No pull request.
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
@@ -76,11 +76,25 @@ Read line by line: `t52.rs`, `hagelin.rs`, `purple.rs`. See D166.
   Purple identification and attack trial rows. Every other figure for
   the three machines reproduced exactly.
 
+## Module review: Enigma G, Enigma K, Typex (done, v0.38.6)
+
+Read line by line: `enigma_g.rs`, `enigma_k.rs`, `typex.rs`. See D167.
+
+- `typex::attack_trials` now counts exact up to start equivalence.
+- Typex seed arithmetic wraps (core and `typex_attack` op).
+- Enigma I effective rings: the left ring is the exact equivalence,
+  not the right; wording fixed in MODEL, `machine.rs`, CLI, K table.
+- K and Typex effective trajectory counts stated as upper bounds
+  (start twins not merged).
+- Stale figures: Typex periods at 5/7 notches, Wehrmacht contrast
+  (hill-climb now 100% at 600 on 5 of 6 seeds), G wrong-wiring text.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
-  and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs` and `purple.rs`. Other modules were checked by the tests,
+  and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs`, `purple.rs`,
+  `enigma_g.rs`, `enigma_k.rs` and `typex.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations

@@ -505,7 +505,7 @@ pub fn keyspace_rows() -> Vec<KeyspaceRow> {
             26u128.pow(3),
             2,
             plug10,
-            "effective rings 26^2 (right ring absorbed); reflector B/C x2; 10 plug pairs",
+            "effective rings 26^2 (left ring absorbed exactly); reflector B/C x2; 10 plug pairs",
         ),
         mk(
             "Enigma M4 (naval)",
@@ -532,7 +532,8 @@ pub fn keyspace_rows() -> Vec<KeyspaceRow> {
 /// order (6) x UKW offset (26) x rotor electrical offsets
 /// (26^3) x middle/right window phases (26^2); the left window
 /// is redundant given its offset (nothing left of it steps in
-/// standard mode, UKW fixed). = 6 * 26^6.
+/// standard mode, UKW fixed). = 6 * 26^6. An upper bound: the 650
+/// twin pairs per order (see [`equivalent_start`]) are not merged.
 pub fn effective_trajectories() -> u128 {
     6 * 26u128.pow(6)
 }

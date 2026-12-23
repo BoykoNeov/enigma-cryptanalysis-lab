@@ -8875,7 +8875,7 @@ pub fn call(input: &str) -> String {
             } else {
                 let r: usize = chunk.parse().unwrap_or(0);
                 (format!("annealing restart {}", r + 1),
-                 tx::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, seed + r as u64 * 7919, iters))
+                 tx::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters))
             };
             out_fields(vec![
                 ("chunk_label".into(), label),

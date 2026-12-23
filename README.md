@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.5
+# Enigma + Cryptanalysis Lab v0.38.6
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -934,7 +934,7 @@ double-indicator round-trip exact, keyspace 48,190,861,056 vs
 Wehrmacht plugboard-10 factor 150,738,274,937,250, ciphertext-only
 exhaustive start search exact at 200 chars (456,976 candidates;
 2,741,856 with unknown order), no-plugboard contrast (G 100% vs
-Wehrmacht pos-only 5.5% and hill-climb 4.0% at 200 chars), and
+Wehrmacht pos-only 5.0% and hill-climb 4.0% at 200 chars), and
 wrong-wiring negative control (best score -5.638, 6.0% match).
 Purple anchors: stepping counts over one period exact (sixes
 15,625, fast 14,975 = 599/625, middle 625, slow 25), sixes/
@@ -966,7 +966,7 @@ keyspace); Swiss K ciphertext-only exhaustive order+UKW exact,
 start exact or its double-step twin (identical ciphertext), at 200 chars (2,741,856 candidates, rings known);
 reflector cost exactly x26 (105,456 candidates with UKW known,
 both exact); no-plugboard contrast at 200 chars (K 100% vs
-Wehrmacht pos-only 5.5%, hill-climb 4.0% at 200 and 4.5% at
+Wehrmacht pos-only 5.0%, hill-climb 4.0% at 200 and 100% at
 600 -- Wehrmacht rows identical to the G contrast at the same
 seed/length); wrong-variant control (best score -5.580, 4.5%
 match). Seeded trials: exact order+UKW, equivalent start, 4/4 at 100, 200
@@ -978,7 +978,7 @@ vector is claimed; seeded round-trips only.
 Typex anchors: Enigma-compat AAAAA -> BDZGO + reciprocity/
 no-self seeded; stepping frequencies vs notch count exact
 cycle (middle advance 0.235/0.333/0.500 and left
-0.045/0.090/0.173 at 5/7/9 notches, periods 8,788/3,718/
+0.045/0.090/0.173 at 5/7/9 notches, periods 5,746/2,028/
 1,352 for seed 1943); keyspace nominal log10 20.14, effective
 15.89, daily positions 11,881,376, Enigma I 23.33;
 component exhaustive exact (676 / 17,576 candidates; the

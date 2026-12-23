@@ -2458,3 +2458,56 @@ depth identity. Purple: carry rule and its 599/625, 1/25, 1/625
 rates, decipher path, sixes LLR, 720x25 order/start scan, twenties
 annealing. Every other documented figure for the three machines
 reproduced exactly. Version 0.38.5.
+
+## D167 -- Review of Enigma G, Enigma K, Typex
+
+Line-by-line review of `enigma_g.rs`, `enigma_k.rs` and `typex.rs`
+(v0.38.6). No cipher bug; one miscounted trial, a wording error in
+the Enigma I keyspace, a latent overflow and stale figures.
+
+- `typex::attack_trials` counted exact with `atk.pos == d.key.pos`,
+  ignoring the start equivalence D161 introduced for Typex (stepping
+  precedes the signal, so a start one keypress behind can encipher
+  identically). It now uses `equivalent_start`, like the anchor and
+  the K trials. No figure changes: the annealing finds neither.
+- Typex annealing restart seeds and trial seeds (core and the
+  `typex_attack` op) used plain `+`; now wrapping, as in D166.
+- Enigma I keyspace: the 26^2 effective ring count was explained as
+  "right ring absorbed" (MODEL, `machine.rs`, CLI, K family table).
+  The exact equivalence is the left ring: shifted with the left
+  window it keeps every offset, and no rotor reads the left notch.
+  The right ring changes when the middle steps, so it is only mostly
+  absorbed. The figure 676 stands; the reason is corrected. The Bombe
+  and Zygalski code already treated the left ring this way.
+- Effective trajectory counts for K (6 x 26^6) and Typex (log10
+  15.89) are upper bounds: start twins give identical trajectories
+  and are not merged. K: 650 twin pairs per order (16,926 of 17,576
+  states reachable after one keypress). Typex, seed-1943 notch sets:
+  15,392 / 14,612 / 14,924 reachable at 5/7/9 notches, 0.06-0.08
+  lower in log10. Stated, figures kept.
+- Stale figures re-measured (they predate D159, which changed the
+  Typex double step and the hill-climb refinement, and were printed
+  but not asserted by the anchors): Typex stepping periods at 5 and
+  7 notches 5,746 and 2,028 (were 8,788 and 3,718; 9 notches 1,352
+  and all frequencies unchanged). Wehrmacht contrast, seed 1943, 200
+  chars: position-only 5.0% (was 5.5%), hill-climb 100% at 600 chars
+  (was 4.5%). Over seeds 1940-1945: position-only 3.0-5.5%,
+  hill-climb 4.0-10.0% at 200 and 100% at 600 on 5 of 6 (was "4 of
+  6, ~4.5% on others"). The G wrong-wiring sentence still said
+  -5.62 / 7.5%; D160 had re-measured -5.638 / 6.0%.
+
+Checked and found sound. G: wirings and turnover tables, cogwheel
+stepping (injective: every order cycles through all 26^4 states, so
+no twin starts), signal path, exhaustive loop equals `press`, keyspace
+6 x 26^7 with no exact collapse (ring and window act separately on
+offset and turnover for every rotor, the left included because it
+drives the UKW). K: pawl and Swiss Army stepping, periods 16,900 and
+17,576, UKW offset collapse, 6 x 26^6 derivation, attack loop, trials
+with equivalence. Typex: signal order, stepping after the D159 fix,
+`enigma_compat` vector, cycle detection on a non-injective map,
+keyspace arithmetic. Reproduced exactly: G trials 4/4 at 120/160/200,
+K demo (III,I,II, UKW O, start CBN), K trials 4/4 at 100/200/400, K
+wrong-variant -5.580 / 4.5%, Typex anneal 5.2% at 600 and trials 0/4
+(means 3.9/4.6/4.4%). Typex "fitted reversed" stays modelled as the
+inverse wiring (stated; physically it is x -> -W^-1(-x), immaterial
+for seeded wirings). Version 0.38.6.

@@ -499,7 +499,7 @@ fn main() {
             let ks = keyspace();
             println!("rotor orders (3 of I-V):        {}", ks.rotor_orders);
             println!("start positions:                {}", fmt_int(ks.positions));
-            println!("ring settings (effective):      {}  (26^2; right ring mostly absorbed)", fmt_int(ks.rings_effective));
+            println!("ring settings (effective):      {}  (26^2; left ring absorbed exactly)", fmt_int(ks.rings_effective));
             println!("plugboard, {} pairs:            {}", k, fmt_int(plugboard_combinations(k)));
             println!("plugboard, 10 pairs:            {}", fmt_int(ks.plugboard_10));
             println!("total (approx, 10 pairs):       {}  ({:.3e})", fmt_int(ks.total_approx), ks.total_approx as f64);

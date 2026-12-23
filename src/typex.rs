@@ -476,7 +476,9 @@ pub struct KeyspaceRow {
 /// contribute only their electrical offset (26 each, not
 /// window x ring), the left stepping slot likewise (nothing
 /// left of it is carried), leaving offsets 26^5 x middle/right
-/// window phases 26^2. Enigma I row reconciles with the
+/// window phases 26^2. Start twins (two stepping starts that one
+/// keypress takes to the same positions) are not merged, so this
+/// is an upper bound (D167). Enigma I row reconciles with the
 /// Enigma-family table (enigma_k::keyspace_rows).
 pub fn keyspace_rows() -> Vec<KeyspaceRow> {
     let plug10 = plugboard_combinations(10);
@@ -707,7 +709,13 @@ pub fn attack_anneal(
     let mut best: Option<AttackResult> = None;
     let mut evals = 0u64;
     for r in 0..restarts.max(1) {
-        let res = attack_anneal_restart(wiring, key, cipher, seed + r as u64 * 7919, iters);
+        let res = attack_anneal_restart(
+            wiring,
+            key,
+            cipher,
+            seed.wrapping_add((r as u64).wrapping_mul(7919)),
+            iters,
+        );
         evals += res.evals;
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
@@ -726,8 +734,9 @@ pub struct TrialRow {
     pub mean_match_pct: f64,
 }
 
-/// Annealing trials vs length (seeded schedule). Exact means
-/// all five positions recovered.
+/// Annealing trials vs length (seeded schedule). Exact means all
+/// five positions recovered, up to start equivalence (a start one
+/// keypress takes to the true positions enciphers identically).
 pub fn attack_trials(
     seed: u64,
     lens: &[usize],
@@ -740,10 +749,12 @@ pub fn attack_trials(
             let mut exact = 0;
             let mut match_sum = 0.0;
             for tr in 0..trials {
-                let s = seed + (tr as u64) * 104729 + len as u64;
+                let s = seed
+                    .wrapping_add((tr as u64).wrapping_mul(104729))
+                    .wrapping_add(len as u64);
                 let d = demo(s, len, 7);
                 let atk = attack_anneal(&d.wiring, &d.key, &d.cipher, s, restarts, iters);
-                if atk.pos == d.key.pos {
+                if equivalent_start(&d.key, atk.pos, d.key.pos) {
                     exact += 1;
                 }
                 let m = atk
