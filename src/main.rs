@@ -29,6 +29,10 @@ fn usage() {
          enigma scenarios                  list scenarios\n  \
          enigma scenario ID                show a scenario\n  \
          enigma puzzle SEED DIFF           seeded puzzle challenge\n  \
+         enigma race demo|new|bots|stats [--seed N --diff 1|2|3 --code CODE]\n  \
+                                    multiplayer attack races: hot-seat +\n  \
+                                    async challenge codes (no server),\n  \
+                                    hill/Bombe/annealing bots\n  \
          enigma zygalski demo|solve|sheets|catalogue\n  \
            [--seed N --messages N --era characteristic|sheets|post1940\n  \
             --lazy --orders60]      Zygalski sheets / Polish method\n  \
@@ -750,6 +754,110 @@ fn main() {
             let diff: u32 = pos.get(1).and_then(|v| v.parse().ok()).unwrap_or(1);
             let p = puzzle_generate(&t, seed, diff);
             println!("Puzzle seed {seed} difficulty {diff}\n{}\n\n{}", p.givens, group5(&letters(&p.cipher)));
+        }
+
+
+        "race" => {
+            use enigma::race;
+            let sub = pos.first().map(|x| x.as_str()).unwrap_or("demo");
+            let (seed, diff) = if let Some(code) = map.get("code") {
+                match race::parse_challenge_code(code) {
+                    Some(v) => v,
+                    None => {
+                        println!("invalid challenge code (checksum)");
+                        return;
+                    }
+                }
+            } else {
+                (
+                    map.get("seed").and_then(|v| v.parse().ok()).unwrap_or(7),
+                    map.get("diff").and_then(|v| v.parse().ok()).unwrap_or(2),
+                )
+            };
+            let ch = race::generate(&t, seed, diff);
+            println!("Attack race {} (seed {seed}, difficulty {}, {} letters)", ch.code, ch.diff, ch.cipher.len());
+            println!("scope: local hot-seat/pass-and-play + async challenge codes; NO server, no online play. Result codes are honour-system (checksum catches typos, not cheating).");
+            println!("{}", ch.givens);
+            println!("cipher: {}", group5(&letters(&ch.cipher)));
+            if sub == "new" {
+                println!("share the code {} -- it regenerates this identical race anywhere", ch.code);
+            } else if sub == "stats" {
+                println!("scoring: 10 points per match percent - 2/second - 100/hint, floor 0; exact cases 100%/0s/0h={}, 100%/60s/1h={}, 50%/10s/0h={}",
+                    race::score_points(100.0, 0.0, 0), race::score_points(100.0, 60.0, 1), race::score_points(50.0, 10.0, 0));
+                println!("bots: hill-climb (known order+rings; out of scope difficulty 3), Bombe crib (known order+rings diff 1-2, full search diff 3), annealing 8 seeded restarts x 12,000 iters + plugboard polish");
+            } else {
+                // demo|bots: run all three bots, referee table.
+                let mut rows: Vec<(String, f64, f64, String)> = Vec::new();
+                let t0 = Instant::now();
+                if ch.diff <= 2 {
+                    let results = if ch.diff == 1 {
+                        let (plug, quad, plain) = plugboard_climb(&t, &ch.cipher, &ch.settings);
+                        let mut s2 = ch.settings.clone();
+                        s2.plug = plug;
+                        vec![(s2, plain, quad)]
+                    } else {
+                        hill_attack(&t, &ch.cipher, &[ch.settings.rotors], 0, ch.settings.rings, 8, 8)
+                            .into_iter()
+                            .map(|r| (r.settings, r.plain, r.score))
+                            .collect()
+                    };
+                    let (s2, plain, quad) = &results[0];
+                    rows.push(("hill-climb bot".into(), race::match_pct(plain, &ch.plain), t0.elapsed().as_secs_f64(),
+                        format!("quad {quad:.4}, recovered {}", settings_summary(s2))));
+                } else {
+                    rows.push(("hill-climb bot".into(), 0.0, 0.0,
+                        "out of scope: needs known order+rings (unknown rings measured failing)".into()));
+                }
+                let t0 = Instant::now();
+                let bombe = if ch.diff <= 2 {
+                    let (stops, _tl, _e) = bombe_run(&t, &ch.cipher, &ch.crib, 0,
+                        ch.settings.rotors, ch.settings.rings, 0, 0..26);
+                    let n = stops.len();
+                    let enc: Vec<_> = stops.iter().map(|st| {
+                        let (pos, ded) = race::decode_known_stop(&race::encode_known_stop(st)).unwrap();
+                        (pos, ded)
+                    }).collect();
+                    race::bombe_finish_known(&t, &ch.cipher, &ch.settings, &enc)
+                        .map(|f| (f, format!("{n} stops / 17,576 positions")))
+                } else {
+                    let r = bombe_full_search(&t, &ch.cipher, &ch.crib, 0, 0, &all_orders());
+                    let note = format!("{} stop positions / {} candidates", r.stop_positions, fmt_int(r.candidates as u128));
+                    race::bombe_finish_full(&t, &ch.cipher, ch.crib.len(), &r.stops)
+                        .map(|f| (f, note))
+                };
+                match bombe {
+                    Some((f, note)) => rows.push(("Bombe bot".into(), race::match_pct(&f.plain, &ch.plain),
+                        t0.elapsed().as_secs_f64(), format!("{note}, expanded {}, quad {:.4}, recovered {}", f.expanded, f.quad, settings_summary(&f.settings)))),
+                    None => rows.push(("Bombe bot".into(), 0.0, t0.elapsed().as_secs_f64(), "no stops".into())),
+                }
+                let t0 = Instant::now();
+                let mut known = Settings::default();
+                if ch.diff <= 2 {
+                    known.rotors = ch.settings.rotors;
+                    known.rings = ch.settings.rings;
+                }
+                if ch.diff == 1 {
+                    known.pos = ch.settings.pos;
+                }
+                let mut best: Option<race::AnnealResult> = None;
+                let mut evals = 0usize;
+                for restart in 0..8 {
+                    let r = race::anneal_restart(&t, &ch.cipher, &known, ch.diff, seed, restart, 12000);
+                    evals += r.evals;
+                    if best.as_ref().map(|b| r.quad > b.quad).unwrap_or(true) {
+                        best = Some(r);
+                    }
+                }
+                let b = best.unwrap();
+                rows.push(("annealing bot".into(), race::match_pct(&b.plain, &ch.plain), t0.elapsed().as_secs_f64(),
+                    format!("8 restarts, {evals} evals, quad {:.4}, recovered {}", b.quad, settings_summary(&b.settings))));
+                rows.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+                println!("bot results (referee match %; bots never see truth):");
+                for (i, (name, pct, secs, note)) in rows.iter().enumerate() {
+                    println!("  {}. {:<15} {:5.1}%  {:6.2}s  {} points  {}", i + 1, name, pct, secs,
+                        race::score_points(*pct, *secs, 0), note);
+                }
+            }
         }
 
         "bomba" => {

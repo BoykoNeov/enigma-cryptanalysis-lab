@@ -13,7 +13,7 @@ Apply optimizations if needed."
 
 ## What changed
 
-Reasons and superseded figures are in `docs/DECISIONS.md`, D156. In short:
+Reasons and superseded figures are in `docs/DECISIONS.md`, D159. In short:
 
 - `machine.rs`, `typex.rs`: with both notches engaged the middle rotor moved
   two positions; now one. Stepping classes 49 -> 48 for a 16-letter crib, so

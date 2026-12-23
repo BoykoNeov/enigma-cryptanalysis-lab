@@ -2195,7 +2195,40 @@ the no-reversed-maze caveat. Three new anchors (237 with
 published-series test loops (294 total). Version 0.37.0;
 checkpoint updated.
 
-## D156 -- Audit fixes: stepping, protocol robustness, hot paths
+## D156 -- Multiplayer races without a server (v0.38.0)
+
+Boyko chose multiplayer attack races. Honest scope decision: no
+server exists, so no online play is claimed or faked. Multiplayer
+= local hot-seat/pass-and-play (2-4 players, turn rotation, hints,
+standings) + asynchronous challenge codes (seed+diff+checksum
+regenerating the identical intercept anywhere; `#race=` link on
+the public page, code-only copy inside hosted shells) + result
+codes for comparison. Checksums catch typos, not cheating --
+honour system labelled in UI/CLI/docs. No Cryptographer overlap
+(no game/race mode there; attacks are the lab's own).
+
+## D157 -- Race bots and scoring
+
+Bots run real lab attacks on the same givens, chunked core calls
+with progress/cancel, JS transporting candidates/stops only:
+hill-climb (difficulty 1 plugboard climb, 2 screen+refine top 8,
+3 declared out of scope -- unknown rings measured failing),
+Bombe crib (26 left-window chunks known order+rings, 6 ten-order
+full-search chunks at difficulty 3, core checking-machine
+finish), annealing (8 seeded restarts x 12,000 iters, scope by
+difficulty, plugboard-climb polish). Scoring deterministic:
+10/match-percent - 2/second - 100/hint, floor 0, exact cases
+anchored. Match % is referee/oracle feedback, stated.
+
+## D158 -- Packaging v0.38.0
+
+UI Attack races tab (hot-seat turns, code load/copy, bot progress
+bars + cancel, standings, result-code compare, `#race=` hash
+load). CLI `enigma race demo|new|bots|stats [--seed --diff
+--code]`. Four new anchors, seven new tests. Version 0.38.0;
+checkpoint updated.
+
+## D159 -- Audit fixes: stepping, protocol robustness, hot paths
 
 Middle rotor double advance (Enigma I/M3/M4 and Typex): with
 the middle AND right notch engaged on the same keypress the

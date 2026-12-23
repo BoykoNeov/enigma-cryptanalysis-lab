@@ -146,7 +146,7 @@ input[type=range]{accent-color:var(--accent)}
 .fkcell{aspect-ratio:1;background:#14161c;border-radius:2px;font-size:9px;line-height:1;text-align:center;color:var(--accent)}
 </style></head><body>
 <header><div><h1>Enigma <span>+ Cryptanalysis Lab</span></h1>
-<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; AES-SIV / AES-GCM-SIV misuse resistance &middot; AES-GCM forbidden attack (other IV lengths + truncated tags) &middot; operator mistakes &middot; puzzle game &mdash; one Rust core, desktop + browser</div></div>
+<div class="sub">Historically exact machine &middot; frequency analysis &middot; hill-climbing &middot; Bombe &middot; Zygalski sheets &middot; Bomba &middot; M4 key sheets &middot; Lorenz / Colossus &middot; Geheimschreiber T52 &middot; Hagelin M-209 &middot; Abwehr Enigma G &middot; Purple / Red / Coral / Jade &middot; Enigma K / Swiss K &middot; Typex / SIGABA / CCM &middot; Fialka M-125 &middot; Nema / KL-7 &middot; Kryha / Liliput / Hebern origins &middot; electronic transition KL-51 &middot; A5/1 GSM &middot; E0 Bluetooth &middot; A5/2 / COMP128 weakenings &middot; ChaCha20 attack angle &middot; Salsa20-vs-ChaCha comparison &middot; Poly1305 forgery / AEAD / multi-message + truncated tags &middot; XSalsa20 secretbox reuse forgery &middot; XChaCha20 extended-nonce forgery &middot; AES-SIV / AES-GCM-SIV misuse resistance &middot; AES-GCM forbidden attack (other IV lengths + truncated tags) &middot; operator mistakes &middot; puzzle game &middot; multiplayer attack races (hot-seat + async codes, no server) &mdash; one Rust core, desktop + browser</div></div>
 <button class="ghost" id="validateBtn">Run validation anchors</button></header>
 <nav id="tabs">
 <button data-tab="machine" class="active">Machine</button>
@@ -168,7 +168,8 @@ input[type=range]{accent-color:var(--accent)}
 <button data-tab="origins">Kryha / Hebern</button>
 <button data-tab="electronic">Electronic / KL-51 / A5/1 / E0 / A5/2 / COMP128 / ChaCha20 / Salsa20 / Poly1305 / XSalsa20 secretbox / XChaCha20 / reduced rounds ChaCha8/12 XChaCha8/12 Salsa20/8/12 / AES-SIV / AES-GCM-SIV / AES-GCM forbidden attack + other IV lengths/truncated tags</button>
 <button data-tab="history">Operator mistakes &amp; history</button>
-<button data-tab="puzzle">Puzzle game</button></nav>
+<button data-tab="puzzle">Puzzle game</button>
+<button data-tab="race">Attack races</button></nav>
 <main><div id="validateOut"></div>
 
 <section class="tab active" id="tab-machine">
@@ -1606,6 +1607,45 @@ input[type=range]{accent-color:var(--accent)}
 <div class="status" id="puzzleStatus">Generate a challenge to start the clock.</div>
 <p id="puzzleGivens"></p><label>Ciphertext</label>
 <textarea id="puzzleCt" readonly></textarea><div id="puzzleOut"></div>
+</div></section>
+
+<section class="tab" id="tab-race"><div class="card">
+<h2>Multiplayer attack races</h2>
+<p><b>Honest scope: no server, no online play.</b> Two ways to race the same intercept: <b>hot-seat</b> (pass-and-play on this device, players take turns submitting guessed settings) and <b>async challenge codes</b> (a code regenerates the identical ciphertext and givens anywhere &mdash; share it, race at different times, compare result codes; honour system, the checksum catches typos, not cheating). Bot opponents run the lab&rsquo;s real attacks on the same givens: hill-climbing (known order+rings scope), Bombe crib search, and seeded annealing. Match % is a referee number computed after submission; bots never see the truth. Scoring: 10 points per match percent &minus; 2/second &minus; 100/hint.</p>
+<div class="row">
+<div><label>Seed</label><input type="number" id="raceSeed" value="7" style="width:90px"></div>
+<div><label>Difficulty</label><select id="raceDiff" style="max-width:92vw">
+<option value="1">1 &mdash; known rotors/rings/start, unknown plugboard</option>
+<option value="2" selected>2 &mdash; known order+rings, unknown start+plugboard</option>
+<option value="3">3 &mdash; full unknown, with crib</option></select></div>
+<div><label>Players (comma names, hot-seat)</label><input id="racePlayers" value="Player 1, Player 2" size="24" style="max-width:92vw"></div>
+<button class="act" id="raceGenBtn">New race</button></div>
+<div class="row" style="margin-top:8px">
+<div><label>Challenge code (async)</label><input id="raceCodeIn" size="22" placeholder="RACE1-7-2-...."></div>
+<button class="ghost" id="raceLoadBtn">Load code</button>
+<button class="ghost" id="raceCopyBtn" disabled>Copy challenge code</button>
+<span class="mono small" id="raceCodeOut"></span></div>
+<div class="status" id="raceStatus">Start a race or load a challenge code. On the public page, links look like <span class="mono">#race=RACE1-7-2-....</span></div>
+<p id="raceGivens"></p><label>Ciphertext</label>
+<textarea id="raceCt" readonly></textarea>
+<div class="row" style="margin-top:8px">
+<div><label>Guess rotors</label><input id="raceRotors" value="I,II,III" size="12"></div>
+<div><label>Rings</label><input id="raceRings" value="AAA" size="5" maxlength="3"></div>
+<div><label>Start</label><input id="racePos" value="AAA" size="5" maxlength="3"></div>
+<div><label>Plugboard pairs</label><input id="racePlug" value="" size="24" placeholder="AB,CD,EF"></div></div>
+<div class="row" style="margin-top:8px">
+<button class="act" id="raceSubmitBtn" disabled>Submit turn</button>
+<button class="ghost" id="raceHintBtn" disabled>Hint (-100)</button>
+<button class="ghost" id="raceBotsBtn" disabled>Run bot opponents</button>
+<button class="ghost" id="raceCancelBtn" disabled>Cancel bots</button>
+<span class="small" id="raceTurn"></span></div>
+<div id="raceBotProg"></div>
+<div id="raceOut"></div>
+<h3>Standings</h3><div id="raceStandings"><p class="small muted">No submissions yet.</p></div>
+<div class="row" style="margin-top:8px">
+<div><label>Compare a result code</label><input id="raceResultIn" size="30" placeholder="RACER1-...."></div>
+<button class="ghost" id="raceResultBtn">Check result code</button>
+<span class="small" id="raceResultOut"></span></div>
 </div></section>
 </main>
 <script>
@@ -7103,12 +7143,172 @@ $("gcmAttackBtn").onclick=async()=>{
   $("gcmAttackBtn").disabled=false; $("gcmAttackCancel").disabled=true;
 };
 
+// attack races (v0.38.0): hot-seat + async codes, no server.
+// JS transports and renders; all scoring/attacks are core ops.
+let race=null,raceStart=null,raceTurnIdx=0,raceHints={},raceStand=[],raceCancel=false;
+function raceRenderStandings(){
+  if(!raceStand.length){$("raceStandings").innerHTML="<p class='small muted'>No submissions yet.</p>";return;}
+  const rows=[...raceStand].sort((a,b)=>b.points-a.points||a.secs-b.secs);
+  $("raceStandings").innerHTML="<div style='overflow-x:auto'><table><tr><th>#</th><th>Racer</th><th>Match %</th><th>Time s</th><th>Hints</th><th>Points</th><th>Result code</th></tr>"+
+    rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+r.name+"</td><td>"+r.pct+"</td><td>"+r.secs.toFixed(1)+"</td><td>"+r.hints+"</td><td><b>"+r.points+"</b></td><td class='mono small'>"+(r.code||"")+"</td></tr>").join("")+"</table></div>";
+}
+function racePlayers(){return $("racePlayers").value.split(",").map(x=>x.trim()).filter(x=>x).slice(0,4);}
+function raceTurnLabel(){
+  const ps=racePlayers();
+  $("raceTurn").textContent=race?("Turn: "+ps[raceTurnIdx%ps.length]+" (hot-seat, pass the device)"):"";
+}
+async function raceLoad(fields){
+  const r=await core(Object.assign({op:"race_new"},fields));
+  if(r.error){$("raceStatus").textContent="Error: "+r.error;return;}
+  race=r;raceStart=performance.now();raceTurnIdx=0;raceHints={};raceStand=[];
+  $("raceCt").value=r.grouped;$("raceGivens").textContent=r.givens;
+  $("raceCodeOut").textContent=r.code;$("raceCodeIn").value=r.code;
+  if(r.known_rotors)$("raceRotors").value=r.known_rotors;
+  if(r.known_rings)$("raceRings").value=r.known_rings;
+  if(r.known_pos)$("racePos").value=r.known_pos;
+  $("racePlug").value="";
+  $("raceSubmitBtn").disabled=false;$("raceHintBtn").disabled=false;
+  $("raceBotsBtn").disabled=false;$("raceCopyBtn").disabled=false;
+  $("raceStatus").textContent="Race "+r.code+" running: "+r.n+" letters, difficulty "+r.diff+". Clock started. Share the code for an async race on the identical intercept.";
+  $("raceOut").innerHTML="";$("raceBotProg").innerHTML="";
+  raceRenderStandings();raceTurnLabel();
+  try{history.replaceState(null,"","#race="+r.code);}catch(e){}
+}
+$("raceGenBtn").onclick=()=>raceLoad({seed:$("raceSeed").value,diff:$("raceDiff").value});
+$("raceLoadBtn").onclick=()=>raceLoad({code:$("raceCodeIn").value.trim()});
+$("raceCopyBtn").onclick=async()=>{
+  if(!race)return;
+  const onPages=location.hostname.endsWith("github.io");
+  const text=onPages?(location.href.split("#")[0]+"#race="+race.code):race.code;
+  try{await navigator.clipboard.writeText(text);
+    $("raceStatus").textContent=onPages?("Race link copied: "+text):("Challenge code copied: "+text+" (link form #race="+race.code+" works on the public page; this shell address is not shareable)");
+  }catch(e){$("raceStatus").textContent="Copy failed; code is "+race.code;}
+};
+$("raceHintBtn").onclick=async()=>{
+  if(!race)return;
+  const ps=racePlayers(),name=ps[raceTurnIdx%ps.length];
+  raceHints[name]=(raceHints[name]||0)+1;
+  const r=await core({op:"puzzle_hint",seed:race.seed,diff:race.diff,level:Math.min(raceHints[name],4)});
+  $("raceStatus").textContent="Hint for "+name+" ("+raceHints[name]+", -100 each): "+r.hint;
+};
+$("raceSubmitBtn").onclick=async()=>{
+  if(!race)return;
+  const ps=racePlayers(),name=ps[raceTurnIdx%ps.length];
+  const secs=(performance.now()-raceStart)/1000;
+  const r=await core({op:"race_score",seed:race.seed,diff:race.diff,secs:secs.toFixed(1),
+    hints:raceHints[name]||0,rotors:$("raceRotors").value,rings:$("raceRings").value,
+    pos:$("racePos").value,plug:$("racePlug").value,refl:"B"});
+  raceStand.push({name:name,pct:r.match_pct,secs:secs,hints:raceHints[name]||0,points:+r.points,code:r.result_code});
+  raceRenderStandings();
+  $("raceStatus").textContent=name+": "+r.match_pct+"% plaintext, "+r.points+" points"+(r.solved==="1"?" -- SOLVED":"")+". Result code "+r.result_code;
+  $("raceOut").innerHTML="<p class='small muted'>Decryption with submitted settings (quadgram "+r.quad+"):</p><p class='mono small'>"+r.decrypted.slice(0,300)+"…</p>";
+  raceTurnIdx++;raceTurnLabel();
+};
+$("raceResultBtn").onclick=async()=>{
+  const r=await core({op:"race_result",code:$("raceResultIn").value.trim()});
+  $("raceResultOut").textContent=r.error?("Error: "+r.error):
+    ("challenge "+r.challenge_code+": "+r.points+" points, "+r.secs+" s, "+r.hints+" hint(s) (honour system)");
+};
+function raceBotBar(id,label){
+  const d=document.createElement("div");
+  d.innerHTML="<div class='small'>"+label+" <span id='"+id+"Txt'></span></div><div class='progress'><div id='"+id+"Bar'></div></div>";
+  $("raceBotProg").appendChild(d);
+}
+async function raceBotDone(name,pct,secs,note){
+  const r=await core({op:"race_points",match_pct:pct,secs:secs.toFixed(1),hints:0});
+  raceStand.push({name:name,pct:pct,secs:secs,hints:0,points:+r.points,code:""});
+  raceRenderStandings();
+  $("raceOut").innerHTML+="<p class='small'><b>"+name+"</b>: "+pct+"% in "+secs.toFixed(1)+" s, "+r.points+" points. "+note+"</p>";
+}
+$("raceCancelBtn").onclick=()=>{raceCancel=true;};
+$("raceBotsBtn").onclick=async()=>{
+  if(!race)return;
+  raceCancel=false;$("raceBotsBtn").disabled=true;$("raceCancelBtn").disabled=false;
+  $("raceBotProg").innerHTML="";
+  const seed=race.seed,diff=+race.diff;
+  const tick=()=>new Promise(r=>setTimeout(r,0));
+  // Annealing bot: 8 seeded restart chunks.
+  raceBotBar("raceAnneal","Annealing bot (8 restarts)");
+  let t0=performance.now(),best=null;
+  for(let i=0;i<8&&!raceCancel;i++){
+    const r=await core({op:"race_anneal",seed:seed,diff:diff,restart:i});
+    if(!best||+r.quad>+best.quad)best=r;
+    $("raceAnnealBar").style.width=((i+1)*12.5)+"%";
+    $("raceAnnealTxt").textContent="restart "+(i+1)+"/8, best quad "+best.quad;
+    await tick();
+  }
+  if(best&&!raceCancel)await raceBotDone("Annealing bot",best.match_pct,(performance.now()-t0)/1000,
+    "recovered "+best.rotors+" rings "+best.rings+" pos "+best.pos+" plug "+(best.plug||"none")+" (quad "+best.quad+")");
+  // Hill-climb bot.
+  if(!raceCancel){
+    raceBotBar("raceHill","Hill-climb bot");
+    t0=performance.now();
+    if(diff>=3){
+      const r=await core({op:"race_hill",seed:seed,diff:diff,stage:"plug"});
+      $("raceHillBar").style.width="100%";
+      await raceBotDone("Hill-climb bot","0.0",0,r.note||"out of scope");
+    }else if(diff===1){
+      const r=await core({op:"race_hill",seed:seed,diff:diff,stage:"plug"});
+      $("raceHillBar").style.width="100%";
+      await raceBotDone("Hill-climb bot",r.match_pct,(performance.now()-t0)/1000,
+        "plugboard climb, recovered plug "+(r.plug||"none")+" (quad "+r.quad+")");
+    }else{
+      const sc=await core({op:"race_hill",seed:seed,diff:diff,stage:"screen"});
+      const cands=(sc._multi&&sc._multi.cand)||(sc.cand?[sc.cand]:[]);
+      $("raceHillBar").style.width="20%";
+      $("raceHillTxt").textContent="screened 17,576 positions, refining "+cands.length;
+      await tick();
+      let bh=null;
+      for(let i=0;i<cands.length&&!raceCancel;i++){
+        const parts=cands[i].split(",");
+        const r=await core({op:"race_hill",seed:seed,diff:diff,stage:"refine",pos:parts[0],cond:parts[1]});
+        if(!bh||+r.quad>+bh.quad)bh=r;
+        $("raceHillBar").style.width=(20+80*(i+1)/cands.length)+"%";
+        $("raceHillTxt").textContent="refined "+(i+1)+"/"+cands.length+", best quad "+bh.quad;
+        await tick();
+      }
+      if(bh&&!raceCancel)await raceBotDone("Hill-climb bot",bh.match_pct,(performance.now()-t0)/1000,
+        "recovered "+bh.rotors+" rings "+bh.rings+" pos "+bh.pos+" plug "+(bh.plug||"none")+" (quad "+bh.quad+")");
+    }
+  }
+  // Bombe bot: chunked search, stops transported to core finish.
+  if(!raceCancel){
+    raceBotBar("raceBombe","Bombe bot");
+    t0=performance.now();
+    const chunks=diff<=2?26:6;
+    let stops=[],cands=0;
+    for(let i=0;i<chunks&&!raceCancel;i++){
+      const r=await core({op:"race_bombe_chunk",seed:seed,diff:diff,chunk:i});
+      cands+=+r.candidates||0;
+      const ss=(r._multi&&r._multi.stop)||(r.stop?[r.stop]:[]);
+      stops=stops.concat(ss);
+      $("raceBombeBar").style.width=(90*(i+1)/chunks)+"%";
+      $("raceBombeTxt").textContent="chunk "+(i+1)+"/"+chunks+", "+stops.length+" stops so far";
+      await tick();
+    }
+    if(!raceCancel){
+      const f=await core({op:"race_bombe_finish",seed:seed,diff:diff,stops:stops.join(";")});
+      $("raceBombeBar").style.width="100%";
+      if(f.error){await raceBotDone("Bombe bot","0.0",(performance.now()-t0)/1000,f.error);}
+      else await raceBotDone("Bombe bot",f.match_pct,(performance.now()-t0)/1000,
+        stops.length+" stops / "+cands+" candidates, expanded "+f.expanded+", recovered "+f.rotors+" rings "+f.rings+" pos "+f.pos+" plug "+(f.plug||"none")+" (quad "+f.quad+")");
+    }
+  }
+  $("raceStatus").textContent=raceCancel?"Bot race cancelled (partial standings above).":"Bot race complete. Standings above; submit a human turn to join them.";
+  $("raceBotsBtn").disabled=false;$("raceCancelBtn").disabled=true;
+};
+async function raceLoadFromHash(){
+  const m=location.hash.match(/race=([A-Za-z0-9-]+)/);
+  if(m){document.querySelector("[data-tab=race]").click();await raceLoad({code:m[1]});}
+}
+
+
 // boot
 (async()=>{
   reservePathHeight();
   await initWasm();
   buildBoards(); renderMachine();
-  await loadKeyspace(); await loadScenarios(); await analyseFreq();
+  await raceLoadFromHash(); await loadKeyspace(); await loadScenarios(); await analyseFreq();
   const tr=await core(settingsFields({op:"press",letter:"A"}));
   drawPath(tr.stages.split(";").map(x=>{const i=x.lastIndexOf(":");return [x.slice(0,i),x.slice(i+1)];}));
 })();

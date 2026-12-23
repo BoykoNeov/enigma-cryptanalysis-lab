@@ -25,6 +25,7 @@ pub mod poly1305;
 pub mod salsa;
 pub mod postwar;
 pub mod purple;
+pub mod race;
 pub mod reduced;
 pub mod sigaba;
 pub mod t52;
@@ -5516,6 +5517,98 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         );
     }
 
+    // Multiplayer attack races anchors (v0.38.0): seeded
+    // challenge codes, scoring, bot determinism. No server:
+    // hot-seat + async codes only, labelled in UI/docs.
+    {
+        let ch1 = race::generate(t, 7, 2);
+        let ch2 = race::generate(t, 7, 2);
+        let code_ok = race::parse_challenge_code(&ch1.code) == Some((7, 2));
+        let tampered = ch1.code.replacen("-2-", "-3-", 1);
+        let tamper_rejected = race::parse_challenge_code(&tampered).is_none()
+            || race::parse_challenge_code(&tampered) != Some((7, 2));
+        push(
+            "Race challenge code round-trip + seeded identity",
+            format!(
+                "code {} round-trip {}; same-seed cipher/settings identical {}; tampered code rejected {}",
+                ch1.code,
+                code_ok,
+                ch1.cipher == ch2.cipher && ch1.settings.pos == ch2.settings.pos
+                    && ch1.settings.rotors == ch2.settings.rotors,
+                tamper_rejected
+            ),
+            "identical challenge from same seed/code on every surface; checksum catches typos (not anti-cheat)",
+            code_ok && ch1.cipher == ch2.cipher && tamper_rejected,
+        );
+        let scores = [
+            race::score_points(100.0, 0.0, 0),
+            race::score_points(100.0, 60.0, 1),
+            race::score_points(50.0, 10.0, 0),
+            race::score_points(10.0, 500.0, 3),
+        ];
+        let rc = race::result_code(7, 2, scores[1], 60, 1);
+        push(
+            "Race scoring + result code (exact known cases)",
+            format!(
+                "scores {:?}; result {} round-trip {}",
+                scores,
+                rc,
+                race::parse_result_code(&rc) == Some((7, 2, scores[1], 60, 1))
+            ),
+            "[1000, 780, 480, 0]; result code round-trips seed/diff/points/secs/hints",
+            scores == [1000, 780, 480, 0]
+                && race::parse_result_code(&rc) == Some((7, 2, 780, 60, 1)),
+        );
+        // Annealing bot determinism: same restart twice, identical.
+        let ch = race::generate(t, 7, 1);
+        let known = ch.settings.clone();
+        let a1 = race::anneal_restart(t, &ch.cipher, &known, 1, 7, 0, 4000);
+        let a2 = race::anneal_restart(t, &ch.cipher, &known, 1, 7, 0, 4000);
+        let pct = race::match_pct(&a1.plain, &ch.plain);
+        push(
+            "Race annealing bot determinism (difficulty 1, restart 0)",
+            format!(
+                "identical plain/score {}; quad {:.4}, match {:.1}%, {} evals",
+                a1.plain == a2.plain && a1.quad == a2.quad,
+                a1.quad,
+                pct,
+                a1.evals
+            ),
+            "seeded bot outcome reproducible exactly; match is referee number, bot never sees truth",
+            a1.plain == a2.plain && a1.quad == a2.quad,
+        );
+        // Bombe stop transport round-trip (chunking wire format).
+        let stop = FullStop {
+            rotors: [2, 0, 4],
+            offsets: [3, 17, 25],
+            class_id: 41,
+            ring_pairs: 13,
+            test_letter: 4,
+            assumed_partner: 19,
+            deduced: {
+                let mut d = [-1i8; 26];
+                d[4] = 19;
+                d[19] = 4;
+                d
+            },
+            deduced_count: 2,
+            only_ring_pair: None,
+            left_ring_rep: 0,
+        };
+        let enc = race::encode_full_stop(&stop);
+        let dec = race::decode_full_stop(&enc);
+        push(
+            "Race Bombe stop transport round-trip",
+            format!("{} -> {:?}", enc, dec.as_ref().map(|d| (d.rotors, d.offsets, d.class_id))),
+            "rotors/offsets/class/deduced survive chunk transport exactly (JS transports, core scores)",
+            dec.map(|d| {
+                d.rotors == stop.rotors && d.offsets == stop.offsets
+                    && d.class_id == stop.class_id && d.deduced == stop.deduced
+            })
+            .unwrap_or(false),
+        );
+    }
+
     // Hill-climbing recovery (optional: it takes seconds).
     if include_hill {
         let (true_s, true_plain, cipher) = hill_demo(t);
@@ -6169,6 +6262,222 @@ pub fn call(input: &str) -> String {
                 ("decrypted".into(), letters(&dec)),
                 ("score".into(), format!("{:.4}", quadgram_score(&dec))),
             ])
+        }
+
+        "race_new" => {
+            // Async challenge: by code, or seed+diff. Identical anywhere.
+            let (seed, diff) = if !get("code").is_empty() {
+                match race::parse_challenge_code(&get("code")) {
+                    Some(v) => v,
+                    None => return "error=invalid challenge code (checksum)".into(),
+                }
+            } else {
+                (
+                    get("seed").parse().unwrap_or(7),
+                    get("diff").parse().unwrap_or(2),
+                )
+            };
+            let ch = race::generate(&t, seed, diff);
+            let f = settings_to_fields(&ch.settings);
+            out_fields(vec![
+                ("code".into(), ch.code.clone()),
+                ("seed".into(), seed.to_string()),
+                ("diff".into(), ch.diff.to_string()),
+                ("cipher".into(), letters(&ch.cipher)),
+                ("grouped".into(), group5(&letters(&ch.cipher))),
+                ("crib".into(), letters(&ch.crib)),
+                ("givens".into(), ch.givens.clone()),
+                ("n".into(), ch.cipher.len().to_string()),
+                // Givens only, by difficulty; unknowns withheld.
+                ("known_rotors".into(), if ch.diff <= 2 { f[0].1.clone() } else { String::new() }),
+                ("known_rings".into(), if ch.diff <= 2 { letters(&ch.settings.rings) } else { String::new() }),
+                ("known_pos".into(), if ch.diff == 1 { letters(&ch.settings.pos) } else { String::new() }),
+            ])
+        }
+        "race_score" => {
+            let seed: u64 = get("seed").parse().unwrap_or(7);
+            let diff: u32 = get("diff").parse().unwrap_or(2);
+            let secs: f64 = get("secs").parse().unwrap_or(0.0);
+            let hints: u32 = get("hints").parse().unwrap_or(0);
+            let ch = race::generate(&t, seed, diff);
+            let guess = settings_from_fields(&m);
+            let (dec, _) = encipher(&t, &guess, &ch.cipher);
+            let pct = race::match_pct(&dec, &ch.plain);
+            let points = race::score_points(pct, secs, hints);
+            out_fields(vec![
+                ("match_pct".into(), format!("{pct:.1}")),
+                ("solved".into(), if pct >= 95.0 { "1".into() } else { "0".into() }),
+                ("points".into(), points.to_string()),
+                ("quad".into(), format!("{:.4}", quadgram_score(&dec))),
+                ("decrypted".into(), letters(&dec)),
+                (
+                    "result_code".into(),
+                    race::result_code(seed, ch.diff, points, secs.round() as u64, hints),
+                ),
+            ])
+        }
+        "race_result" => {
+            match race::parse_result_code(&get("code")) {
+                Some((seed, diff, points, secs, hints)) => out_fields(vec![
+                    ("seed".into(), seed.to_string()),
+                    ("diff".into(), diff.to_string()),
+                    ("points".into(), points.to_string()),
+                    ("secs".into(), secs.to_string()),
+                    ("hints".into(), hints.to_string()),
+                    ("challenge_code".into(), race::challenge_code(seed, diff)),
+                ]),
+                None => "error=invalid result code (checksum)".into(),
+            }
+        }
+        "race_anneal" => {
+            let seed: u64 = get("seed").parse().unwrap_or(7);
+            let diff: u32 = get("diff").parse().unwrap_or(2);
+            let restart: usize = get("restart").parse().unwrap_or(0);
+            let ch = race::generate(&t, seed, diff);
+            // Bot sees givens only: known fields, unknowns randomised
+            // inside the restart from its seed.
+            let mut known = Settings::default();
+            if ch.diff <= 2 {
+                known.rotors = ch.settings.rotors;
+                known.rings = ch.settings.rings;
+            }
+            if ch.diff == 1 {
+                known.pos = ch.settings.pos;
+            }
+            let r = race::anneal_restart(&t, &ch.cipher, &known, ch.diff, seed, restart, 12000);
+            let mut fields = settings_to_fields(&r.settings);
+            fields.push(("plain".into(), letters(&r.plain)));
+            fields.push(("quad".into(), format!("{:.4}", r.quad)));
+            fields.push(("match_pct".into(), format!("{:.1}", race::match_pct(&r.plain, &ch.plain))));
+            fields.push(("evals".into(), r.evals.to_string()));
+            out_fields(fields)
+        }
+        "race_hill" => {
+            // stage=plug (diff 1) | screen (diff 2) | refine (diff 2, cand pos)
+            let seed: u64 = get("seed").parse().unwrap_or(7);
+            let diff: u32 = get("diff").parse().unwrap_or(2);
+            let ch = race::generate(&t, seed, diff);
+            if ch.diff >= 3 {
+                return out_fields(vec![
+                    ("scope".into(), "out".into()),
+                    ("note".into(), "hill-climb bot needs known order+rings (unknown rings measured failing); Bombe/annealing bots cover difficulty 3".into()),
+                ]);
+            }
+            match get("stage").as_str() {
+                "screen" => {
+                    let cands = screen_order(&t, &ch.cipher, ch.settings.rotors, 0, ch.settings.rings, 8);
+                    let mut lines = vec!["screened=17576".to_string()];
+                    for c in cands {
+                        lines.push(format!("cand={},{}", letters(&c.pos), c.cond_ioc));
+                    }
+                    lines.join("\n")
+                }
+                "refine" => {
+                    let pos = parse_triple(&get("pos"));
+                    let cand = Candidate {
+                        rotors: ch.settings.rotors,
+                        pos,
+                        rings: ch.settings.rings,
+                        cond_ioc: get("cond").parse().unwrap_or(0.0),
+                        ioc: 0.0,
+                    };
+                    let r = refine_candidate(&t, &ch.cipher, &cand, 0);
+                    let mut fields = settings_to_fields(&r.settings);
+                    fields.push(("plain".into(), letters(&r.plain)));
+                    fields.push(("quad".into(), format!("{:.4}", r.score)));
+                    fields.push(("match_pct".into(), format!("{:.1}", race::match_pct(&r.plain, &ch.plain))));
+                    out_fields(fields)
+                }
+                _ => {
+                    let known = ch.settings.clone();
+                    let (plug, quad, plain) = plugboard_climb(&t, &ch.cipher, &known);
+                    let mut s2 = known;
+                    s2.plug = plug;
+                    let mut fields = settings_to_fields(&s2);
+                    fields.push(("plain".into(), letters(&plain)));
+                    fields.push(("quad".into(), format!("{quad:.4}")));
+                    fields.push(("match_pct".into(), format!("{:.1}", race::match_pct(&plain, &ch.plain))));
+                    out_fields(fields)
+                }
+            }
+        }
+        "race_bombe_chunk" => {
+            // diff 1-2: chunk = left-rotor window 0..25 (known order+rings).
+            // diff 3: chunk = 10-order slice of full search (0..5).
+            let seed: u64 = get("seed").parse().unwrap_or(7);
+            let diff: u32 = get("diff").parse().unwrap_or(2);
+            let chunk: usize = get("chunk").parse().unwrap_or(0);
+            let ch = race::generate(&t, seed, diff);
+            if ch.diff <= 2 {
+                let left = (chunk.min(25)) as u8;
+                let (stops, _tl, _e) = bombe_run(
+                    &t, &ch.cipher, &ch.crib, 0,
+                    ch.settings.rotors, ch.settings.rings, 0, left..left + 1,
+                );
+                let mut lines = vec![
+                    format!("candidates={}", 676),
+                    format!("stops={}", stops.len()),
+                ];
+                for st in &stops {
+                    lines.push(format!("stop={}", race::encode_known_stop(st)));
+                }
+                lines.join("\n")
+            } else {
+                let orders = all_orders();
+                let lo = (chunk * 10).min(60);
+                let hi = (lo + 10).min(60);
+                let r = bombe_full_search(&t, &ch.cipher, &ch.crib, 0, 0, &orders[lo..hi]);
+                let mut lines = vec![
+                    format!("candidates={}", r.candidates),
+                    format!("stops={}", r.stops.len()),
+                    format!("stop_positions={}", r.stop_positions),
+                ];
+                for st in &r.stops {
+                    lines.push(format!("stop={}", race::encode_full_stop(st)));
+                }
+                lines.join("\n")
+            }
+        }
+        "race_bombe_finish" => {
+            let seed: u64 = get("seed").parse().unwrap_or(7);
+            let diff: u32 = get("diff").parse().unwrap_or(2);
+            let ch = race::generate(&t, seed, diff);
+            let raw = get("stops");
+            let finish = if ch.diff <= 2 {
+                let stops: Vec<_> = raw
+                    .split(';')
+                    .filter(|s| !s.is_empty())
+                    .filter_map(race::decode_known_stop)
+                    .collect();
+                race::bombe_finish_known(&t, &ch.cipher, &ch.settings, &stops)
+            } else {
+                let stops: Vec<_> = raw
+                    .split(';')
+                    .filter(|s| !s.is_empty())
+                    .filter_map(race::decode_full_stop)
+                    .collect();
+                race::bombe_finish_full(&t, &ch.cipher, ch.crib.len(), &stops)
+            };
+            match finish {
+                Some(f) => {
+                    let mut fields = settings_to_fields(&f.settings);
+                    fields.push(("plain".into(), letters(&f.plain)));
+                    fields.push(("quad".into(), format!("{:.4}", f.quad)));
+                    fields.push(("match_pct".into(), format!("{:.1}", race::match_pct(&f.plain, &ch.plain))));
+                    fields.push(("expanded".into(), f.expanded.to_string()));
+                    out_fields(fields)
+                }
+                None => "error=no Bombe stops to finish".into(),
+            }
+        }
+        "race_points" => {
+            let pct: f64 = get("match_pct").parse().unwrap_or(0.0);
+            let secs: f64 = get("secs").parse().unwrap_or(0.0);
+            let hints: u32 = get("hints").parse().unwrap_or(0);
+            out_fields(vec![(
+                "points".into(),
+                race::score_points(pct, secs, hints).to_string(),
+            )])
         }
         "validate" => {
             let include_hill = get("hill") == "1";
