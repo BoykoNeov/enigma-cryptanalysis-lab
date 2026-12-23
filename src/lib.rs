@@ -2063,7 +2063,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         );
         // Recovery-length comparison at 500 chars, 4 seeded trials
         // each, same seed schedule: Red exact 4/4, Purple with
-        // sixes fixed+known (controlled) 1/4, normal Purple 0/4.
+        // sixes fixed+known (controlled) 1/4, normal Purple 1/4.
         let red_t = jp::red_trials(1931, &[500], 4);
         let fixed_t = jp::purple_fixed_sixes_trials(1931, &[500], 4);
         let purple_t = purple::trials(1931, &[500], 4, true);

@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.6
+# Enigma + Cryptanalysis Lab v0.38.7
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -1018,8 +1018,9 @@ Purple 32.98 / Coral 31.28 / Jade 32.66. Seeded trials
 (6 keys/length, seed-1931 schedule, one 12,000-iteration
 anneal; normal Purple also screens six candidates): Red
 exact 6/6 at 500/1,000/2,000 chars; Purple with sixes fixed
-AEIOUY and known (controlled) 2/6, 4/6, 6/6; normal Purple
-0/6, 2/6, 4/6. Attack scopes: wiring known throughout;
+AEIOUY and known (controlled) 2/6, 4/6, 4/6; normal Purple
+1/6, 4/6, 4/6 (beyond 500 chars the controlled row's misses
+are single-anneal stalls, so no difference is resolved). Attack scopes: wiring known throughout;
 Red/Coral indicator/setting known, plugboard unknown; Jade
 sequence known + six-symbol crib.
 

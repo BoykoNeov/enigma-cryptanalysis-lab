@@ -1111,7 +1111,7 @@ pub fn family_rows() -> Vec<FamilyRow> {
             plug_log10: red_plug,
             setting_log10: red_setting,
             total_log10: red_plug + red_setting,
-            note: "plugboard within groups only (6! x 20!); pins 4-6 of 11 removable; starts 60x47",
+            note: "plugboard within groups only (6! x 20!, each group fixed only up to a wheel shift: /120); pins 4-6 of 11 removable; starts 60x47",
         },
         FamilyRow {
             name: "Purple (97-shiki, 1937)",

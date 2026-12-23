@@ -63,6 +63,45 @@ fn red_shifted_plugboard_enciphers_identically() {
     assert!(jp::red_plug_shift(&w.six_wheel, &other.six_plug, &d.key.six_plug).is_none());
 }
 
+/// D168: the plugboard shift classes do not absorb the starts. A
+/// relabelling commutes with every rotor position, so no shift pair
+/// reproduces the cipher from a different rotor start; and a break
+/// start on a disabled tooth is not a twin of the next tooth (the
+/// extra steps come after the letter).
+#[test]
+fn red_starts_not_absorbed() {
+    let d = jp::red_demo(1931, 300);
+    let w = &d.wiring;
+    let shift = |wheel: &[u8], plug: &[u8], k: usize| -> Vec<u8> {
+        let n = wheel.len();
+        (0..n)
+            .map(|i| plug[wheel[(wheel.iter().position(|&x| x == i as u8).unwrap() + k) % n] as usize])
+            .collect()
+    };
+    for r in 1..60usize {
+        let mut key = d.key.clone();
+        key.rotor_start = ((d.key.rotor_start as usize + r) % 60) as u8;
+        for a in 0..6 {
+            for b in 0..20 {
+                key.six_plug.copy_from_slice(&shift(&w.six_wheel, &d.key.six_plug, a));
+                key.twenty_plug.copy_from_slice(&shift(&w.twenty_wheel, &d.key.twenty_plug, b));
+                assert_ne!(jp::red_encipher(w, &key, &d.plain).0, d.cipher, "rotor +{r} shifts {a},{b}");
+            }
+        }
+    }
+    for &t in &d.key.disabled {
+        let mut a = d.key.clone();
+        a.break_start = t;
+        let ca = jp::red_encipher(w, &a, &d.plain).0;
+        for dr in 0..60usize {
+            let mut b = a.clone();
+            b.break_start = ((t as usize + 1) % jp::BREAK_POSITIONS) as u8;
+            b.rotor_start = ((a.rotor_start as usize + dr) % 60) as u8;
+            assert_ne!(jp::red_encipher(w, &b, &d.plain).0, ca, "tooth {t} rotor +{dr}");
+        }
+    }
+}
+
 #[test]
 fn red_trials_beat_purple_at_500() {
     let red = jp::red_trials(1931, &[500], 4);

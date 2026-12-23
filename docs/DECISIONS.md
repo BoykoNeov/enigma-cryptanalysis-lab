@@ -2511,3 +2511,50 @@ wrong-variant -5.580 / 4.5%, Typex anneal 5.2% at 600 and trials 0/4
 (means 3.9/4.6/4.4%). Typex "fitted reversed" stays modelled as the
 inverse wiring (stated; physically it is x -> -W^-1(-x), immaterial
 for seeded wirings). Version 0.38.6.
+
+## D168 -- Review of the Japanese machines (Red, Coral, Jade)
+
+Line-by-line review of `japanese.rs` and its `jp_*` ops (v0.38.7).
+No cipher bug; a stale controlled comparison whose conclusion no
+longer held, one stale figure, and the Red keyspace equivalences
+measured and stated.
+
+- Controlled comparison, seed-1931 schedule, 6 keys/length at
+  500/1,000/2,000 chars (stale since D161 changed odd-seed streams,
+  printed by `enigma red attack --trials` but not asserted): Purple
+  with sixes fixed+known 2/6, 4/6, 4/6 (was 2/6, 4/6, 6/6), normal
+  Purple 1/6, 4/6, 4/6 (was 0/6, 2/6, 4/6). Red 6/6 unchanged. The
+  "roughly a doubling of the text needed" reading is withdrawn: the
+  fixed-sixes misses at 2,000 (seeds 3931, 35607) are single-anneal
+  stalls at ~43% with every sixes letter right, recovered exactly by
+  restart 1 or 2 or one 60,000-iteration anneal, so one anneal per
+  trial does not resolve a difference beyond 500 chars. The UI's
+  4-key table: 4/4, 1/4, 1/4 at 500; 4/4, 3/4, 3/4 at 1,000 and
+  2,000. The anchor (Red 4/4, fixed >= Purple at 500: 1/4 vs 1/4)
+  passes; its code comment still said Purple 0/4.
+- Coral at 500 chars, single anneal: 5.4% (MODEL said ~9%). Added:
+  1,000 chars single anneal 4.5% (6 x 40,000 exact, as stated).
+- Red keyspace, measured: the plugboard shift classes (/120, already
+  stated) give about 25.71 effective. The starts are not absorbed:
+  a relabelling commutes with every rotor position, so it cannot
+  replace a start; the break wheel has no twin starts because the
+  extra steps follow the letter (`red_starts_not_absorbed`). Pin
+  pattern x break start: 57,857-58,844 of 58,938 give distinct step
+  sequences on five wiring seeds (a pattern rotated onto other
+  removable teeth repeats a trajectory), under 0.01 in log10. Family
+  table note now names the /120.
+- CLI `red attack` printed only the literal plug match; it now
+  prints equivalence first, as the anchor and the op do.
+
+Checked and found sound: Red half-rotor encipher/decipher inverse,
+break-wheel stepping (47 steps per 47-k letters, period 60(47-k),
+exact since gcd(47,60)=1), sixes exhaustive scorer, plug-shift
+proof; metric odometer positions and counts, bank inverse, Coral
+attack precompute, setting search (no twin starts: no pre-step, the
+fast stage differs between motions); Jade case closure, hand-set
+banks, crib search order and count 3 x 25^5; `jp_*` op clamps; seed
+arithmetic (wrapping or bounded). Reproduced exactly: Red demo k=5,
+period 2,520, attack 100% at 500 (equivalent, not literal), wrong
+sixes control 3.5%, Coral 100% exact plug at 2,000, setting exact of
+46,875, Jade 1 stop of 29,296,875, family totals 27.79 / 32.98 /
+31.28 / 32.66. Version 0.38.7.

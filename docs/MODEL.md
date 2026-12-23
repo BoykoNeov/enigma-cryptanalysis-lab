@@ -1045,7 +1045,15 @@ class (6 sixes orders, 20 twenties orders per class; tested in
 reports equivalence, not literal equality. Plaintext recovery
 is exact regardless. (Up to v0.38 the sixes order was reported
 as exact: that held only for the tie-break on the default
-seed.)
+seed.) Folding the shift classes in (6 x 20 = 120) gives
+about **25.71**. The starts are not absorbed: a plugboard
+relabelling commutes with every rotor position, so it cannot
+stand in for a different start, and the break wheel has no
+twin starts because the extra steps come after the letter.
+Pin pattern x break start is 1,254 x 47 = 58,938 nominal, of
+which 57,857-58,844 give distinct step sequences on five
+wiring seeds (a pattern rotated onto other removable teeth
+repeats a trajectory); that changes log10 by under 0.01 (D168).
 
 ### Coral (JNA-20) and Jade (JN-157)
 
@@ -1091,15 +1099,24 @@ crib, setting exhaustive (historical Rattler scope).
   one 12,000-iteration anneal; normal Purple additionally
   screens six stage-1 candidates): exact recovery Red **6/6 at
   500/1,000/2,000** chars; Purple machine with sixes fixed to
-  AEIOUY and known **2/6, 4/6, 6/6**; normal Purple (sixes
-  moved) **0/6, 2/6, 4/6**. The middle row isolates what
-  moving the sixes set bought -- roughly a doubling of the
-  text needed for reliable recovery in this setup -- without
-  the confound that Red's half-rotor is also a far weaker
-  cipher element than Purple's three twenties switches (which
-  is why Red itself falls at 500). Mean-match can favour
-  normal Purple at short lengths (screened candidates still
-  read the sixes letters); exact counts are the headline.
+  AEIOUY and known **2/6, 4/6, 4/6** (means 62.4 / 80.9 /
+  81.2%); normal Purple (sixes moved) **1/6, 4/6, 4/6** (means
+  44.4 / 82.7 / 88.0%). The middle row is meant to isolate
+  what moving the sixes set bought, without the confound that
+  Red's half-rotor is also a far weaker cipher element than
+  Purple's three twenties switches (which is why Red itself
+  falls at 500). At one anneal per trial it does not resolve
+  a difference beyond 500 chars: the fixed-sixes misses at
+  2,000 (seeds 3931, 35607) are single-anneal stalls at ~43%
+  with every sixes letter right, and a second or third restart,
+  or one 60,000-iteration anneal, recovers both exactly. Normal
+  Purple's six screened candidates are extra anneals, so the
+  rows are not compute-matched. (Up to v0.38.6 this read 2/6,
+  4/6, 6/6 vs 0/6, 2/6, 4/6, "roughly a doubling of the text
+  needed"; those figures predate the D161 seed fix, D168.)
+  Mean-match can favour normal Purple at short lengths
+  (screened candidates still read the sixes letters); exact
+  counts are the headline.
 - **Negative control**: Red pipeline (AEIOUY assumed) on Purple
   ciphertext, 2,000 chars: **3.5%** plaintext -- the wrong
   sixes assumption strands it.
@@ -1107,8 +1124,8 @@ crib, setting exhaustive (historical Rattler scope).
   foothold. Demo seed 1943: exact plugboard + 100% plaintext
   at 2,000 chars with a single 12,000-iteration anneal; at
   1,000 chars it needs a much larger budget (6 restarts x
-  40,000 measured exact) and at 500 a single anneal strands
-  (~9%) -- the sharp threshold OP-20-G's "stronger than
+  40,000 measured exact; a single 12,000-iteration anneal gets
+  4.5%) and at 500 a single anneal strands (5.4%) -- the sharp threshold OP-20-G's "stronger than
   Purple" predicts. Setting search with sequence known:
   exhaustive starts x motion = 46,875, exact on a 200-char
   prefix (historical counterpart: the I.C. machinery).

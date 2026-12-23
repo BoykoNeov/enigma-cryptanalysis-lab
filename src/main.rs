@@ -3322,11 +3322,12 @@ fn main() {
                         start.elapsed().as_secs_f64()
                     );
                     println!(
-                        "sixes plug {} (true {}), twenties plug {} (true {}), plug exact {}",
+                        "sixes plug {} (true {}), twenties plug {} (true {}), plug equivalent {} (literal {}; each group is fixed only up to a wheel shift)",
                         pu::letters_of(&a.result.six_plug),
                         pu::letters_of(&a.demo.key.six_plug),
                         pu::letters_of(&a.result.twenty_plug),
                         pu::letters_of(&a.demo.key.twenty_plug),
+                        a.plug_equivalent,
                         a.plug_exact
                     );
                     println!("plaintext {:.1}% score {:.3}", a.match_pct, a.result.score);
