@@ -3852,11 +3852,12 @@ $("kkAttackBtn").onclick=async()=>{
   }
   $("kkAttackBtn").disabled=false; $("kkTrialsBtn").disabled=false; $("kkAttackCancel").disabled=true;
   if(!best){$("kkAttackStatus").textContent="Search cancelled before any chunk finished.";return;}
-  const exact=best.exact==="true";
+  const exact=best.exact==="true", equiv=best.equivalent==="true";
+  const exactTxt=exact?"true":equiv?"equivalent start (one keypress reaches the same windows; identical ciphertext)":"false";
   $("kkAttackOut").innerHTML=
     "<p>"+(kk.cancel?"Cancelled after "+done+"/6 chunks; best so far: ":"")+
     "found order <b class='mono'>"+best.found_order+"</b> UKW offset <b class='mono'>"+best.found_ukw+"</b> start <b class='mono'>"+best.found_pos+"</b> · true order <span class='mono'>"+best.true_order+
-    "</span> UKW <span class='mono'>"+best.true_ukw+"</span> start <span class='mono'>"+best.true_pos+"</span> · exact: <b class='"+(exact?"pass":"fail")+"'>"+best.exact+"</b> · "+
+    "</span> UKW <span class='mono'>"+best.true_ukw+"</span> start <span class='mono'>"+best.true_pos+"</span> · exact: <b class='"+(exact||equiv?"pass":"fail")+"'>"+exactTxt+"</b> · "+
     "quadgram score "+best.score+" · plaintext <b>"+best.match_pct+"%</b> · "+totalCandidates+" candidates scored"+(knownUkw?" (known UKW: 26x fewer than unknown)":"")+".</p>"+
     "<table><tr><td>True plaintext</td><td class='mono small'>"+best.plain_text.slice(0,400)+"</td></tr>"+
     "<tr><td>Decrypted</td><td class='mono small'>"+best.decrypted.slice(0,400)+"</td></tr>"+
@@ -3878,7 +3879,7 @@ $("kkTrialsBtn").onclick=async()=>{
     const p=r.trial.split(",");
     rows+="<tr><td>"+p[0]+"</td><td><b>"+p[1]+"/"+p[2]+"</b></td>"+
       "<td><div class='tbar'><div style='width:"+Math.round(100*(+p[1])/(+p[2]))+"%'></div></div></td></tr>";
-    $("kkTrialsOut").innerHTML="<table><tr><th>Ciphertext chars</th><th>Exact order+UKW+start</th><th></th></tr>"+rows+"</table>";
+    $("kkTrialsOut").innerHTML="<table><tr><th>Ciphertext chars</th><th>Exact order+UKW, equivalent start</th><th></th></tr>"+rows+"</table>";
     $("kkTrialsBar").style.width=(100*(i+1)/lengths.length)+"%";
   }
   $("kkTrialsBtn").disabled=false; $("kkAttackBtn").disabled=false; $("kkTrialsCancel").disabled=true;

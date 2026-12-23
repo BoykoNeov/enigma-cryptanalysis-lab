@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.2
+# Enigma + Cryptanalysis Lab v0.38.3
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -961,14 +961,14 @@ window/ring equivalence identical over 5,000 chars; family
 keyspace table (K nominal log10 12.10, effective trajectories
 1,853,494,656 = 6x26^6, G row 48,190,861,056 reconciling with
 v0.9, plugboard-10 factor larger than the whole nominal K
-keyspace); Swiss K ciphertext-only exhaustive order+UKW+start
-exact at 200 chars (2,741,856 candidates, rings known);
+keyspace); Swiss K ciphertext-only exhaustive order+UKW exact,
+start exact or its double-step twin (identical ciphertext), at 200 chars (2,741,856 candidates, rings known);
 reflector cost exactly x26 (105,456 candidates with UKW known,
 both exact); no-plugboard contrast at 200 chars (K 100% vs
 Wehrmacht pos-only 5.5%, hill-climb 4.0% at 200 and 4.5% at
 600 -- Wehrmacht rows identical to the G contrast at the same
 seed/length); wrong-variant control (best score -5.580, 4.5%
-match). Seeded trials: exact order+UKW+start 4/4 at 100, 200
+match). Seeded trials: exact order+UKW, equivalent start, 4/4 at 100, 200
 and 400 chars (variants alternating). Attack scope: variant
 wiring + rings known, standard stepping; rings-unknown
 effective space stated, not searched. No published K test

@@ -2346,3 +2346,25 @@ called it seed-dependent; ChaCha round-3 bias at seed 2008 is 0.0540
 338 short cycle on 46/200 keys (~23%, was ~27%); the adjustable Kryha
 demo key is now s=23, period 598; the GCM reuse main pair yields 2
 candidates (true H among them) collapsing at N=3. Version 0.38.2.
+
+## D162 -- Enigma K twin starts
+
+After the Typex finding in D161, every attack that asserts an exact
+start was checked for the same cause: stepping before the signal plus
+a stepping map that is not one-to-one. Only Enigma K standard stepping
+has it. The double step means a key one behind on the left two rotors,
+with the middle at its turnover letter, reaches the same windows after
+one keypress: 1,300 of 17,576 keys per order. The exhaustive attack
+keeps the first of two equal scores, so it returned the twin on 22 of
+400 seeded keys (5.5%), which the trials counted as failures although
+the plaintext was 100%. The test, the anchor, `attack_trials` and the
+UI now accept `enigma_k::equivalent_start`; the op reports `exact` and
+`equivalent` separately. Seed 1939 has no twin, so no figure changed.
+
+Checked and clear: Swiss Army stepping and Enigma G (odometers, all
+456,976 positions map one-to-one), Fialka (every sampled position over
+all five series has exactly one predecessor), the Kryha family (no key
+of 820 has another start that deciphers identically), Purple (steps
+after the letter, so the start enciphers the first letter). Enigma I
+and M4 Bombe paths already enumerate predecessors (`back_step`). Version
+0.38.3.

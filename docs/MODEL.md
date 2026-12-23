@@ -954,8 +954,18 @@ throttled VM (~0.72M candidates/s; chunked by order in the UI).
 **Reflector cost:** with UKW offset known the same recovery
 takes 105,456 candidates -- unknown UKW costs exactly x26, the
 settable reflector is nearly free to the attacker. Seeded
-trials (variants alternating): exact order+UKW+start 4/4 at
-100, 200 and 400 chars. Wrong-variant control (Swiss cipher
+trials (variants alternating): exact order+UKW and equivalent
+start 4/4 at 100, 200 and 400 chars. **Twin starts:** standard
+stepping double-steps the middle rotor, so 1,300 of the 17,576
+message keys per order (7.4%) have a twin one keypress takes to
+the same windows -- identical ciphertext from the first letter,
+indistinguishable to any ciphertext-only search
+(`enigma_k::equivalent_start`, as for Typex). Over 400 seeded keys
+(200 chars, order+UKW known) the search returned the exact key 376
+times and the twin 22 times. Swiss Army stepping is an odometer
+and has no twins. Enigma G (no double step), Fialka, the Kryha
+family and Purple (steps after the letter) were checked and have
+none either. Wrong-variant control (Swiss cipher
 attacked as commercial): best score -5.580, 4.5% match -- the
 rewiring, not the reflector, was the protection.
 

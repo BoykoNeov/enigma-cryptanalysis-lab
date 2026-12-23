@@ -5,11 +5,10 @@ Apply optimizations if needed."
 
 ## State
 
-- Branch `claude/nice-ramanujan-in5aym`, fixes in commit `0b35148`, based on
-  `d5e558d` (v0.37.0). Pushed, no pull request opened, not merged to `main`.
-- 299 tests pass; `enigma validate --hill` gives 237/237.
-- `index.html` was rebuilt from these sources and checked in Chromium.
-- Version is still 0.37.0. Nothing was run on Windows.
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.3 (audit fixes D159,
+  D160, seed fix D161, Enigma K twin starts D162). No pull request.
+- Checks on the last commit: full test suite, `enigma validate --hill`,
+  `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
 ## What changed
 
@@ -32,6 +31,11 @@ Reasons and superseded figures are in `docs/DECISIONS.md`, D159. In short:
 `Rng::new` no longer forces the state odd; see DECISIONS D161 for what
 the re-run exposed and how each claim was restated. Odd-seed figures in
 the docs were re-measured where the anchors print them.
+
+## Enigma K twin starts (done, v0.38.3)
+
+Every exact-start claim was checked for Typex-style twins; only Enigma K
+standard stepping had them. See DECISIONS D162.
 
 ## Not covered
 

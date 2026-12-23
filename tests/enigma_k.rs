@@ -140,7 +140,12 @@ fn attack_exact_and_reflector_cost() {
         let d = demo(1939, 200, variant, STEP_STANDARD);
         let atk = attack(&d.cipher, variant, d.daily.rings, None, None, 120);
         assert_eq!(atk.order, d.daily.order, "variant {variant}");
-        assert_eq!(atk.pos, d.msgkey, "variant {variant}");
+        assert!(
+            equivalent_start(d.daily.order, STEP_STANDARD, atk.pos, d.msgkey),
+            "variant {variant}: {:?} vs {:?}",
+            atk.pos,
+            d.msgkey
+        );
         assert_eq!(atk.ukw_offset, d.daily.ukw_offset(), "variant {variant}");
         assert_eq!(atk.plain, d.plain);
         assert_eq!(atk.candidates, 2_741_856);
@@ -156,6 +161,48 @@ fn attack_exact_and_reflector_cost() {
         assert_eq!(known.candidates * 26, atk.candidates);
         assert_eq!(known.plain, d.plain);
     }
+}
+
+/// Double-stepping gives some message keys a twin that one keypress
+/// takes to the same windows: identical ciphertext from the first
+/// letter, so the attack may return either. Seed 69 (Swiss K) has
+/// such a key.
+#[test]
+fn double_step_twin_starts() {
+    for order in orders() {
+        let mut twins = 0;
+        let mut swiss = std::collections::HashSet::new();
+        for a in 0..26u8 {
+            for b in 0..26u8 {
+                for c in 0..26u8 {
+                    let m = [a, b, c];
+                    let alt = [(a + 1) % 26, (b + 1) % 26, c];
+                    let back = [(a + 25) % 26, (b + 25) % 26, c];
+                    if equivalent_start(order, STEP_STANDARD, m, alt)
+                        || equivalent_start(order, STEP_STANDARD, m, back)
+                    {
+                        twins += 1;
+                    }
+                    let mut p = [0, a, b, c];
+                    step(&mut p, order, STEP_SWISS_ARMY);
+                    swiss.insert(p);
+                }
+            }
+        }
+        assert_eq!(twins, 1300, "order {order:?}");
+        assert_eq!(swiss.len(), 17_576, "Swiss Army stepping is one-to-one");
+    }
+    let d = demo(69, 200, 1, STEP_STANDARD);
+    let twin = [(d.msgkey[0] + 25) % 26, (d.msgkey[1] + 25) % 26, d.msgkey[2]];
+    assert!(equivalent_start(d.daily.order, STEP_STANDARD, twin, d.msgkey));
+    let alt = KSettings {
+        pos: [d.daily.pos[0], twin[0], twin[1], twin[2]],
+        ..d.daily.clone()
+    };
+    assert_eq!(encipher_k(&alt, &d.cipher).0, d.plain);
+    let atk = attack(&d.cipher, 1, d.daily.rings, None, Some(d.daily.ukw_offset()), 120);
+    assert!(equivalent_start(d.daily.order, STEP_STANDARD, atk.pos, d.msgkey));
+    assert_eq!(atk.plain, d.plain);
 }
 
 #[test]

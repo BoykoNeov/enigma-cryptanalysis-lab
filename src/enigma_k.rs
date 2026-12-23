@@ -265,6 +265,22 @@ pub fn period(order: [usize; 3], stepping: usize, start: [u8; 4]) -> u64 {
     0
 }
 
+/// Two message keys (L, M, R windows) are equivalent when one
+/// keypress takes them to the same windows. Stepping happens before
+/// the signal, so the ciphertext is identical from the first letter
+/// on and no ciphertext-only search can tell them apart. Standard
+/// stepping double-steps the middle rotor, so a key one behind on
+/// the left two rotors with the middle at its turnover letter has a
+/// twin: 1,300 of the 17,576 keys per rotor order (7.4%). Swiss
+/// Army stepping is an odometer and has none.
+pub fn equivalent_start(order: [usize; 3], stepping: usize, a: [u8; 3], b: [u8; 3]) -> bool {
+    let mut pa = [0, a[0], a[1], a[2]];
+    let mut pb = [0, b[0], b[1], b[2]];
+    step(&mut pa, order, stepping);
+    step(&mut pb, order, stepping);
+    pa == pb
+}
+
 /// Encipher one letter from `s.pos`, full signal-path trace.
 /// Does not mutate `s`; caller adopts `trace.pos_after`.
 pub fn press(s: &KSettings, input: u8) -> KTrace {
@@ -689,7 +705,7 @@ pub fn attack_trials(seed: u64, lens: &[usize], trials: usize) -> Vec<TrialRow> 
                     len.min(120),
                 );
                 if atk.order == d.daily.order
-                    && atk.pos == d.msgkey
+                    && equivalent_start(d.daily.order, STEP_STANDARD, atk.pos, d.msgkey)
                     && atk.ukw_offset == d.daily.ukw_offset()
                 {
                     exact += 1;

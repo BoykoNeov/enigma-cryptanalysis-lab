@@ -2302,9 +2302,9 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 atk.score,
                 fmt_int(atk.candidates as u128)
             ),
-            "exact order+UKW+start, 2,741,856 candidates",
+            "exact order+UKW, equivalent start, 2,741,856 candidates",
             atk.order == d.daily.order
-                && atk.pos == d.msgkey
+                && k::equivalent_start(d.daily.order, k::STEP_STANDARD, atk.pos, d.msgkey)
                 && atk.ukw_offset == d.daily.ukw_offset()
                 && atk.candidates == 2_741_856,
         );
@@ -8733,6 +8733,7 @@ pub fn call(input: &str) -> String {
                 ("true_ukw".into(), ((b'A' + d.daily.ukw_offset()) as char).to_string()),
                 ("true_pos".into(), letters(&d.msgkey)),
                 ("exact".into(), (atk.order == d.daily.order && atk.pos == d.msgkey && atk.ukw_offset == d.daily.ukw_offset()).to_string()),
+                ("equivalent".into(), (atk.order == d.daily.order && k::equivalent_start(d.daily.order, k::STEP_STANDARD, atk.pos, d.msgkey) && atk.ukw_offset == d.daily.ukw_offset()).to_string()),
                 ("score".into(), format!("{:.3}", atk.score)),
                 ("match_pct".into(), format!("{:.1}", 100.0 * matches as f64 / len.max(1) as f64)),
                 ("candidates".into(), atk.candidates.to_string()),
