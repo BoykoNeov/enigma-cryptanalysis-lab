@@ -102,6 +102,29 @@ Read line by line: `enigma_g.rs`, `enigma_k.rs`, `typex.rs`. See D167.
   `t52_attack` and `reduced_stats` unfinished because they are slow;
   `t52_attack` had passed earlier and `reduced_stats` was spot-checked.
 
+## Review queue (not yet read line by line)
+
+Each round so far: read the module, re-measure every figure the docs print
+for it (temporary `tests/zz_review_tmp.rs`, deleted afterwards), check
+seed arithmetic for wrapping, check exact-start claims for twins, then a
+DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
+Suggested order, by how much the docs claim about each:
+
+1. Japanese machines: `japanese.rs` (Red, Coral, Jade).
+2. Polish attacks: `bomba.rs`, `zygalski.rs`.
+3. Naval: `naval.rs` (M4 key sheets, Kenngruppen, short signals).
+4. Lorenz wheel-breaking: `turingery.rs`.
+5. Origins and the electronic era: `origins.rs` (Kryha, Hebern),
+   `electronic.rs` (KL-51 / RACE), `massmarket.rs` (A5/1, E0).
+6. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
+7. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
+   `poly1305.rs`, `gcm.rs`, `ccm.rs`, `aes_siv.rs`, `reduced.rs`.
+   These have published test vectors in the tests, so the review is
+   mostly the claims around them.
+8. Surfaces: the `lib.rs` op handlers for the modules above (only the
+   handlers for already reviewed machines were read), `main.rs` CLI
+   output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
+
 ## Working notes
 
 - Release builds use LTO and take over a minute. For test runs, use a separate
