@@ -159,13 +159,13 @@ pub fn step(key: &TypexKey, pos: &mut [u8; 5]) -> [bool; 5] {
     let mid_notch = key.notches[1][pos[1] as usize];
     let right_notch = key.notches[2][pos[2] as usize];
     let mut moved = [false; 5];
+    // One pawl stroke moves the middle rotor at most once, even when
+    // both notches are engaged.
     if mid_notch {
-        pos[1] = (pos[1] + 1) % 26;
         pos[0] = (pos[0] + 1) % 26;
-        moved[1] = true;
         moved[0] = true;
     }
-    if right_notch {
+    if mid_notch || right_notch {
         pos[1] = (pos[1] + 1) % 26;
         moved[1] = true;
     }

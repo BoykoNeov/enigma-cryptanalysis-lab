@@ -865,7 +865,7 @@ pub fn depth_attack(cipher: &[u8], period: usize) -> DepthResult {
         // Rank matching: cipher letters by count descending
         // onto English letters by frequency descending.
         let mut eng: Vec<usize> = (0..26).collect();
-        eng.sort_by(|&a, &b| ENGLISH_FREQ[b].partial_cmp(&ENGLISH_FREQ[a]).unwrap());
+        eng.sort_by(|&a, &b| ENGLISH_FREQ[b].total_cmp(&ENGLISH_FREQ[a]));
         let mut ciph: Vec<usize> = (0..26).collect();
         ciph.sort_by(|&a, &b| counts[b].cmp(&counts[a]).then(a.cmp(&b)));
         let mut map = [0u8; 26];

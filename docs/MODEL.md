@@ -29,7 +29,9 @@ Wirings and notch positions are the published historical values:
 Stepping happens before the signal passes. If the middle rotor is at its
 notch, middle and left step; if the right rotor is at its notch, the middle
 steps; the right rotor always steps. Both conditions are tested on the
-pre-step window, which produces the double-stepping anomaly
+pre-step window, and one keypress moves a rotor at most one position (with
+both notches engaged the middle rotor still advances once). This produces
+the double-stepping anomaly
 (ADV → AEW → BFX for I II III; asserted in tests).
 
 Signal path per keypress: key → plugboard → right → middle → left →
@@ -133,10 +135,10 @@ stepping-pattern class). During a short crib the core permutations
 depend only on the offsets, and the stepping increments depend only on
 the middle/right window positions at crib start (pos = o + ring). The
 676 (posM, posR) pairs collapse into a few dozen distinct increment
-sequences — 37/49/61/73 classes for crib lengths 12/16/20/24 (any
+sequences — 36/48/60/72 classes for crib lengths 12/16/20/24 (any
 order from I–V; asserted, members sum to 676). So a 16-letter crib
-tests 60 × 49 × 17,576 = 51,673,440 trajectory candidates, each
-representing on average 13.8 ring pairs. Per candidate the
+tests 60 × 48 × 17,576 = 50,618,880 trajectory candidates, each
+representing on average 14.1 ring pairs. Per candidate the
 diagonal-board propagation evaluates core letters through a
 precomputed middle+left+reflector conjugation table (three lookups),
 with generation-stamp partner assignments and early contradiction
@@ -158,16 +160,16 @@ Each trajectory stop is expanded over its ring pairs (back-stepping to
 message start when the crib offset is nonzero), the plugboard is
 completed from the deduced pairs, the whole message is decrypted and
 quadgram-scored; the top 24 are plugboard-climbed and ranked. Demo
-(full search, WETTERVORHERSAGE): 7 stop positions from 51,673,440
+(full search, WETTERVORHERSAGE): 6 stop positions from 50,618,880
 candidates, 311 expanded ring-pair candidates, triage #1 = I II III,
 rings ADF (true BDF; left ring is the class representative), pos PWE
 (true QWE, same class), exact plugboard, 100% plaintext, score −3.304
 vs −3.527 for the nearest ring-timing variants. Wrong-crib control
 (KEINEBESONDERENEREIGNISSE at offset 0): 0 stop positions in the full
 search. Stop counts vs crib length, full search on the demo message
-(`enigma bombe --trials`, measured): 12 chars (0 loops) → 292,097 stop
+(`enigma bombe --trials`, measured): 12 chars (0 loops) → 284,328 stop
 positions — a stop flood triage cannot rescue at that menu size;
-16 chars (0 loops) → 7; 20 chars (4 loops) → 2; 24 chars (8 loops) → 2.
+16 chars (0 loops) → 6; 20 chars (2 loops) → 2; 24 chars (4 loops) → 2.
 Menu quality, not search scope, is what keeps stops manageable. For
 the known-order scope, stop counts vs length are asserted
 non-increasing in the anchors.
@@ -1102,9 +1104,9 @@ about a specific historical machine.
 
 **Stepping statistics** (seed 1943, nested notch sets, exact
 cycle enumeration): advance frequencies left/middle/right =
-0.046/0.234/1.000 at 5 notches (period 14,196),
-0.099/0.364/1.000 at 7 (12,844), 0.154/0.462/1.000 at 9
-(period **676** -- multiple notches can collapse the cycle
+0.044/0.231/1.000 at 5 notches (period 8,788),
+0.098/0.364/1.000 at 7 (3,718), 0.173/0.500/1.000 at 9
+(period **1,352** -- multiple notches can collapse the cycle
 far below 26^3; period depends on the seeded notch sets).
 Measured 100,000-press frequencies match the cycle within
 0.01. Enigma single-notch for scale: middle ~0.10, left
@@ -1125,7 +1127,7 @@ five positions unknown): component exhaustive searches exact
 at 200 chars -- stationary pair unknown 676 candidates,
 stepping start unknown 17,576. Annealing all five positions
 (6 restarts x 12,000 iters, ~70k evals) at 600 chars:
-**4.7% plaintext**, exact 0/4 trials at 200/600/2,000 (mean
+**3.3% plaintext**, exact 0/4 trials at 200/600/2,000 (mean
 ~4-5%). The stationary pair conjugates the core permutation,
 so a partly-correct position earns no partial plaintext --
 no slope to climb, unlike the Enigma plugboard (hill-climb

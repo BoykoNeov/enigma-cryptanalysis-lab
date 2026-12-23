@@ -527,7 +527,7 @@ pub fn count12_range_model(
     }
     let mean = all.iter().map(|&c| c as f64).sum::<f64>() / all.len().max(1) as f64;
     let var = all.iter().map(|&c| (c as f64 - mean).powi(2)).sum::<f64>() / all.len().max(1) as f64;
-    excesses.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+    excesses.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mean_mask = mask_n.iter().sum::<usize>() / mask_n.len().max(1);
     Count12 {
         counts,
@@ -763,7 +763,7 @@ pub fn psi_search_range(
             });
         }
     }
-    out.sort_by(|a, b| b.bit_score.partial_cmp(&a.bit_score).unwrap());
+    out.sort_by(|a, b| b.bit_score.total_cmp(&a.bit_score));
     out
 }
 
@@ -1059,7 +1059,7 @@ pub fn depth_crib_drag(d: &DepthDemo) -> Vec<CribHit> {
             });
         }
     }
-    hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+    hits.sort_by(|a, b| b.score.total_cmp(&a.score));
     hits.truncate(12);
     hits
 }

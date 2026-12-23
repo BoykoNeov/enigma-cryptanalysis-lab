@@ -2194,3 +2194,30 @@ the no-reversed-maze caveat. Three new anchors (237 with
 --hill, 234 without), one new test plus extended
 published-series test loops (294 total). Version 0.37.0;
 checkpoint updated.
+
+## D156 -- Audit fixes: stepping, protocol robustness, hot paths
+
+Middle rotor double advance (Enigma I/M3/M4 and Typex): with
+the middle AND right notch engaged on the same keypress the
+code moved the middle rotor two positions; one pawl stroke
+moves it once (enigma_k.rs already did this). Reachable on
+Enigma I/M3/M4 only from such a start window; on Typex also
+mid-message. Supersedes the figures in D46/D47 and the Typex
+entry: stepping classes 36/48/60/72 (were 37/49/61/73),
+50,618,880 candidates, demo 6 stop positions (was 7, one was
+an impossible trajectory), Typex periods 8,788/3,718/1,352.
+Recovered demo settings are unchanged.
+
+Menu loops: each loop was listed twice (once per direction);
+trials now 0/0/2/4 loops. Hill refinement kept a worse
+plugboard when the re-climb lost to the move it started from;
+the move is now kept. All protocol ops clamp out-of-range
+chunk, wheel, count and GCM size fields instead of panicking
+(a panic kills the WASM instance). WASM request/response
+buffers grow on demand; the page wrote past the old 64 KB
+input buffer. Pasted line breaks no longer cut a text field
+short. GUI server: Host check, timeouts, full request bodies.
+
+Known, unchanged: Rng::new(seed) forces the state odd, so
+seeds 2k and 2k+1 that reach it unmixed give the same stream.
+Fixing it would change every odd-seed figure in these docs.

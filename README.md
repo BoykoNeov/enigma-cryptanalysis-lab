@@ -227,7 +227,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 
 ## Run
 
-- **Browser:** open `web/index.html` (single file, WASM embedded, offline).
+- **Browser:** open `index.html` (single file, WASM embedded, offline).
 - **Windows:** double-click `enigma-gui.exe` for the GUI, or use `enigma.exe`
   in a terminal. (Cross-compiled; not run on physical Windows yet.)
 - **From source:** `cargo build --release`, then
@@ -862,10 +862,10 @@ positions, double-stepping ADV → AEW → BFX, plugboard combinations for
 10 pairs = 150,738,274,937,250, hill-climb recovery of the seeded demo
 (100% plaintext, exact settings), the Bombe demo stop containing the
 true position (1 stop of 17,576), stepping-pattern classes for a
-16-char crib (49 classes covering 676 ring pairs), left-ring
+16-char crib (48 classes covering 676 ring pairs), left-ring
 equivalence enciphering identically, Bombe stops vs crib length
 non-increasing, full Bombe search + triage recovering the demo from
-the crib alone (7 stop positions from 51,673,440 candidates, exact
+the crib alone (6 stop positions from 50,618,880 candidates, exact
 order and middle/right rings, 100% plaintext; left ring is an exact
 equivalence class), wrong-crib full-search control finding no
 plausible triage score, female frequency per type over 26,000
@@ -962,12 +962,12 @@ vector is claimed; seeded round-trips only.
 
 Typex anchors: Enigma-compat AAAAA -> BDZGO + reciprocity/
 no-self seeded; stepping frequencies vs notch count exact
-cycle (middle advance 0.234/0.364/0.462 and left
-0.046/0.099/0.154 at 5/7/9 notches, periods 14,196/12,844/
-676 for seed 1943); keyspace nominal log10 20.14, effective
+cycle (middle advance 0.231/0.364/0.500 and left
+0.044/0.098/0.173 at 5/7/9 notches, periods 8,788/3,718/
+1,352 for seed 1943); keyspace nominal log10 20.14, effective
 15.89, daily positions 11,881,376, Enigma I 23.33;
 component exhaustive exact (676 / 17,576 candidates),
-all-positions annealing 4.7% at 600 chars asserted as
+all-positions annealing 3.3% at 600 chars asserted as
 measured limit (trials exact 0/4 at 200/600/2,000). SIGABA
 anchors: encipher/decipher round-trip exact with distinct
 modes; control odometer ONNNO at step 1 / OZYTO at step

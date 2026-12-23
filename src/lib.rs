@@ -1884,8 +1884,8 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "Bombe full search: stepping classes for 16-char crib (I II III)",
             format!("{} classes covering {} (posM,posR) pairs", classes.len(), members),
-            "49 classes, 676 pairs",
-            classes.len() == 49 && members == 676,
+            "48 classes, 676 pairs",
+            classes.len() == 48 && members == 676,
         );
         // Left-ring equivalence: shifting left ring + left window by the
         // same amount enciphers identically forever.
@@ -3481,7 +3481,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         let cper = og::shift_coincidence(&ad.cipher, ad.period as usize);
         let c442 = og::shift_coincidence(&ad.cipher, 442);
         let mut ranked = og::kryha_adj_period_scan(&ad.cipher);
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
         push(
             "Kryha adjustable period leak (scan recovers s)",
             format!(
@@ -5557,7 +5557,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 && best.settings.rings[1] == bset.rings[1]
                 && best.settings.rings[2] == bset.rings[2]
                 && pct >= 99.5
-                && r.candidates == 60 * 49 * 17576,
+                && r.candidates == 60 * 48 * 17576,
         );
         // Wrong-crib negative control, same search scope.
         let wrong = clean_text("KEINEBESONDERENE");
@@ -5747,7 +5747,7 @@ pub fn call(input: &str) -> String {
             let offset: usize = get("offset").parse().unwrap_or(0);
             let s = settings_from_fields(&m);
             let left: i32 = get("left").parse().unwrap_or(-1);
-            let range = if left < 0 {
+            let range = if !(0..26).contains(&left) {
                 0..26
             } else {
                 (left as u8)..(left as u8 + 1)
@@ -6031,7 +6031,7 @@ pub fn call(input: &str) -> String {
             ])
         }
         "cillies" => {
-            let n: usize = get("n").parse().unwrap_or(1000);
+            let n: usize = get("n").parse().unwrap_or(1000).clamp(1, 100_000);
             let seed: u64 = get("seed").parse().unwrap_or(3);
             let lazy_pool = [
                 "AAA", "QWE", "ABC", "XYZ", "ASD", "WER", "RTZ", "HIT", "MAX", "OTTO", "LIS",
@@ -6207,7 +6207,7 @@ pub fn call(input: &str) -> String {
         "zy_day" => {
             let seed: u64 = get("seed").parse().unwrap_or(1938);
             let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
-            let n: usize = get("n").parse().unwrap_or(140);
+            let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
             let challenge = get("challenge") == "1";
@@ -6319,7 +6319,7 @@ pub fn call(input: &str) -> String {
         "zy_stack" => {
             let seed: u64 = get("seed").parse().unwrap_or(1938);
             let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
-            let n: usize = get("n").parse().unwrap_or(140);
+            let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
             let s = settings_from_fields(&m);
@@ -6385,7 +6385,7 @@ pub fn call(input: &str) -> String {
             }
             let seed: u64 = get("seed").parse().unwrap_or(1938);
             let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
-            let n: usize = get("n").parse().unwrap_or(140);
+            let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
             let s = settings_from_fields(&m);
@@ -6450,7 +6450,7 @@ pub fn call(input: &str) -> String {
         }
         "zy_check" => {
             let seed: u64 = get("seed").parse().unwrap_or(1938);
-            let n: usize = get("n").parse().unwrap_or(140);
+            let n: usize = get("n").parse().unwrap_or(140).clamp(1, 2000);
             let pool: u32 = get("pool").parse().unwrap_or(0);
             let s = settings_from_fields(&m);
             let day = generate_day(&t, seed, ERA_SHEETS, n, false, pool);
@@ -6476,7 +6476,7 @@ pub fn call(input: &str) -> String {
         "bomba_day" => {
             let seed: u64 = get("seed").parse().unwrap_or(BOMBA_DEMO_SEED);
             let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
-            let n: usize = get("n").parse().unwrap_or(BOMBA_DEMO_MESSAGES);
+            let n: usize = get("n").parse().unwrap_or(BOMBA_DEMO_MESSAGES).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
             let reveal = get("reveal") != "0";
@@ -6558,7 +6558,7 @@ pub fn call(input: &str) -> String {
         "bomba_sweep" | "bomba_solve" => {
             let seed: u64 = get("seed").parse().unwrap_or(BOMBA_DEMO_SEED);
             let era: u32 = get("era").parse().unwrap_or(ERA_SHEETS);
-            let n: usize = get("n").parse().unwrap_or(BOMBA_DEMO_MESSAGES);
+            let n: usize = get("n").parse().unwrap_or(BOMBA_DEMO_MESSAGES).clamp(1, 2000);
             let lazy = get("lazy") == "1";
             let pool: u32 = get("pool").parse().unwrap_or(0);
             let reveal = get("reveal") != "0";
@@ -6967,7 +6967,7 @@ pub fn call(input: &str) -> String {
             let hits = depth_crib_drag(&d);
             let periods = key_period_scan(&d.key, 0, 90);
             let mut lag_sorted = periods.clone();
-            lag_sorted.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            lag_sorted.sort_by(|a, b| b.1.total_cmp(&a.1));
             let mut lines = vec![
                 format!("starts={}", starts_string(&d.settings)),
                 format!("len={}", d.plain1.len()),
@@ -7003,15 +7003,15 @@ pub fn call(input: &str) -> String {
             let seed: u64 = get("seed").parse().unwrap_or(1943);
             let len: usize = get("len").parse().unwrap_or(4000).clamp(100, 12000);
             let model = LorenzModel::parse(&get("model"));
-            let a0: usize = get("a0").parse().unwrap_or(0);
-            let a1: usize = get("a1").parse().unwrap_or(CHI_SIZES[0]);
+            let a1: usize = get("a1").parse().unwrap_or(CHI_SIZES[0]).min(CHI_SIZES[0]);
+            let a0: usize = get("a0").parse().unwrap_or(0).min(a1);
             let d = lorenz_demo(seed, model, false, len);
             let c = count12_range_model(&d.pins, model, &d.cipher, a0, a1);
             let mut lines = vec![
                 format!("n_deltas={}", c.n_deltas),
                 format!("true_chi1={}", d.settings.chi_start[0]),
                 format!("true_chi2={}", d.settings.chi_start[1]),
-                format!("ops={}", (a1.min(CHI_SIZES[0]) - a0) * CHI_SIZES[1] * c.n_deltas),
+                format!("ops={}", (a1 - a0) * CHI_SIZES[1] * c.n_deltas),
             ];
             for (i, row) in c.counts.iter().enumerate() {
                 lines.push(format!(
@@ -7028,8 +7028,8 @@ pub fn call(input: &str) -> String {
             let model = LorenzModel::parse(&get("model"));
             let d = lorenz_demo(seed, model, false, len);
             let mut chi_start = [0usize; 5];
-            chi_start[0] = get("chi1").parse().unwrap_or(0);
-            chi_start[1] = get("chi2").parse().unwrap_or(0);
+            chi_start[0] = get("chi1").parse().unwrap_or(0) % CHI_SIZES[0];
+            chi_start[1] = get("chi2").parse().unwrap_or(0) % CHI_SIZES[1];
             let mut lines = Vec::new();
             for j in 2..5 {
                 let counts = count_single_chi_model(&d.pins, model, chi_start[1], &d.cipher, j);
@@ -7076,7 +7076,7 @@ pub fn call(input: &str) -> String {
                 .collect();
             let mut chi_start = [0usize; 5];
             for (i, v) in chi_parts.iter().take(5).enumerate() {
-                chi_start[i] = *v;
+                chi_start[i] = *v % CHI_SIZES[i];
             }
             let chi = chi_stream(&d.pins, chi_start, d.cipher.len());
             let dechi: Vec<u8> = d.cipher.iter().zip(chi.iter()).map(|(a, b)| a ^ b).collect();
@@ -7110,10 +7110,11 @@ pub fn call(input: &str) -> String {
             let chi_v = parse_list(get("chi_start"), 5);
             let mu_v = parse_list(get("mu_start"), 2);
             let psi_v = parse_list(get("psi_start"), 5);
-            let chi_start = [chi_v[0], chi_v[1], chi_v[2], chi_v[3], chi_v[4]];
+            // Wheel starts are positions on each wheel: reduce modulo its size.
+            let chi_start: [usize; 5] = std::array::from_fn(|i| chi_v[i] % CHI_SIZES[i]);
             let cand = PsiCandidate {
-                mu_start: [mu_v[0], mu_v[1]],
-                psi_start: [psi_v[0], psi_v[1], psi_v[2], psi_v[3], psi_v[4]],
+                mu_start: std::array::from_fn(|i| mu_v[i] % MU_SIZES[i]),
+                psi_start: std::array::from_fn(|i| psi_v[i] % PSI_SIZES[i]),
                 bit_score: 0.0,
             };
             let chi = chi_stream(&d.pins, chi_start, d.cipher.len());
@@ -9520,7 +9521,7 @@ pub fn call(input: &str) -> String {
                 lines.push(format!("survey_hist={},{}", i * 4, format!("{h:.4}")));
             }
             let mut ranked = og::kryha_adj_period_scan(&d.cipher);
-            ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
             for (s, c) in ranked.iter().take(6) {
                 lines.push(format!("scan={},{},{:.4}", s, 26 * s, c));
             }
@@ -10298,7 +10299,8 @@ pub fn call(input: &str) -> String {
                     ("agreement".into(), format!("{:.4}", matches as f64 / nbits as f64)),
                 ])
             } else {
-                let cell = chunk - 100;
+                // Out-of-range chunks clamp to the nearest valid cell.
+                let cell = chunk.saturating_sub(100).min(49);
                 let lengths = [70usize, 100, 140, 200, 300];
                 let li = (cell / 10).min(4);
                 let trial = (cell % 10) as u64;
@@ -10618,10 +10620,10 @@ pub fn call(input: &str) -> String {
                 ])
             } else {
                 let per = 1u32 << 15;
-                let lo = (chunk as u32 - 100) * per;
+                let lo = (chunk.clamp(100, 115) as u32 - 100) * per;
                 let r = mm::a52_guess_r1_chunk(seed, lo, lo + per, 114);
                 out_fields(vec![
-                    ("chunk_label".into(), format!("R1 range {}/16", chunk - 99)),
+                    ("chunk_label".into(), format!("R1 range {}/16", chunk.clamp(100, 115) - 99)),
                     ("candidates".into(), r.candidates.to_string()),
                     (
                         "survivors".into(),
@@ -10709,10 +10711,10 @@ pub fn call(input: &str) -> String {
                 ])
             } else {
                 let per = 1u64 << 10;
-                let lo = (chunk as u64 - 100) * per;
+                let lo = (chunk.clamp(100, 115) as u64 - 100) * per;
                 let r = mm::comp128_kc_enum_chunk(seed, 14, lo, lo + per);
                 out_fields(vec![
-                    ("chunk_label".into(), format!("Kc range {}/16", chunk - 99)),
+                    ("chunk_label".into(), format!("Kc range {}/16", chunk.clamp(100, 115) - 99)),
                     ("candidates".into(), r.candidates.to_string()),
                     (
                         "survivors".into(),
@@ -12099,7 +12101,7 @@ pub fn call(input: &str) -> String {
                     ("bias_counts".into(), counts.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
                 ])
             } else {
-                let idx = (chunk - 200).min(8);
+                let idx = chunk.saturating_sub(200).min(8);
                 let family = ["chacha", "salsa", "xchacha"][idx / 3];
                 let rounds = rd::VARIANTS[idx % 3];
                 let spot = rd::bm_spot_check(seed, family, rounds);
@@ -12275,8 +12277,9 @@ pub fn call(input: &str) -> String {
             let text = if text.is_empty() {
                 "HELLO GCM THIS MESSAGE USES A FRESH NONCE".to_string()
             } else { text };
-            let nonce_bits: usize = get("nonce_bits").parse().unwrap_or(96);
-            let tag_bits: usize = get("tag_bits").parse().unwrap_or(128);
+            // Whole bytes only; GCM tags are 8..=128 bits (SP 800-38D).
+            let nonce_bits: usize = get("nonce_bits").parse().unwrap_or(96).clamp(8, 1024) / 8 * 8;
+            let tag_bits: usize = get("tag_bits").parse().unwrap_or(128).clamp(8, 128) / 8 * 8;
             let d = gm::demo_iv(seed, &text, nonce_bits, tag_bits);
             let mut lines = vec![
                 format!("key={}", aes_siv::hex(&d.key)),

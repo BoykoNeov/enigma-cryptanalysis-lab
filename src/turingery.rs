@@ -101,7 +101,7 @@ fn chi_delta_vote(key: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<f64>>) {
         // breaks it, flip the least confident delta pin.
         if delta.iter().sum::<u8>() % 2 == 1 {
             let r = (0..s)
-                .min_by(|&a, &b| conf[a].partial_cmp(&conf[b]).unwrap())
+                .min_by(|&a, &b| conf[a].total_cmp(&conf[b]))
                 .unwrap();
             delta[r] ^= 1;
         }

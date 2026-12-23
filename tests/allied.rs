@@ -234,3 +234,14 @@ fn sigaba_annealing_measured_limit_both_scopes() {
     let a_unknown = sg::attack_anneal(&d.wiring, &d.key, d.start, &d.cipher, true, 1942, 4, 4_000);
     assert!(sg::match_pct(&a_unknown.plain, &d.plain) < 25.0);
 }
+
+#[test]
+fn typex_middle_rotor_steps_at_most_once_per_letter() {
+    // All notches engaged: middle and right still move one position.
+    let mut key = tx::generate_key(1943, 9);
+    key.notches = [[true; 26]; 3];
+    let mut pos = [0u8; 5];
+    let moved = tx::step(&key, &mut pos);
+    assert_eq!(pos, [1, 1, 1, 0, 0]);
+    assert_eq!(moved, [true, true, true, false, false]);
+}

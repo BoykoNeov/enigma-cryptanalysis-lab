@@ -4,10 +4,16 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::time::Duration;
 
 const UI: &str = include_str!("../ui.html");
+/// Largest request accepted (headers + body).
+const MAX_REQUEST: usize = 16 << 20;
 
-fn handle(mut stream: std::net::TcpStream) {
+fn handle(mut stream: std::net::TcpStream, port: u16) {
+    // A stalled or half-open client must not pin a thread forever.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut buf = vec![0u8; 262144];
     let mut total = 0usize;
     // Read headers, then body per Content-Length.
@@ -36,29 +42,48 @@ fn handle(mut stream: std::net::TcpStream) {
                         break;
                     }
                 }
-                if total >= buf.len() {
-                    break;
+                if total == buf.len() {
+                    // Never answer a silently truncated request.
+                    if total >= MAX_REQUEST {
+                        return;
+                    }
+                    buf.resize(total * 2, 0);
                 }
             }
             Err(_) => return,
         }
     }
-    let req = String::from_utf8_lossy(&buf[..total]).to_string();
-    let path = req
+    let Some(he) = header_end else {
+        return;
+    };
+    let head = String::from_utf8_lossy(&buf[..he]).to_string();
+    let path = head
         .lines()
         .next()
         .and_then(|l| l.split_whitespace().nth(1))
         .unwrap_or("/")
         .to_string();
-    let (content_type, body) = if path == "/api" {
-        let body_text = req.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-        ("text/plain; charset=utf-8", enigma::call(&body_text))
+    // DNS-rebinding guard: only answer requests addressed to this local
+    // server, so a web page cannot drive the API through a hostile name.
+    let host_ok = head
+        .lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim().eq_ignore_ascii_case("host").then(|| v.trim().to_ascii_lowercase())
+        })
+        .is_some_and(|h| h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}"));
+    let (status, content_type, body) = if !host_ok {
+        ("403 Forbidden", "text/plain", "forbidden".to_string())
+    } else if path == "/api" {
+        // The body is everything after the header terminator (it may itself
+        // contain blank lines, so do not split on them).
+        let body_text = String::from_utf8_lossy(&buf[he..total]).to_string();
+        ("200 OK", "text/plain; charset=utf-8", enigma::call(&body_text))
     } else if path == "/" || path.starts_with("/index") {
-        ("text/html; charset=utf-8", UI.to_string())
+        ("200 OK", "text/html; charset=utf-8", UI.to_string())
     } else {
-        ("text/plain", "not found".to_string())
+        ("404 Not Found", "text/plain", "not found".to_string())
     };
-    let status = if body == "not found" { "404 Not Found" } else { "200 OK" };
     let resp = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
         body.len(),
@@ -92,7 +117,7 @@ fn main() {
         }
     }
     let mut listener = None;
-    for p in port..port + 30 {
+    for p in port..=port.saturating_add(29) {
         if let Ok(l) = TcpListener::bind(("127.0.0.1", p)) {
             port = p;
             listener = Some(l);
@@ -106,9 +131,7 @@ fn main() {
     if !no_open {
         open_browser(&url);
     }
-    for stream in listener.incoming() {
-        if let Ok(s) = stream {
-            std::thread::spawn(move || handle(s));
-        }
+    for s in listener.incoming().flatten() {
+        std::thread::spawn(move || handle(s, port));
     }
 }

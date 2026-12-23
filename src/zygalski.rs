@@ -1007,7 +1007,7 @@ pub fn finish_candidates(
             .fold(f64::MIN, f64::max);
         ranked.push((quick, rings, starts));
     }
-    ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
     ranked.truncate(6);
     for (_quick, rings, starts) in ranked {
         for start in starts {
@@ -1155,7 +1155,7 @@ pub fn solve_day(t: &Tables, public: &PublicDay, pool: u32) -> SolveReport {
     let best = per_order
         .iter()
         .filter_map(|o| o.best.clone())
-        .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap());
+        .max_by(|a, b| a.score.total_cmp(&b.score));
     let solved = best
         .as_ref()
         .map(|b| b.score > SCORE_THRESHOLD)

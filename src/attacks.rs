@@ -60,6 +60,10 @@ pub fn screen_order(
         ..Default::default()
     };
     let mut best: Vec<Candidate> = Vec::new();
+    if ct.len() < 2 || keep == 0 {
+        // IoC is undefined below two letters (0/0); nothing to rank.
+        return best;
+    }
     let n = ct.len() as f64;
     for p0 in 0..26u8 {
         for p1 in 0..26u8 {
@@ -94,7 +98,7 @@ pub fn screen_order(
                         (na as f64 / n) * conds[a]
                     })
                     .sum();
-                conds.sort_by(|a, b| b.partial_cmp(a).unwrap());
+                conds.sort_by(|a, b| b.total_cmp(a));
                 let cond: f64 = weighted + conds[..6].iter().sum::<f64>() / 26.0;
                 let ioc: f64 = ycnt
                     .iter()
@@ -112,7 +116,7 @@ pub fn screen_order(
                     best.push(cand);
                 } else if let Some(min) = best
                     .iter_mut()
-                    .min_by(|a, b| a.cond_ioc.partial_cmp(&b.cond_ioc).unwrap())
+                    .min_by(|a, b| a.cond_ioc.total_cmp(&b.cond_ioc))
                 {
                     if cand.cond_ioc > min.cond_ioc {
                         *min = cand;
@@ -121,7 +125,7 @@ pub fn screen_order(
             }
         }
     }
-    best.sort_by(|a, b| b.cond_ioc.partial_cmp(&a.cond_ioc).unwrap());
+    best.sort_by(|a, b| b.cond_ioc.total_cmp(&a.cond_ioc));
     best
 }
 
@@ -142,10 +146,19 @@ pub fn core_perms(t: &Tables, s: &Settings, len: usize) -> Vec<[u8; 26]> {
 }
 
 pub fn decrypt_with_plug(core: &[[u8; 26]], ct: &[u8], plug: &[u8; 26]) -> Vec<u8> {
-    ct.iter()
-        .enumerate()
-        .map(|(i, &c)| plug[core[i][plug[c as usize] as usize] as usize])
-        .collect()
+    let mut out = Vec::with_capacity(ct.len());
+    decrypt_into(core, ct, plug, &mut out);
+    out
+}
+
+/// `decrypt_with_plug` into a reused buffer (climbs call it per swap).
+fn decrypt_into(core: &[[u8; 26]], ct: &[u8], plug: &[u8; 26], out: &mut Vec<u8>) {
+    out.clear();
+    out.extend(
+        ct.iter()
+            .zip(core)
+            .map(|(&c, perm)| plug[perm[plug[c as usize] as usize] as usize]),
+    );
 }
 
 pub(crate) fn swap_partners(plug: &mut [u8; 26], a: usize, b: usize) {
@@ -197,7 +210,9 @@ fn climb_with(
     mut plug: [u8; 26],
     fitness: fn(&[u8]) -> f64,
 ) -> [u8; 26] {
-    let mut best = fitness(&decrypt_with_plug(core, ct, &plug));
+    let mut buf = Vec::with_capacity(ct.len());
+    decrypt_into(core, ct, &plug, &mut buf);
+    let mut best = fitness(&buf);
     for _round in 0..40 {
         let mut improved = false;
         for a in 0..26 {
@@ -207,7 +222,8 @@ fn climb_with(
                 if trial == plug {
                     continue;
                 }
-                let sc = fitness(&decrypt_with_plug(core, ct, &trial));
+                decrypt_into(core, ct, &trial, &mut buf);
+                let sc = fitness(&buf);
                 if sc > best + 1e-9 {
                     plug = trial;
                     best = sc;
@@ -292,17 +308,16 @@ pub fn refine_candidate(t: &Tables, ct: &[u8], cand: &Candidate, reflector: usiz
             Some(trial) => {
                 s = trial;
                 let (plug, sc, p) = plugboard_climb(t, ct, &s);
-                s.plug = plug;
-                if sc > score + 1e-9 {
+                if sc > best_move_score {
+                    s.plug = plug;
                     score = sc;
                     plain = p;
                 } else {
-                    // Move looked good with old plugboard but climb did not
-                    // beat the incumbent; keep incumbent settings text.
-                    let (p, _) = encipher(t, &s, ct);
-                    plain = p;
-                    score = quadgram_score(&plain);
-                    break;
+                    // The climb restarts on unigrams and can end below the
+                    // move it started from: keep the move with the old
+                    // plugboard, which already beat the incumbent.
+                    plain = encipher(t, &s, ct).0;
+                    score = best_move_score;
                 }
             }
         }
@@ -336,13 +351,13 @@ pub fn hill_attack(
     for &order in orders {
         cands.extend(screen_order(t, ct, order, reflector, rings, keep));
     }
-    cands.sort_by(|a, b| b.cond_ioc.partial_cmp(&a.cond_ioc).unwrap());
+    cands.sort_by(|a, b| b.cond_ioc.total_cmp(&a.cond_ioc));
     cands.truncate(refine);
     let mut results: Vec<HillResult> = cands
         .iter()
         .map(|c| refine_candidate(t, ct, c, reflector))
         .collect();
-    results.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+    results.sort_by(|a, b| b.score.total_cmp(&a.score));
     results
 }
 
@@ -391,8 +406,10 @@ pub fn menu_loops(edges: &[MenuEdge], max: usize) -> Vec<String> {
             if nb == start && path.len() >= 3 {
                 let mut cyc = path.clone();
                 cyc.push(start);
-                // Canonical form to dedupe rotations/reversals crudely.
-                if !loops.contains(&cyc) {
+                // Every cycle starts at its smallest letter, so only the
+                // reversed walk (same loop, other direction) can repeat.
+                let rev: Vec<u8> = cyc.iter().rev().copied().collect();
+                if !loops.contains(&cyc) && !loops.contains(&rev) {
                     loops.push(cyc);
                 }
             } else if nb > start && !path.contains(&nb) && path.len() < 10 {
@@ -612,9 +629,9 @@ pub fn bombe_run_ex(
 // offsets, and the stepping increments depend only on the middle/right
 // window positions at crib start (pos = o + ring). The 676 (posM, posR)
 // pairs collapse into a few dozen distinct increment sequences
-// ("classes"; 49 for a 16-letter crib, any order from I-V). So the
-// search tests 60 x 49 x 17,576 = 51,673,440 trajectory candidates for
-// a 16-letter crib, each representing on average 676/49 = 13.8 ring
+// ("classes"; 48 for a 16-letter crib, any order from I-V). So the
+// search tests 60 x 48 x 17,576 = 50,618,880 trajectory candidates for
+// a 16-letter crib, each representing on average 676/48 = 14.1 ring
 // pairs, which triage expands and distinguishes by decrypting the
 // whole message (ring pairs in one class differ in notch timing
 // outside the crib). The left ring is exactly unidentifiable: shifting
@@ -950,7 +967,7 @@ fn bombe_full_search_inner(
 fn step_predecessors(rotors: [usize; 3], pos: [u8; 3]) -> Vec<[u8; 3]> {
     let mut out = Vec::new();
     for dl in 0..2u8 {
-        for dm in 0..3u8 {
+        for dm in 0..2u8 {
             let cand = [
                 (pos[0] + 26 - dl) % 26,
                 (pos[1] + 26 - dm) % 26,
@@ -1052,7 +1069,7 @@ pub fn bombe_triage(
             }
         }
     }
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     scored.truncate(climb_top.max(1));
     let mut results: Vec<TriageResult> = scored
         .into_iter()
@@ -1068,7 +1085,7 @@ pub fn bombe_triage(
             }
         })
         .collect();
-    results.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+    results.sort_by(|a, b| b.score.total_cmp(&a.score));
     (results, expanded)
 }
 

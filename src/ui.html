@@ -228,7 +228,7 @@ input[type=range]{accent-color:var(--accent)}
 
 <section class="tab" id="tab-bombe"><div class="card">
 <h2>Bombe-style crib attack</h2>
-<p>Guess a stereotyped phrase, drag it along the ciphertext rejecting offsets where a letter would encipher to itself, build the menu, then test positions for plugboard contradictions (diagonal-board logic). Three scopes: one order with rings given (the historical Bombe run), all 60 orders with rings given, or <b>full search</b> &mdash; order, rings and start all unknown, only the crib and reflector B assumed. Full search tests 60 orders &times; stepping-pattern classes (49 for a 16-letter crib) &times; 17,576 offsets instead of the naive 60 &times; 676 &times; 17,576 = 712,882,560, because ring pairs that step identically during the crib are one trajectory; the checking-machine triage then expands each stop over its ring pairs, completes the plugboard, decrypts and ranks by quadgram score. The left ring is an exact equivalence class (shifting it with the left window changes nothing, ever), reported with A as representative; middle/right rings are recovered exactly. Historically a Bombe run over one order took roughly 15&ndash;20 minutes (approximate) and rings came from other evidence &mdash; covering 60 orders &times; ring evidence is why Bletchley needed many Bombes and good menus. Watch the measured rate below.</p>
+<p>Guess a stereotyped phrase, drag it along the ciphertext rejecting offsets where a letter would encipher to itself, build the menu, then test positions for plugboard contradictions (diagonal-board logic). Three scopes: one order with rings given (the historical Bombe run), all 60 orders with rings given, or <b>full search</b> &mdash; order, rings and start all unknown, only the crib and reflector B assumed. Full search tests 60 orders &times; stepping-pattern classes (48 for a 16-letter crib) &times; 17,576 offsets instead of the naive 60 &times; 676 &times; 17,576 = 712,882,560, because ring pairs that step identically during the crib are one trajectory; the checking-machine triage then expands each stop over its ring pairs, completes the plugboard, decrypts and ranks by quadgram score. The left ring is an exact equivalence class (shifting it with the left window changes nothing, ever), reported with A as representative; middle/right rings are recovered exactly. Historically a Bombe run over one order took roughly 15&ndash;20 minutes (approximate) and rings came from other evidence &mdash; covering 60 orders &times; ring evidence is why Bletchley needed many Bombes and good menus. Watch the measured rate below.</p>
 <label>Ciphertext</label><textarea id="bombeCt"></textarea>
 <div class="row">
 <div><label>Crib</label><input id="bombeCrib" value="WETTERVORHERSAGE" size="22"></div>
@@ -1628,10 +1628,13 @@ function parseOut(text){
   return out;
 }
 async function core(fields){
-  const input=Object.entries(fields).map(([k,v])=>k+"="+v).join("\n");
+  // One field per line: a pasted multi-line text must stay in its field.
+  const input=Object.entries(fields).map(([k,v])=>k+"="+String(v).replace(/[\r\n]+/g," ")).join("\n");
   if(wasm){
     const enc=new TextEncoder().encode(input);
-    new Uint8Array(wasm.memory.buffer,wasm.enigma_in_ptr(),enc.length).set(enc);
+    // Reserve first (it may grow memory), then take a fresh buffer view.
+    const ptr=wasm.enigma_in_reserve(enc.length);
+    new Uint8Array(wasm.memory.buffer,ptr,enc.length).set(enc);
     const n=wasm.enigma_call(enc.length);
     const bytes=new Uint8Array(wasm.memory.buffer,wasm.enigma_out_ptr(),n);
     return parseOut(new TextDecoder().decode(bytes));

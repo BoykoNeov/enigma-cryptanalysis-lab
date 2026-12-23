@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn usage() {
     println!(
-        "enigma -- Enigma + cryptanalysis lab v0.33.0\n\n\
+        "enigma -- Enigma + cryptanalysis lab v{}\n\n\
          USAGE:\n  enigma validate [--hill]          validation anchors\n  \
          enigma enc [settings] TEXT        encipher (= decipher)\n  \
          enigma trace [settings] LETTER    signal-path trace for one keypress\n  \
@@ -258,7 +258,8 @@ fn usage() {
          SETTINGS FLAGS: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA\n  \
          --pos AAA --plug AB,CD,EF --greek Beta,A,A\n\
          Defaults: I II III, reflector B, rings AAA, pos AAA, no plugboard.\n\
-         With no --ct, hill/bombe run their seeded demos."
+         With no --ct, hill/bombe run their seeded demos.",
+        env!("CARGO_PKG_VERSION")
     );
 }
 
@@ -1187,7 +1188,7 @@ fn main() {
                     }
                     let periods = key_period_scan(&d.key, 0, 90);
                     let mut sorted = periods.clone();
-                    sorted.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+                    sorted.sort_by(|a, b| b.1.total_cmp(&a.1));
                     println!(
                         "keystream delta period scan top (chi-square-like): {} (period 41 = chi1: {:.0}) ({:.2}s)",
                         sorted
@@ -2769,7 +2770,7 @@ fn main() {
                             og::shift_coincidence(&d.cipher, 26));
                         let scan = og::kryha_adj_period_scan(&d.cipher);
                         let mut ranked = scan.clone();
-                        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+                        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
                         println!("coincidence scan top candidate periods (26*s): {}",
                             ranked.iter().take(5).map(|(s, c)| format!("s={} p={} {:.4}", s, 26 * s, c)).collect::<Vec<_>>().join(", "));
                         println!("origins contrast (period / nominal keyspace log10 / measured attack):");

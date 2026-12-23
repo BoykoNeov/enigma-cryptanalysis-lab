@@ -572,14 +572,14 @@ fn set_score(
     for (k, &i) in idx.iter().enumerate() {
         logp[k] = (ENGLISH_FREQ[i] / 100.0 / p_s).ln();
     }
-    logp.sort_by(|x, y| y.partial_cmp(x).unwrap());
+    logp.sort_by(|x, y| y.total_cmp(x));
     let mut ll_a = den * p_s.ln() + (n as f64 - den) * (1.0 - p_s).ln();
     for r in 0..POSITIONS {
         let mut c = [0f64; 6];
         for (k, &i) in idx.iter().enumerate() {
             c[k] = cnt[r][i] as f64;
         }
-        c.sort_by(|x, y| y.partial_cmp(x).unwrap());
+        c.sort_by(|x, y| y.total_cmp(x));
         for k in 0..6 {
             ll_a += c[k] * logp[k];
         }
@@ -620,7 +620,7 @@ pub fn identify_sixes_top(cipher: &[u8], k: usize) -> Vec<(Vec<u8>, f64)> {
         let score = set_score(&cnt, &tot, n, &idx);
         if top.len() < k || score > top.last().map(|t| t.0).unwrap_or(f64::MIN) {
             top.push((score, idx.map(|i| i as u8)));
-            top.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap());
+            top.sort_by(|x, y| y.0.total_cmp(&x.0));
             top.truncate(k);
         }
     });

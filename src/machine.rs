@@ -167,14 +167,15 @@ pub fn group5(s: &str) -> String {
 /// Double-stepping: if the middle rotor is at its notch, middle and left
 /// step; if the right rotor is at its notch, the middle steps; the right
 /// rotor always steps. Both conditions are tested on the pre-step window.
+/// Each pawl stroke moves a rotor at most one position, so with both
+/// notches engaged the middle rotor still advances exactly once.
 pub fn step(rotors: [usize; 3], pos: &mut [u8; 3]) {
     let mid_notch = ROTOR_NOTCHES[rotors[1]].contains(&pos[1]);
     let right_notch = ROTOR_NOTCHES[rotors[2]].contains(&pos[2]);
     if mid_notch {
-        pos[1] = (pos[1] + 1) % 26;
         pos[0] = (pos[0] + 1) % 26;
     }
-    if right_notch {
+    if mid_notch || right_notch {
         pos[1] = (pos[1] + 1) % 26;
     }
     pos[2] = (pos[2] + 1) % 26;
@@ -260,14 +261,16 @@ pub fn press(t: &Tables, s: &Settings, input: u8) -> Trace {
 
 /// Encipher (== decipher) a whole text starting at s.pos.
 pub fn encipher(t: &Tables, s: &Settings, text: &[u8]) -> (Vec<u8>, [u8; 3]) {
-    let mut cur = s.clone();
-    let mut out = Vec::with_capacity(text.len());
-    for &ch in text {
-        let tr = press(t, &cur, ch);
-        cur.pos = tr.pos_after;
-        out.push(tr.output);
-    }
-    (out, cur.pos)
+    // Hot path of every search: same signal path as `press`, no trace.
+    let mut pos = s.pos;
+    let out = text
+        .iter()
+        .map(|&ch| {
+            step(s.rotors, &mut pos);
+            s.plug[core_letter(t, s, pos, s.plug[ch as usize]) as usize]
+        })
+        .collect();
+    (out, pos)
 }
 
 /// Number of ways to choose `k` disjoint plugboard pairs from 26 letters:

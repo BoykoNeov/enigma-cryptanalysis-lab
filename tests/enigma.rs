@@ -165,7 +165,7 @@ fn step_classes_cover_all_ring_pairs() {
         let members: usize = classes.iter().map(|c| c.members.len()).sum();
         assert_eq!(members, 676, "len {len}");
     }
-    assert_eq!(step_classes([0, 1, 2], 16).len(), 49);
+    assert_eq!(step_classes([0, 1, 2], 16).len(), 48);
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn full_search_one_order_recovers_via_triage() {
     let t = Tables::new();
     let (s, plain, cipher, crib) = bombe_demo(&t);
     let r = bombe_full_search(&t, &cipher, &crib, 0, 0, &[s.rotors]);
-    assert_eq!(r.candidates, 49 * 17576);
+    assert_eq!(r.candidates, 48 * 17576);
     assert!(r.stop_positions >= 1);
     let (results, expanded) = bombe_triage(&t, &cipher, crib.len(), 0, 0, &r.stops, 24);
     assert!(expanded >= r.stops.len());
@@ -209,5 +209,62 @@ fn back_step_inverts_stepping() {
             }
             assert_eq!(pos, [16, 22, 4]);
         }
+    }
+}
+
+#[test]
+fn both_notches_engaged_step_middle_rotor_once() {
+    // Middle II at E and right III at V: both pawls engage the middle
+    // rotor, which still moves a single position.
+    let mut pos = [0u8, 4, 21];
+    step([0, 1, 2], &mut pos);
+    assert_eq!(pos, [1, 5, 22]);
+}
+
+#[test]
+fn encipher_matches_traced_presses() {
+    let t = Tables::new();
+    let s = Settings {
+        rotors: [5, 6, 7],
+        greek: Some((8, 3, 7)),
+        reflector: 2,
+        rings: [1, 2, 3],
+        pos: [24, 12, 11],
+        plug: plug_from_pairs(&[(0, 5), (2, 9), (13, 25)]),
+    };
+    let text: Vec<u8> = (0..2000).map(|i| (i * 7 % 26) as u8).collect();
+    let mut cur = s.clone();
+    let traced: Vec<u8> = text
+        .iter()
+        .map(|&c| {
+            let tr = press(&t, &cur, c);
+            cur.pos = tr.pos_after;
+            tr.output
+        })
+        .collect();
+    assert_eq!(encipher(&t, &s, &text), (traced, cur.pos));
+}
+
+#[test]
+fn menu_loops_lists_each_loop_once() {
+    // A-B, B-C, C-A is one loop, whichever way round it is walked.
+    let edges = build_menu(&[0, 1, 2], &[1, 2, 0]);
+    assert_eq!(menu_loops(&edges, 10), vec!["ABCA".to_string()]);
+}
+
+#[test]
+fn protocol_survives_out_of_range_input() {
+    for req in [
+        "op=screen",
+        "op=bombe\nleft=999999999",
+        "op=lorenz_count12\na0=100",
+        "op=lorenz_finish\nchi_start=99,99,99,99,99\nmu_start=100,100\npsi_start=99,99,99,99,99",
+        "op=elec_attack\nchunk=25",
+        "op=a52_attack\nchunk=25",
+        "op=comp128_attack\nchunk=25",
+        "op=reduced_attack\nchunk=25",
+        "op=gcm_enc\nnonce_bits=0\ntag_bits=0",
+    ] {
+        let _ = call(req); // must not panic
     }
 }
