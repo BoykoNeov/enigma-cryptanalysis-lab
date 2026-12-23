@@ -1,11 +1,11 @@
-# Enigma + Cryptanalysis Lab v0.37.0
+# Enigma + Cryptanalysis Lab v0.38.0
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
 attack, the Polish method end-to-end (Rejewski characteristic catalogue and
 Zygalski perforated sheets and Rejewski's Bomba, with the
 post-May-1940 negative control),
-operator-mistake scenarios, seeded puzzle games, M4 U-boat key sheets /
+operator-mistake scenarios, seeded puzzle games, multiplayer attack races (hot-seat + async challenge codes, no server; hill/Bombe/annealing bot opponents), M4 U-boat key sheets /
 Kenngruppen, the Lorenz SZ40/42 (Tunny) stream cipher with
 Turingery wheel-breaking and the Colossus statistical attack, and the
 Siemens Geheimschreiber T52 relay machine with the Swedish break
@@ -236,7 +236,7 @@ the same core compiled to WASM. There is no parallel JavaScript Enigma.
 ## CLI
 
 ```
-enigma validate [--hill]     validation anchors (237 with --hill, 234 without)
+enigma validate [--hill]     validation anchors (241 with --hill, 238 without)
 enigma enc [settings] TEXT   encipher = decipher; defaults I II III/B/AAA/AAA
 enigma trace [settings] A    signal-path trace for one keypress
 enigma freq TEXT             frequencies, IoC, chi-squared, quadgram score
@@ -250,6 +250,7 @@ enigma bombe --all-orders    all 60 orders, rings given, + triage
 enigma bombe --trials        full-search stop counts vs crib length
 enigma drag --ct TEXT --crib TEXT
 enigma scenarios | enigma scenario ID | enigma puzzle SEED DIFF
+enigma race demo|new|bots|stats [--seed N --diff 1|2|3 --code CODE]  attack races
 enigma zygalski demo|solve|sheets|catalogue
     [--seed N --messages N --era characteristic|sheets|post1940
      --lazy --orders60]        Polish method: seeded day, sheet stack,
@@ -853,9 +854,22 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
 - `docs/MODEL.md` — wirings, stepping, keyspace, attack algorithms,
   limitations. `docs/DECISIONS.md` — numbered decision log.
 
+Multiplayer attack races (v0.38.0): local hot-seat/pass-and-play
+(2-4 players, turn rotation, hints, standings) plus asynchronous
+challenge codes (`RACE1-<seed>-<diff>-<checksum>`, `#race=` link on
+the public page) regenerating the identical intercept anywhere --
+**no server, no online play**, result codes honour-system labelled.
+Bot opponents run the real attacks chunked with progress/cancel:
+hill-climb, Bombe crib (full search at difficulty 3), seeded
+annealing. Seed 7 measured: difficulty 1 all three bots 100%;
+difficulty 2 hill/Bombe 100%, annealing 4.3%; difficulty 3 Bombe
+100% (59 stop positions / 51,673,440 candidates), annealing 6.9%,
+hill-climb declared out of scope. Scoring 10/match-percent -
+2/second - 100/hint, exact cases anchored.
+
 ## Validation
 
-`enigma validate --hill`: 237/237 anchors (234/234 without), including the published vector
+`enigma validate --hill`: 241/241 anchors (238/238 without), including the published vector
 AAAAA → BDZGO (I II III, rings AAA, start AAA, reflector B), reciprocity over
 200 seeded random settings incl. M4, no self-encipherment over all 17,576
 positions, double-stepping ADV → AEW → BFX, plugboard combinations for

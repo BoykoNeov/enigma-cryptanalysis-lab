@@ -3577,3 +3577,73 @@ Difficulty 3: full unknown with a 12-letter crib (10 pairs, 700 chars) —
 Bombe/hill-climbing. Checking is done by the core (plaintext match %,
 component matches); hints reveal order, rings/start, a plug pair, plaintext
 opening. Score in the UI from time and hints.
+
+## Multiplayer attack races (v0.38.0)
+
+Honest scope: **no server, no online play.** Two multiplayer forms
+that need none: (1) local hot-seat / pass-and-play -- 2-4 named
+players on one device take turns submitting guessed settings against
+the same intercept, hints cost points, standings table ranks by
+points then time; (2) asynchronous challenge codes -- `RACE1-<seed
+hex>-<diff>-<checksum>` regenerates the identical ciphertext, crib
+and givens on any surface (CLI/GUI/browser/space), so players race
+the same intercept at different times and compare `RACER1-...`
+result codes (seed/diff/points/secs/hints + checksum). Checksums
+catch typos; they are **not anti-cheat** and result codes are an
+honour system, labelled as such in UI/CLI/docs. On the public page
+the share link is `#race=<code>`; inside a hosted shell whose
+address is not shareable the copy button copies the code only and
+says so.
+
+Challenges reuse the seeded puzzle generator (difficulty 1: known
+rotors/rings/start, 5 plug pairs, 260 chars; 2: known order+rings,
+8 pairs, 460 chars; 3: reflector + crib only, 10 pairs, 700 chars)
+with a 16-letter crib given at every difficulty so the Bombe bot
+has its menu. Scoring is deterministic core arithmetic: 10 points
+per plaintext-match percent - 2/second - 100/hint, floored at 0
+(exact cases anchored: 100%/0s/0h = 1000, 100%/60s/1h = 780,
+50%/10s/0h = 480). Match % is a referee number computed against
+the true plaintext after submission; neither humans nor bots see
+the truth beforehand, but the score itself is oracle feedback --
+stated, since a submitted-settings score necessarily leaks how
+close the guess was.
+
+Bot opponents run the lab's real attacks on the same givens, in
+chunked core calls with progress/cancel in the UI (JS transports
+candidates/stops; all scoring stays in Rust):
+- **Hill-climb bot**: plugboard climb at difficulty 1; conditional-
+  IoC screen of all 17,576 positions + refine of the top 8 at
+  difficulty 2; out of scope at difficulty 3 (known order+rings
+  required; unknown rings measured failing in v0.10.0) -- it
+  declares that instead of faking a run.
+- **Bombe bot**: crib menu + diagonal-board test; known order+rings
+  sweep chunked by left-rotor window (26 chunks) at difficulties
+  1-2, full unknown order+rings search chunked by 10-order slices
+  (6 chunks, 51,673,440 trajectory candidates) at difficulty 3;
+  stops are transported back to the core checking-machine finish
+  (plugboard completion + climb / existing triage).
+- **Annealing bot**: 8 seeded simulated-annealing restarts x 12,000
+  iterations (plugboard swaps; + start moves at difficulty >= 2;
+  + ring/order moves at difficulty 3) with plugboard-climb polish.
+  Deterministic in (seed, diff, restart) -- anchored identical
+  repeat outcomes.
+
+Seeded reproducibility anchors: same seed/code gives identical
+cipher/settings, code and result-code round-trips with tamper
+rejection, scoring exact cases, annealing restart determinism,
+Bombe stop transport round-trip. Bot match/time numbers are
+measured per run and printed by `enigma race bots`; wall times on
+the throttled VM are not comparable to a desktop.
+
+Measured bot race, seed 7 (native release, throttled VM; referee
+match %): difficulty 1 -- hill-climb 100.0% (0.01 s), Bombe 100.0%
+(1 stop / 17,576, 0.08 s), annealing 100.0% (8 restarts, 62,098
+evals, 2.58 s). Difficulty 2 -- hill-climb 100.0% (0.23 s), Bombe
+100.0% (1 stop, 0.07 s), annealing 4.3% (76,480 evals, 4.28 s:
+start+plugboard annealing at this budget does not find the start).
+Difficulty 3 -- Bombe full search 100.0% (59 stop positions /
+51,673,440 candidates, 565 expanded, 70.6 s native; WASM chunks
+slower, progress/cancel provided), annealing 6.9% (90,795 evals),
+hill-climb declared out of scope. The race is therefore honest
+about attack scope: crib + Bombe wins everywhere, hill-climb wins
+where its givens hold, annealing only where the core is known.
