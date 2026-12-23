@@ -536,8 +536,8 @@ pub struct SixesId {
 /// applies one fixed permutation per residue. Model B (S is not
 /// closed): distribution over S flat across residues, fitted from
 /// the totals. Score = LL_A - LL_B over all C(26,6) sets.
-/// Seeded development trials: exact top-1 in 9/20 at 1000 chars,
-/// 15/20 at 2000, 17/20 at 4000; true set in top 6 in 10/16/20
+/// Seeded trials (seed 1940 schedule): exact top-1 in 10/20 at 1000
+/// chars, 15/20 at 2000, 18/20 at 4000; true set in top 6 in 11/16/20
 /// of 20 -- the attack screens the top candidates.
 fn sixes_counts(cipher: &[u8]) -> ([[u32; 26]; POSITIONS], [u32; 26]) {
     let mut cnt = [[0u32; 26]; POSITIONS];

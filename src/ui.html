@@ -3154,7 +3154,7 @@ $("hagEncBtn").onclick=async()=>{
   hag.idx=0;
   $("hagInfo").innerHTML="<p>period <b>"+info.period+"</b> chars · indicator <b class='mono'>"+info.indicator+"</b> starts <span class='mono'>"+r.starts+"</span> · "+
     "keyspace log10 nominal <b>"+info.ks_total_nominal_log10+"</b>, effective <b>"+info.ks_total_effective_log10+"</b> "+
-    "(starts "+info.ks_starts_log10+" + pins half-active "+info.ks_pins_half_log10+" + lug count-matrix "+info.ks_lug_categories_log10+")</p>";
+    "(pins half-active "+info.ks_pins_half_log10+" + lug count-matrix "+info.ks_lug_categories_log10+"; the starts, "+info.ks_starts_log10+", add nothing: a start shift equals a rotated pin pattern)</p>";
   hagShowStep();
   $("hagStreams").innerHTML="<table>"+
     "<tr><td>Plaintext (Z = separator, shown as space)</td><td class='mono small'>"+r.plain_text.slice(0,300)+"</td></tr>"+

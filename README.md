@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.4
+# Enigma + Cryptanalysis Lab v0.38.5
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -912,7 +912,7 @@ true-pattern peak, 100% plaintext), stale-pattern negative control
 893,622,318,929,520,960 exact, reciprocity via decipher direction
 (T52a/b + T52c approx), 30 distinct relay permutations from 32 swap
 words, weight preservation wt(C) = wt(P xor X) at 100% with depth XOR
-mismatch 70.0% vs Lorenz 0%, depth invariants (wt(C1^C2) = wt(P1^P2),
+mismatch 69.4% vs Lorenz 0%, depth invariants (wt(C1^C2) = wt(P1^P2),
 C1=C2 iff P1=P2), cam-pattern recovery exact (629/629 pins) from
 1,000 known-plaintext chars, fresh same-day message read at 100%
 via QEP offset search with recovered patterns only, stale-machine
@@ -946,8 +946,9 @@ exact, ciphertext-only attack with indicator known recovering
 exact plugboard and 100% plaintext at 2,000 chars,
 wrong-plugboard control 4.2%, and the unknown-indicator joint
 search asserted as a measured limit (40.1% plaintext, <70%).
-Seeded attack trials (6 keys/length): exact 0/6 at 500 chars
-(mean 42.8%), 3/6 at 1,000 (94.1%), 4/6 at 2,000 (97.3%) --
+Seeded attack trials (6 keys/length, seed 1940): exact 1/6 at
+500 chars (mean 52.3%), 2/6 at 1,000 (89.8%), 6/6 at 2,000
+(100.0%) --
 sixes identification is the bottleneck. Switch wirings are
 seeded reconstructions, labelled; structure, stepping and
 indicator notation are documented.

@@ -1726,7 +1726,7 @@ fn main() {
                         ks.lug_categories_log10
                     );
                     println!(
-                        "total log10 nominal {:.1}, effective {:.1} -- period {} did not save it: depth + known plaintext recovers the daily key (see `enigma hagelin attack`)",
+                        "total log10 nominal {:.1}, effective {:.1} (starts absorbed by pin rotation) -- period {} did not save it: depth + known plaintext recovers the daily key (see `enigma hagelin attack`)",
                         ks.total_nominal_log10,
                         ks.total_effective_log10,
                         fmt_int(period() as u128)

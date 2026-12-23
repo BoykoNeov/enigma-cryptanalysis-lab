@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.4 (audit fixes D159,
-  D160, seed fix D161, Enigma K twin starts D162, module review D163-D165).
-  No pull request.
+- `claude/nice-ramanujan-in5aym` carries v0.38.5 (audit fixes D159, D160,
+  seed fix D161, Enigma K twin starts D162, module reviews D163-D166).
+  `main` was last updated at v0.38.4. No pull request.
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
@@ -64,11 +64,23 @@ character (O(n^2)); fine at lab lengths. Annealing restarts use
 `seed + r * 7919`, so restart r of seed s equals restart 0 of seed
 s + 7919r; harmless for single runs.
 
+## Module review: T52, Hagelin, Purple (done, v0.38.5)
+
+Read line by line: `t52.rs`, `hagelin.rs`, `purple.rs`. See D166.
+
+- Hagelin "effective" keyspace counted the starts on top of the pin
+  patterns; a start shift is a rotated pattern. 47.8, not 55.8.
+- `hagelin::attack_demo` / `kp_trials` seed arithmetic now wraps
+  (debug-build overflow on large seeds; release values unchanged).
+- Stale figures re-measured: T52 contrast weights and depth mismatch,
+  Purple identification and attack trial rows. Every other figure for
+  the three machines reproduced exactly.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
-  and KL-7) and `lorenz.rs`. Other modules were checked by the tests,
+  and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs` and `purple.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations
@@ -81,8 +93,11 @@ s + 7919r; harmless for single runs.
 - Release builds use LTO and take over a minute. For test runs, use a separate
   target directory without it (whole suite: about 45 s build, 30 s run):
 
-      CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+      CARGO_PROFILE_RELEASE_PANIC=unwind CARGO_PROFILE_RELEASE_LTO=off \
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
       CARGO_TARGET_DIR=/tmp/enigma-fast cargo test --release
+
+  (`panic=unwind` is needed when building a single test target.)
 
 - After changing `src/` or `src/ui.html`, run `./build-wasm.sh` (needs the
   `wasm32-unknown-unknown` target). It rewrites the committed `index.html`.

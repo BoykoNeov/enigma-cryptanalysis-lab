@@ -2417,3 +2417,44 @@ now call `machine::seed_offset`, which computes in wrapping u64. On a
 64-bit release build that is the same arithmetic, so no desktop output
 and no documented figure changes; the browser now matches the desktop
 for every seed. Version 0.38.4.
+
+## D166 -- Review of T52, Hagelin, Purple: Hagelin effective keyspace
+
+Line-by-line review of `t52.rs`, `hagelin.rs` and `purple.rs`
+(v0.38.5). One counting error, one latent overflow, stale figures.
+
+- Hagelin "effective" keyspace added the starts (log10 8.01) to the
+  half-active pin patterns and the lug count-matrix. A start shift is
+  a rotated pin pattern: rotating wheel w's pins by k and starting k
+  earlier enciphers identically (test
+  `start_shift_absorbed_by_pin_rotation`), and the half-active
+  patterns include every rotation, so the starts add nothing once the
+  pins are free. Effective is **47.8**, not 55.8 (same error class as
+  D163). Nominal 83.1 is unchanged. D39's 55.8 is superseded.
+- `hagelin::attack_demo` and `kp_trials` derived seeds with plain
+  `+`; a 64-bit seed near the top (race codes can carry any) panics
+  a debug build. Now wrapping, the same values on release builds.
+- Figures re-measured; these predated the seed fix (D161) and were
+  not printed by the anchors. T52 contrast (seed 1940, 4,000 chars):
+  mean weight T52 2.48 and Lorenz 2.52 (were 2.46/2.50), depth XOR
+  mismatch 69.4% (was 70.0%). Purple identification trials (20 keys,
+  seed 1940 schedule): top-1 10/15/18 of 20 at 1,000/2,000/4,000
+  (were 9/15/17), top-6 11/16/20 (were 10/16/20). Purple attack
+  trials (6 keys, seed 1940): exact 0/6, 1/6, 2/6, 6/6 at 250, 500,
+  1,000, 2,000 chars, mean 9.0/52.3/89.8/100.0% (were 0/6, 0/6, 3/6,
+  4/6 and 7.7/42.8/94.1/97.3%). The conclusion stands: identification
+  is the bottleneck below 2,000 chars.
+
+Checked and found sound. T52: swap-bit mapping, 30 distinct relay
+permutations, decipher order, depth invariants (the swaps are a bit
+permutation, so `C1 xor C2 = pi(P1 xor P2)`), period product, pattern
+recovery in message coordinates, QEP offsets. No twin starts: regular
+stepping, and no half-active pattern of these sizes is periodic.
+Hagelin: period, reciprocity, displacement table and lug-category
+count C(47,20) (the table determines the counts by Moebius
+inversion), the known-plaintext cost (non-circular on purpose: the
+true displacement is obs or obs+26, never obs-26), residue model,
+depth identity. Purple: carry rule and its 599/625, 1/25, 1/625
+rates, decipher path, sixes LLR, 720x25 order/start scan, twenties
+annealing. Every other documented figure for the three machines
+reproduced exactly. Version 0.38.5.

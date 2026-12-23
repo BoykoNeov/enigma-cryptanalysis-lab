@@ -544,12 +544,12 @@ mean inventing relay wiring, so the lab says so instead.
 
 Contrast with Lorenz, measured in the core on the same plaintext
 (4,000 chars, seeded): impulse one-fractions flatten toward 0.5 under
-both machines; mean weight plain 1.69, T52 2.46, Lorenz 2.50. The
+both machines; mean weight plain 1.69, T52 2.48, Lorenz 2.52. The
 structural difference is exact, not statistical: the swap relays only
 permute impulses, so `wt(C) = wt(P xor X)` for every character
 (100.0% measured). In depth (same starts reused — the QEP-reuse error)
 Lorenz cancels bitwise, `C1 xor C2 = P1 xor P2`; T52 does not
-(mismatch on 70.0% of characters, seeded demo), but the same
+(mismatch on 69.4% of characters, seeded demo), but the same
 permutation acts on both messages, so `wt(C1 xor C2) = wt(P1 xor P2)`
 always and `C1 = C2` exactly where `P1 = P2` (549 positions in the
 4,000-char demo, identical counts). Depth leaks through equality and
@@ -626,7 +626,12 @@ against the measured stream). Keyspace accounting (log10): starts
 8.01, pins nominal 39.4 (half-active 34.8), lugs nominal 35.7 but
 only the lug-count matrix (21 categories, counts summing to 27,
 C(47,20) possibilities, log10 13.0) affects the displacement table;
-total nominal 83.1, effective 55.8. Neither figure is the real
+total nominal 83.1, effective 47.8 (pins half-active + lug
+count-matrix). The starts add nothing to the effective figure:
+rotating a wheel's pin pattern by k and starting k positions
+earlier enciphers identically (asserted), and the half-active
+patterns already include every rotation. v0.38.4 and earlier said
+55.8, counting the starts on top (D166). Neither figure is the real
 security margin: depth or known plaintext collapses it.
 
 Attacks, honestly scoped. **Known-plaintext / depth recovery**
@@ -820,9 +825,9 @@ Attack shipped (ciphertext-only, three stages):
    the set's English frequencies, because the sixes switch
    applies one fixed permutation per residue. Model B (not
    closed): distribution flat across residues, fitted from
-   totals. Development trials (20 seeded keys): exact top-1 in
-   9/20 at 1,000 chars, 15/20 at 2,000, 17/20 at 4,000; true
-   set in top 6 in 10/16/20 of 20.
+   totals. Trials (20 seeded keys, seed 1940 schedule): exact
+   top-1 in 10/20 at 1,000 chars, 15/20 at 2,000, 18/20 at
+   4,000; true set in top 6 in 11/16/20 of 20.
 2. **Sixes order + start**: exhaustive 720 orders x 25 starts,
    English unigram score on the decrypted sixes positions
    (counts by residue, so the scan is 25x6 per candidate).
@@ -843,9 +848,11 @@ from the transmitted indicator. Seeded demo (seed 1940, 2,000
 chars): exact sixes set (LLR 247.2 vs runner-up 230.6), exact
 order/start, exact full plugboard, 100% plaintext;
 wrong-plugboard control 4.2%. Seeded trials (6 keys/length,
-screening at 12k iterations): attack exact 0/6 at 250 and 500
-chars (mean match 7.7%/42.8%), 3/6 at 1,000 (94.1%), 4/6 at
-2,000 (97.3%). Identification is the bottleneck: short messages
+screening at 12k iterations, seed 1940): attack exact 0/6 at
+250 chars (mean match 9.0%), 1/6 at 500 (52.3%), 2/6 at 1,000
+(89.8%), 6/6 at 2,000 (100.0%; stage 1 top-1 on 5/6, screening
+rescued the sixth). Re-measured in v0.38.5; the earlier rows
+(0/6, 0/6, 3/6, 4/6) predate the seed fix (D161, D166). Identification is the bottleneck: short messages
 and sixes sets of rare letters fail stage 1, and screening only
 rescues candidates that reach the top six.
 

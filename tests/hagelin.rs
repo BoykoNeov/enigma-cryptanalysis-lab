@@ -80,4 +80,26 @@ fn keyspace_arithmetic() {
     assert_eq!(ks.starts, 101_405_850);
     assert!(ks.total_effective_log10 < ks.total_nominal_log10);
     assert!(ks.lug_categories_log10 < ks.lugs_nominal_log10);
+    // Starts are absorbed by pin rotation (D166): pins + lugs only.
+    assert!((ks.total_effective_log10 - 47.75).abs() < 0.01);
+}
+
+/// A start shift equals a rotated pin pattern: rotating each wheel's
+/// pins by k and starting k positions earlier enciphers identically,
+/// so the starts add nothing to the effective keyspace.
+#[test]
+fn start_shift_absorbed_by_pin_rotation() {
+    for seed in [1u64, 209, 1943] {
+        let d = demo(seed, 600);
+        let mut rot = d.machine.clone();
+        let mut starts = d.starts;
+        for w in 0..6 {
+            let k = (seed as usize * 7 + w * 5 + 3) % SIZES[w];
+            rot.pins[w].rotate_left(k);
+            starts[w] = (d.starts[w] + SIZES[w] - k) % SIZES[w];
+        }
+        assert_ne!(starts, d.starts);
+        let s = stream(&rot, &starts, 600);
+        assert_eq!(apply(&d.plain, &s.d), d.cipher, "seed {seed}");
+    }
 }

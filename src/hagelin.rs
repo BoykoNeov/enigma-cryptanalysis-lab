@@ -58,8 +58,8 @@ pub const BARS: usize = 27;
 pub const TOTAL_PINS: usize = 131;
 
 pub fn period() -> u64 {
-    // Sizes are pairwise coprime except 26=2*13, 21=3*7 share
-    // nothing with the rest; LCM = product / gcd factors.
+    // The sizes are pairwise coprime (26=2*13, 25=5^2, 21=3*7 share
+    // no factor with the rest), so the LCM equals the product.
     let mut l: u64 = 1;
     for &s in &SIZES {
         let s = s as u64;
@@ -442,6 +442,11 @@ pub fn keyspace() -> Keyspace {
     // Only the lug-count matrix (21 categories, counts sum to 27)
     // affects the displacement table: C(47,20) possibilities.
     let lug_categories = log10_binom(47, 20);
+    // Effective: the starts are not a separate factor. Rotating a
+    // wheel's pin pattern by k and moving its start back by k
+    // enciphers identically, and the half-active patterns already
+    // include every rotation, so (pins, starts) together give
+    // about C(size, size/2) keystreams per wheel (D166).
     Keyspace {
         starts,
         pins_nominal_log10: pins_nominal,
@@ -449,7 +454,7 @@ pub fn keyspace() -> Keyspace {
         lugs_nominal_log10: lugs_nominal,
         lug_categories_log10: lug_categories,
         total_nominal_log10: (starts as f64).log10() + pins_nominal + lugs_nominal,
-        total_effective_log10: (starts as f64).log10() + pins_half + lug_categories,
+        total_effective_log10: pins_half + lug_categories,
     }
 }
 
@@ -897,7 +902,7 @@ pub fn attack_demo(seed: u64, known_len: usize, msg_len: usize) -> AttackDemo {
     // A few annealing restarts, keep the best cost.
     let mut best: Option<KpResult> = None;
     for r in 0..3 {
-        let res = kp_attack(&obs, seed + r * 7919, 150_000);
+        let res = kp_attack(&obs, seed.wrapping_add(r * 7919), 150_000);
         if best.as_ref().map_or(true, |b| res.cost < b.cost) {
             best = Some(res);
         }
@@ -968,7 +973,9 @@ pub fn kp_trials(seed: u64, lengths: &[usize], trials: usize) -> Vec<TrialRow> {
         .map(|&len| {
             let (mut exact, mut pc) = (0usize, 0usize);
             for i in 0..trials {
-                let s = seed + (i as u64) * 104729 + len as u64;
+                let s = seed
+                    .wrapping_add((i as u64).wrapping_mul(104729))
+                    .wrapping_add(len as u64);
                 let machine = generate_machine(s);
                 let starts = demo_starts(s);
                 let plain = plain_letters(len, crate::machine::seed_offset(s, 37, 0, 4000));
@@ -981,7 +988,7 @@ pub fn kp_trials(seed: u64, lengths: &[usize], trials: usize) -> Vec<TrialRow> {
                     .collect();
                 let mut best: Option<KpResult> = None;
                 for r in 0..3 {
-                    let res = kp_attack(&obs, s + r * 7919, 150_000);
+                    let res = kp_attack(&obs, s.wrapping_add(r * 7919), 150_000);
                     if best.as_ref().map_or(true, |b| res.cost < b.cost) {
                         best = Some(res);
                     }
