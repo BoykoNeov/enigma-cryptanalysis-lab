@@ -189,3 +189,18 @@ fn protocol_zygalski_ops() {
     let out = call("op=zy_check\nseed=7\nn=140\nrotors=I,II,III\nrings=AAA");
     assert!(out.contains("exact="), "{out}");
 }
+
+#[test]
+fn sheets_era_solve_rate() {
+    // Measured (v0.38.2 finisher, seeds 1936-1945): 8/10 days solve at
+    // 140 messages, 10/10 at 200. Before v0.38.2 the finisher climbed
+    // only the first four constraint plugboards: 5/10 and 8/10.
+    let t = Tables::new();
+    let solved = (1936u64..1946)
+        .filter(|&s| {
+            let day = generate_day(&t, s, ERA_SHEETS, 200, false, 0);
+            solve_day(&t, &day.public(), 0).solved
+        })
+        .count();
+    assert!(solved >= 9, "solved {solved}/10 at 200 messages");
+}

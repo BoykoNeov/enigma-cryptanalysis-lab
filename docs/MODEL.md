@@ -335,14 +335,17 @@ types, letter unplugged) have Poisson-approximate expectation
 26·(n/676)^3·(26−2·pairs)/26 and P(day has one) ≈ 8% at 140
 messages, 66% at 400, 92% at 600 with 7 plug pairs — checked against
 seeded simulation in the anchors (60 days × 400 messages: measured
-71% of days, mean 3.17 usable triples/day, vs formula 66% / 2.49).
+68% of days, mean 2.88 usable triples/day, vs formula 66% / 2.49).
 The sheets need any ~10 females (≈140 messages) but a punched
 catalogue; the Bomba needs no catalogue and sweeps in ~2 h, but
 starves without the specific pattern. December 1938 (rotors IV/V,
 60 orders) would have needed 60 bomby; six existed. May 1940 single
 encipherment removed females entirely. Seeded demo: 600 messages,
-letter D unplugged, 1 stop of 17,576 — the true rings PPZ — finished
-to 100% plaintext.
+letter L unplugged, 1 stop of 17,576 — the true rings QSO — finished
+to 100% plaintext. Sheets solve rate (seeds 1936-1945): 8/10 days at
+140 messages, 10/10 at 200; the finisher enumerates 256 constraint-
+consistent plugboards and climbs the best four, because a wrong
+plugboard garbles the indicators too and leaves the climb no slope.
 
 Bomba ≠ Bombe: the British Bombe (crib tab) tests plugboard
 hypotheses against a guessed plaintext and was designed to survive
@@ -402,6 +405,10 @@ often, so the count is restricted to deltas where the candidate chi2
 pin one position back is a cross — there psi stepping is governed by
 mu37 as in SZ40 and Tutte's bias survives at half the sample size, so
 SZ42A messages need roughly twice the length for the same reliability.
+Measured (v0.38.2, seeds 1940-1949): all five chi starts exact in
+6/10 messages at 8,000 characters and 9/10 at 12,000. Before v0.38.2
+the docs and test implied 8,000 was enough; that held for the one
+seed tested.
 Candidates are ranked by excess over their own masked background.
 
 Depth scenario: seeded reconstruction of the August 1941 error class —
@@ -465,13 +472,16 @@ regenerated-keystream match, repairs short-keystream errors; it never
 accepts a worse regeneration.
 
 Measured accuracy (12 seeded trials per length, SZ40): exact recovery
-of all 401 pins in 2/12 days at 500 keystream chars, 10/12 at 1,000,
-12/12 at 2,000 and above; chi pins 1502/1800 at 500, 1744/1800 at
+of all 401 pins in 4/12 days at 500 keystream chars, 11/12 at 1,000,
+12/12 at 2,000 and above; chi pins 1638/1800 at 500, 1769/1800 at
 1,000. So a few thousand characters of keystream — the scale of the
 1941 depth — suffice, and the payoff demo attacks a fresh message with
 recovered patterns only at the same 1+2 peak as true patterns
-(2,144 dots, 53.6%, seeded demo) and 100% plaintext. Pattern-change
-control: stale patterns against a re-pinned machine peak at 0.523 of
+(2,104 dots, 52.6%, seed 1940) and 100% plaintext. Whether the
+fresh message breaks at all is the Colossus stage's own reliability
+(SZ40 at 4,000 chars: 7/10 seeds 1940-1949); on seed 1942 it defeats
+true and recovered patterns alike. Pattern-change
+control: stale patterns against a re-pinned machine peak at 0.521 of
 deltas, inside the noise band. The Germans reset pin patterns
 periodically (cadence is labelled narrative; no specific historical
 schedule is claimed), so recovered patterns expire and wheel-breaking
@@ -484,8 +494,8 @@ inactive force a psi step and carry no chi information; chi2 delta
 pins following an inactive pin are invisible to the delta vote. The
 pipeline runs with limitation-masked counts (mu61 transitions and the
 delta local search restricted to limitation-active deltas) but chi
-recovery is only partial at demo lengths — measured 112/150 chi pins
-(75%) and 5.8% regenerated-keystream match at 4,000 chars, asserted as
+recovery is only partial at demo lengths — measured 108/150 chi pins
+(72%) and 6.6% regenerated-keystream match at 4,000 chars, asserted as
 partial in the anchors. That is the limitation doing the job it was
 introduced for; historically Turingery was an SZ40-era method and the
 limitations were countermeasures against exactly this statistics.
@@ -568,13 +578,13 @@ residue class give candidate cam patterns in message coordinates, and
 single-pin flips maximising exact re-encipherment matches refine them.
 Measured (seeded): all 629 pins exact from 1,000 known-plaintext
 characters in the demo, re-encipherment 1000/1000; reliability over
-6 seeded trials per length: exact 0/6 at 300 chars (3732/3774 pins),
-2/6 at 500 (3767/3774), 6/6 at 1,000 and 2,000. Payoff: a fresh
+6 seeded trials per length: exact 0/6 at 300 chars (3720/3774 pins),
+3/6 at 500 (3768/3774), 6/6 at 1,000 and 2,000. Payoff: a fresh
 message the same day (QEK wheels aligned with the known message, five
 QEP starts unknown) is read by coordinate-ascent search of the QEP
 offsets against German bigram plaintext score — demo recovers the
 exact offsets and 100% plaintext. Negative control: the recovered
-patterns against a machine with different cams give 2.9% plaintext
+patterns against a machine with different cams give 3.4% plaintext
 match. Because cams were fixed at manufacture, recovered patterns are
 a machine fingerprint rather than a daily key — the opposite expiry
 behaviour from Lorenz pin patterns.
@@ -629,7 +639,7 @@ demo 131/131 pins and 27/27 lug categories exact from 1,000
 known-plaintext characters, cost 0; reliability 4/4 seeded trials
 exact at 300, 500, 1,000 and 2,000 chars. A fresh message at new
 starts under the same daily key is then read by starts search
-(100% plaintext demo); a different daily key gives 6.0% (negative
+(100% plaintext demo); a different daily key gives 5.2% (negative
 control). **Ciphertext-only starts recovery** given pins+lugs:
 coordinate ascent over the six starts with interpolated-trigram
 scoring (trained on the lab corpus with Z separators; German
@@ -639,7 +649,7 @@ seeded demos (only a few restarts in 80 land exact — the rest strand
 in local optima, which is why restarts are chunked and counted).
 **Ciphertext-only pin detection** by residue statistics (per-residue
 likelihood under a generic displacement model, mean shift by pin
-state derived from the key-generation model): 81/131 pins (62%) at
+state derived from the key-generation model): 89/131 pins (68%) at
 4,000 chars — real signal from the lumpy displacement distribution,
 far from a break. Full ciphertext-only pin+lug hill-climbing was
 prototyped and measured failing (flat landscape, ~6% plaintext at
@@ -830,9 +840,9 @@ decrypt 27 Sep 1940, indicator 59173 by the usual account --
 narrative labelled, mechanics demonstrated by the attack).
 Indicator-known matches SIS practice of deducing starts/motion
 from the transmitted indicator. Seeded demo (seed 1940, 2,000
-chars): exact sixes set (LLR 254.3 vs runner-up 231.8), exact
+chars): exact sixes set (LLR 247.2 vs runner-up 230.6), exact
 order/start, exact full plugboard, 100% plaintext;
-wrong-plugboard control 4.5%. Seeded trials (6 keys/length,
+wrong-plugboard control 4.2%. Seeded trials (6 keys/length,
 screening at 12k iterations): attack exact 0/6 at 250 and 500
 chars (mean match 7.7%/42.8%), 3/6 at 1,000 (94.1%), 4/6 at
 2,000 (97.3%). Identification is the bottleneck: short messages
@@ -1068,7 +1078,7 @@ crib, setting exhaustive (historical Rattler scope).
   normal Purple at short lengths (screened candidates still
   read the sixes letters); exact counts are the headline.
 - **Negative control**: Red pipeline (AEIOUY assumed) on Purple
-  ciphertext, 2,000 chars: **4.8%** plaintext -- the wrong
+  ciphertext, 2,000 chars: **3.5%** plaintext -- the wrong
   sixes assumption strands it.
 - **Coral**: whole 26-letter plugboard annealed at once, no
   foothold. Demo seed 1943: exact plugboard + 100% plaintext
@@ -1128,8 +1138,8 @@ about a specific historical machine.
 
 **Stepping statistics** (seed 1943, nested notch sets, exact
 cycle enumeration): advance frequencies left/middle/right =
-0.044/0.231/1.000 at 5 notches (period 8,788),
-0.098/0.364/1.000 at 7 (3,718), 0.173/0.500/1.000 at 9
+0.045/0.235/1.000 at 5 notches (period 8,788),
+0.090/0.333/1.000 at 7 (3,718), 0.173/0.500/1.000 at 9
 (period **1,352** -- multiple notches can collapse the cycle
 far below 26^3; period depends on the seeded notch sets).
 Measured 100,000-press frequencies match the cycle within
@@ -1149,9 +1159,14 @@ Enigma I's.
 **Attack** (wiring/order/orientation/rings/notches known,
 five positions unknown): component exhaustive searches exact
 at 200 chars -- stationary pair unknown 676 candidates,
-stepping start unknown 17,576. Annealing all five positions
+stepping start unknown 17,576 -- exact up to start
+equivalence: stepping happens before each letter, so a
+start that reaches the true positions after one keypress
+enciphers identically, and the search may return it
+(typex::equivalent_start; seen on the v0.38.2 seed).
+Annealing all five positions
 (6 restarts x 12,000 iters, ~70k evals) at 600 chars:
-**3.3% plaintext**, exact 0/4 trials at 200/600/2,000 (mean
+**5.2% plaintext**, exact 0/4 trials at 200/600/2,000 (mean
 ~4-5%). The stationary pair conjugates the core permutation,
 so a partly-correct position earns no partial plaintext --
 no slope to climb, unlike the Enigma plugboard (hill-climb
@@ -1194,14 +1209,14 @@ assignment/orientation + index setting; five-letter indicator
 in the clear; control rotors advanced individually from
 OOOOO during setup while cipher rotors step electrically, so
 the cipher start is enciphered by the setup (demo seed 1942:
-indicator LHRED -> cipher start WCZBB).
+indicator ACWXP -> cipher start CITBL).
 
 **Stepping statistics**: exact enumeration over all
 C(26,4) = 14,950 control-output sets (random-output model)
 through bunching + this index setting + magnet pairing:
 P(1/2/3/4 stepping) = **0.023/0.310/0.539/0.128**, mean
 **2.773**/letter, per-slot advance 0.600/0.154/0.511/0.600/
-0.909. Seeded 175,760-letter run: 0.022/0.311/0.543/0.124,
+0.909. Seeded 175,760-letter run: 0.022/0.315/0.539/0.125,
 per-slot within 0.01 of exact. Steps per control period
 10485/2738/8864/10658/15920; full state period for the demo
 key **456,976** (= 17,576 x 26). 1-4 stepping always, by
@@ -1222,8 +1237,8 @@ first position in the browser (chunked = full, tested).
 Same 10-char crib with stepping sequence wrong (control
 start off by one): **0 stops** -- the menu argument in
 numbers. Ciphertext-only annealing at 600 chars: cipher
-starts only (control known) **5.5%**, cipher+control starts
-**5.5%** (CLI budgets; anchor budgets similar), measured
+starts only (control known) **3.3%**, cipher+control starts
+**5.7%** (anchor budgets), measured
 limits. Known-plaintext depth/wiring-recovery attacks out of
 scope, stated.
 
@@ -1334,9 +1349,9 @@ all four published machines **exactly** (anchors +
 advance frequencies (seed 1956 daily key, 300,000 presses)
 match naive chain-product theory to four decimals at every
 slot in every series. Mean rotors stepping per letter:
-**68 3.54, 3K 3.49, 5K 4.42, 6K 3.58**, lab series 4.12
+**68 3.54, 3K 3.49, 5K 4.42, 6K 3.58**, lab series 3.70
 (slots 1..10 lab:
-0.133/1.000/0.308/0.367/0.401/0.159/0.633/0.101/1.000/0.024)
+0.059/1.000/0.254/0.233/0.401/0.086/0.633/0.020/1.000/0.011)
 -- the mean is set by the pin counts of the rotors the
 seed-1956 daily key puts at the chain heads: 5K's are
 sparse (its slot-10 rotor still advances 0.122 of
@@ -1345,7 +1360,7 @@ seeded lab draw. No stepping state repeats in the first
 2,000,000 steps for the demo key in any series (period
 above that; state space 30^10). Self-encipherment over
 6,000 chars: 68 0.0360, 3K 0.0382, 5K 0.0377, 6K 0.0318,
-lab 0.0298 (theory 1/30 = 0.0333).
+lab 0.0338 (theory 1/30 = 0.0333).
 
 **Keyspace** (log10, conventions per row in core): card
 alone 30! = **32.42** -- more than SIGABA's whole nominal
@@ -1368,9 +1383,9 @@ already at a 6-char crib in every published series and
 the lab series alike (at 4 chars: 68 3 stops, 5K already
 unique, 3K/6K/lab 2 stops), wrong-card control 0 stops.
 Ciphertext-only annealing over all ten start positions at
-600 chars: **68 3.8%** plaintext card-known / **4.2%**
-card-unknown; **3K 4.5% / 4.2%**; **5K 3.8% / 3.2%**;
-**6K 3.8% / 4.3%**; lab 3.5% / 2.7% (3.0% at 2,000 chars)
+600 chars: **68 3.8%** plaintext card-known / **3.7%**
+card-unknown; **3K 3.2% / 4.2%**; **5K 4.5% / 4.5%**;
+**6K 4.5% / 5.3%**; lab 2.5% / 3.7% (3.0% at 2,000 chars)
 -- ten rotors
 deep, no partial setting pays out, the Typex lesson at
 greater depth. Trials vs length via `fialka attack
@@ -1432,14 +1447,17 @@ turning together) collapse to **338**, discovered in service
 after Alexander's warning; combinations banned; still being
 detected March 1945). Measured in this model over 200 seeded
 keys (seed 1943 schedule): period is **exactly 338 or 4,394,
-nothing else**, short cycle in 54/200 keys standard stepping
-and 54/200 HERMES crossed -- crossing alone does not remove
+nothing else**, short cycle in 46/200 keys standard stepping
+and 46/200 HERMES crossed -- crossing alone does not remove
 it under seeded cams; the historical fix was rotatable cams
 + 20 rotors + procedure together. Stepping advance by wheel
-(demo seed 1943, 200,000 letters) 0.615/0.538/1.000/0.538/
-0.385, mean **3.08 wheels/letter** (SIGABA maze 2.77, but
-chosen by ten extra rotors), all-five lobster rate 0.074,
-frequencies within 0.01 of cam-density theory. The demo key
+(demo seed 1943, 200,000 letters) 0.627/0.385/1.000/0.462/
+0.538, mean **3.01 wheels/letter** (SIGABA maze 2.77, but
+chosen by ten extra rotors), all-five lobster rate 0.062;
+wheels 2 and 4 within 0.001 of cam density (exact),
+end wheels within 0.08 (the governor's dwell decides
+which cam positions get sampled; under HERMES the end
+wheels are driven by the crossed cams). The demo key
 itself (seed 1943) has period 338.
 
 **Keyspace** (log10, conventions per row in core, consistent
@@ -1456,8 +1474,8 @@ unique stop already at a 5-char crib, wrong wheel order
 0 stops; compare SIGABA, where the same search needed
 stepping known and found nothing with it wrong by one.
 Ciphertext-only annealing over the five starts at 600 chars:
-**4.2% plaintext** (6 restarts x 12,000, 69,969 evals) --
-CCM does not fall to annealing where SIGABA didn't (5.5/3.3%
+**2.8% plaintext** (6 restarts x 12,000, 69,923 evals) --
+CCM does not fall to annealing where SIGABA didn't (3.3/5.7%
 there). Short-period depth: a 338-period key (found after
 1 candidate key on the demo wiring) repeats alphabets every
 338 letters; at 13,520 chars the 338 columns are
@@ -1512,8 +1530,8 @@ completely. Reciprocal, zero self-encipherment in 600 chars:
 the reflector tell survives. Attack (internal key known):
 crib search over contact+UKW starts (26^5, drive starts
 known) unique truth at 6 and 10 chars, wrong contact order
-0 stops; annealing over ten external positions **4.5%** at
-600 chars, **3.6%** at 2,000 -- measured limits.
+0 stops; annealing over ten external positions **3.8%** at
+600 chars, **4.5%** at 2,000 -- measured limits.
 
 ### KL-7 / ADONIS (US, 1952/53)
 
@@ -1530,16 +1548,20 @@ reconstruction, labelled**: centre slot steps every letter,
 other movable slots governed by two crossed cam switches
 (documented "controlled by several switches"). A plain
 CCM-style cam chain was measured to collapse to periods
-2,592..279,936 and rejected; crossed switches keep periods
-long. Letters only; figures shift/printer/indicator not
+2,592..279,936 and rejected. The crossed switches do not
+remove short periods either (v0.38.2 survey, 8 seeded
+wirings x 12 keys, cap 200,000): 21/96 keys repeat within
+the cap, shortest 1,296, none at or near CCM's 338. Earlier
+docs said the crossing keeps periods long; that rested on a
+single wiring seed. Letters only; figures shift/printer/indicator not
 modelled.
 
-Measured (seed 1952): mean re-entry passes **1.37** (max 6
-in 2,000 chars, P(1 pass) 0.720), self-encipher rate 0.029
-(~1/26, no reflector), mean stepping **3.59/letter**, static
+Measured (seed 1952): mean re-entry passes **1.39** (max 6
+in 2,000 chars, P(1 pass) 0.722), self-encipher rate 0.037
+(~1/26, no reflector), mean stepping **3.47/letter**, static
 slot exactly 0. Period survey 16 seeded keys, cap 500,000:
-6 repeated within cap, **min period 5,832** -- no CCM-style
-338 collapse (CCM: 338 on ~27% of keys, max 4,394), though
+6 repeated within cap, **min period 20,736** -- no CCM-style
+338 collapse (CCM: 338 on ~23% of keys, max 4,394), though
 periods remain 36-divisor structured in this model; that is
 a property of the reconstruction, stated, not a claim about
 the classified original. Keyspace: rotor orders
@@ -1549,7 +1571,7 @@ starts; ring offsets 36^16 more) against CCM 13.06, HERMES
 Attack (daily key known): component crib search over four
 starts (36^4) unique truth at 6 and 10 chars, wrong rotor
 order 0 stops; annealing over seven movable starts **3.8%**
-at 600 chars, **3.4%** at 2,000. Never "unbreakable":
+at 600 chars, **3.9%** at 2,000. Never "unbreakable":
 measured resistance under stated scopes/budgets.
 
 
@@ -1584,7 +1606,7 @@ wrong against Marks's mechanism and is corrected there.
 Keyspace: alphabets nominal (26!)^2 log10 53.21,
 effective /26 = 51.80, message starts 442. Attacks
 (seed 1924): coincidence shift 442 = 0.0807 vs 221 =
-0.0288, 1 = 0.0319 (4,420 chars); exhaustive start exact
+0.0448, 1 = 0.0514 (4,420 chars); exhaustive start exact
 at 200 chars, wrong-alphabet control far below;
 alphabet annealing (kicks+start known) 100% plaintext
 at 1,135 chars, 8 restarts x 30,000 iterations.
@@ -1605,7 +1627,7 @@ Keyspace: orders x flips 3,840, starts 26^5, nominal
 log10 10.66 (Enigma I 23.33 for contrast). Attacks
 (seed 1923): exhaustive moving starts 26^3 exact 100%
 at 200 chars; crib search unique truth at 4-6 chars,
-wrong order 0 stops; all-starts annealing ~4% at
+wrong order 0 stops; all-starts annealing ~4-5% at
 200/600/2,000 chars, measured limit. Predictable motion
 is the weakness Friedman exploited in 1924 and SIGABA
 was designed to remove.
@@ -1623,19 +1645,21 @@ With s stopping points kicks sum to all 179 teeth
 This corrects the v0.19 doc phrasing "period 26 x total
 kick". Segment tooth counts, hole pattern, alphabets
 seeded; 52/179/26s/typical-s documented. Demo seed
-1924: s=26, period 676. Period survey (2,000 seeded
+1924: s=23, period 598. Period survey (2,000 seeded
 patterns, hole open w.p. 1/2): mean 674, min 364, max
 962, period <=442 fraction 0.006 (exact binomial
 P(s<=17) = 0.009), typical band 0.859 -- unlike CCM's
 structural 338, a short Kryha period is a lazy choice,
-not a trap. Leak: coincidence at period 676 = 0.0773
-vs 442 = 0.0356 (8,000 chars); scan over candidate
-periods 26*s recovers s=26 exactly (next s=52, the
-double period, 0.0704). Adjustability moves the leak,
+not a trap. Leak: coincidence at period 598 = 0.0719
+vs 442 = 0.0438 (8,000 chars); scan over candidate
+periods 26*s: any multiple of the period is also a
+period, so the top row can be 2s (s=46 here, and on
+2 of 4 seeds); the smallest s within 80% of the
+scan maximum recovers s=23 exactly (4/4 seeds). Adjustability moves the leak,
 does not remove it. Keyspace: hole patterns 2^52
 log10 15.65 (typical band 15.59), alphabets 53.21,
 starts = period. Attacks: exhaustive start exact at
-200 chars (676 candidates, wrong-key control far
+200 chars (598 candidates, wrong-key control far
 below); alphabet annealing (kicks+start known) 100% at
 600 and 1,135 chars demo (standard machine 25.3% at
 600, 100% at 800, single-seed comparison -- same order,
@@ -1671,7 +1695,7 @@ standard 442, 53.21, alphabet annealing 100% at 1,135
 (kicks+start known); Kryha adjustable 26*s max 1,352,
 68.86 nominal (alphabets+patterns), same annealing
 falls; Kryha Liliput (pocket, 1943 preset) 676, 68.86 nominal, depth components exact (below); Kryha Diplomat (modelled) no fixed period,
-58.50 nominal, alphabet annealing 5.5% at 600
+58.50 nominal, alphabet annealing 3.8% at 600
 (kicks+starts known), exhaustive start exact given
 alphabets; Hebern-5 16,900, 10.66, exhaustive moving
 starts exact at 200 (static/control known); Enigma I
@@ -1732,47 +1756,50 @@ mixed alphabets (nominal log10 53.21), message starts
 
 Measured consequences (seed 1924 demo; lab corpus,
 disclosed, wraps at 3,653 letters so coincidence
-shifts are scanned to 1,500). Hit rate 0.0729 on
+shifts are scanned to 1,500). Hit rate 0.0848 on
 8,000 letters, well below the naive 3/26 = 0.1154:
 the outer phase persists until a hit, so
 low-frequency window letters trap the outer wheel --
-longest outer-stationary gap 173 letters. This is the
+longest outer-stationary gap 205 letters. This is the
 behaviour Marks noted in simulation (n.22), including
 residual periodicity at multiples of the faster
 wheel's segment count; measured here: coincidence
-shift 17 = 0.0343, 442 = 0.0418, 676 = 0.0365, scan
-maximum 0.0466 at shift 741 over shifts 1..1,500, and
-0.0447 at shift 1,292 among multiples of 17 -- no
+shift 17 = 0.0376, 442 = 0.0374, 676 = 0.0363, scan
+maximum 0.0459 at shift 437 over shifts 1..1,500, and
+0.0436 at shift 289 among multiples of 17 -- no
 fixed-period leak of the standard (0.0807 at 442) or
-adjustable (0.0773 at its period) kind, but not a
+adjustable (0.0719 at its period) kind, but not a
 claim of perfect flatness either. Error propagation
 (38 single-letter ciphertext errors, 500-letter
-window): 73.7% garble exactly one letter (hit decision
-unchanged), mean garble 37.3 letters, 94.7%
+window): 81.6% garble exactly one letter (hit decision
+unchanged), mean garble 27.9 letters, 94.7%
 resynchronise within the window, mean match after the
-error 92.9%. A dropped ciphertext letter destroys
+error 94.9%. A dropped ciphertext letter destroys
 synchronisation (inner segment phase wrong for good):
-match after 3.9%, i.e. chance. Plaintext-autokey
+match after 3.5%, i.e. chance. Plaintext-autokey
 stepping resyncs only when the outer-step count
-difference happens to compensate; a ciphertext-autokey
+difference happens to compensate -- which is often:
+a plaintext letter changed so its hit decision
+flips changed <= 20 later cipher letters in 63/120
+trials (seeds 1924-1927; median 18); a ciphertext-autokey
 machine would resync by construction -- that
 distinction is the Diplomat's operational risk, and
 Marks suggests error vulnerability may be why it
 never sold. Depth: same key, different plaintexts,
-relative-offset agreement 0.068 over 2,000 letters
-(standard machine 1.000), first divergence at letter
-1; plaintexts sharing a 100-letter prefix share state
-until letter 102, agreement after 0.108. Attacks
+relative-offset agreement 0.204 over 2,000 letters
+(0.034-0.283 over seeds 1924-1943; standard machine
+1.000), first divergence at letter 4; plaintexts sharing a 100-letter prefix share state
+until letter 103, agreement after 0.196. Attacks
 (modern reconstructions under stated knowns; no
 historical attack exists to reproduce): exhaustive
 message start exact at 200 chars (195,364 candidates,
-alphabets+kicks known; wrong-key best score -11.879
+alphabets+kicks known; wrong-key best score -11.702
 vs true -6.721); known plaintext with alphabets known
 recovers the hit sequence exactly (offset increments
 minus the inner kick are the outer kick or zero);
 alphabet annealing with kicks+starts known, scored
 sequentially because the stepping depends on the
-candidate plaintext, reaches only 5.5% at 600 chars
+candidate plaintext, reaches only 3.8% at 600 chars
 under the 8x30,000 budget that breaks adjustable
 Kryha at 100% -- and still ~4-5% at 1,135/2,000 chars
 with up to 800,000 evaluations. Autokey stepping
@@ -1855,28 +1882,28 @@ to the adjustable desktop model; starts = period
 Measured (historical preset; lab corpus disclosed).
 Coincidence leak at period 676 = 0.0769 (8,000 chars;
 shift 442 = 0.0478, shift 26 = 0.0372), against
-standard 0.0807 at 442, adjustable 0.0773 at its
-period, Diplomat scan maximum 0.0466: the pocket
+standard 0.0807 at 442, adjustable 0.0719 at its
+period, Diplomat scan maximum 0.0459: the pocket
 machine leaks exactly like its desktop sibling.
 Depth attack, Coast Guard scope (8 messages totalling
 exactly 2,300 letters in the lab's lengths, same key,
 each from the key start; pin pattern + start known,
 components unknown): secondary-alphabet labelling
 sorts every letter by ring offset -- 26 groups of
-49..118 letters, mean within-group IoC 0.0745
+58..127 letters, mean within-group IoC 0.0748
 (English ~0.066, random 0.0385), the punched-card
 table of 1943. Keeping that labelling and refining
 the components by annealing over both rings (modern
 reconstruction under the documented knowns, 8 restarts
 x 30,000 iterations): 100.0% plaintext, components
 recovered 26/26 + 26/26 up to the ring-rotation
-equivalence (rotation 25). Single-message alphabet
+equivalence (rotation 10). Single-message alphabet
 annealing (pattern+start known, same budget): 100.0%
 at 600 chars, components 23/26 + 26/26 -- adjustable
 100% at 600, standard 100% at 1,135; pocket size buys
 nothing. Exhaustive start given components+pattern
 exact at 200 chars (676 candidates; wrong-key best
-score -12.018 vs true -6.581).
+score -12.081 vs true -6.581).
 
 Slip/wear (MODELLED, based on the documented wear):
 one skipped stopping point during encipherment leaves
@@ -1892,22 +1919,22 @@ Closing additional stopping holes at short notice
 +2 closed s=24 period 624, +4 s=22 period 572, +6
 s=20 period 520 (period -26 per hole); round trip
 exact when both ends update, while a stale receiver
-on the old pattern matches only 4.0%/3.8%/3.9% of
+on the old pattern matches only 4.0%/3.8%/3.8% of
 2,000 letters. Shorter period, same structure.
 
 Kryha family table (core-computed leaks; scopes
 stated): Standard (early, produced) period 442,
 nominal log10 53.21, leak 0.0807, alphabet annealing
 100% at 1,135; Adjustable desktop (1934, produced)
-period 26*s max 1,352, log10 68.86, leak 0.0773,
+period 26*s max 1,352, log10 68.86, leak 0.0719,
 annealing 100% at 600; Liliput (pocket, produced,
 interoperable with adjustable) period 26*s, 1943 key
 676, log10 68.86, leak 0.0769, depth components exact
 from 8 messages/2,300 letters and single-message
 annealing 100% at 600; Diplomat (unbuilt, no
 operational evidence, modelled) no fixed period,
-log10 58.50, scan-max leak 0.0466, alphabet annealing
-5.5% at 600. The family is complete as produced, with
+log10 58.50, scan-max leak 0.0459, alphabet annealing
+3.8% at 600. The family is complete as produced, with
 the Diplomat labelled; the only member without a
 period leak is the one that was never built.
 
@@ -1965,22 +1992,22 @@ only 1087 = 23*17 + 23*29 + 29, plateau asserted in
 the BM profile (500->251, 1000->501, 2000->1000,
 4000->1087, 8000->1087). Period is not security.
 Combiner bias over 200,000 bits: Geffe agreement
-x1 0.4994, x2 0.7517, x3 0.7481 (theory 0.50/0.75/
-0.75), weight 0.5008, delta agreement 0.5002 (no
+x1 0.4985, x2 0.7499, x3 0.7503 (theory 0.50/0.75/
+0.75), weight 0.5000, delta agreement 0.4994 (no
 Lorenz-style delta bias). Alternating-step agreement
-0.4996/0.4964/0.4994, LC profile 500->251 ... 8000->
+0.5000/0.4997/0.5012, LC profile 500->251 ... 8000->
 4001 (~N/2, no plateau).
 
 Attacks. Berlekamp-Massey known-plaintext: 2,200 known
 keystream bits (440 ITA2 characters) recover LC 1087
 and predict 100.0% of the next 1,000 Geffe bits -- an
 equivalent generator from 2*LC bits; alternating-step
-trained on 4,000 bits (LC 2001) predicts 50.1%, chance.
+trained on 4,000 bits (LC 2000) predicts 47.5%, chance.
 Correlation divide-and-conquer (Geffe): exhaustive
 search over R2's 131,071 states, bit-sliced 64
 candidates per word, scored by agreement with the
 keystream; exact recovery at 300 bits (agreement
-0.730, wrong-state 0.503). Success curve, 10 seeded
+0.747, wrong-state 0.480). Success curve, 10 seeded
 trials per length: 70 bits 1/10, 100 bits 5/10, 140
 bits 9/10, 200 bits 10/10, 300 bits 10/10. Scope
 stated: R3's 29-bit state is not exhaustively searched
@@ -2073,12 +2100,12 @@ agreement 0.5005; linear complexity profile 500->250,
 Geffe plateau -- majority clocking does the job
 alternating-step did in v0.22, BM no longer applies);
 wrong-key keystream match 51.3%. E0 combiner agreement
-x1..x4 0.4977/0.5015/0.5008/0.5003, XOR agreement
-0.4996, weight 0.5020, blend distribution ~uniform
-quarters; LC profile 500->250 ... 8000->4003 (~N/2);
+x1..x4 0.5015/0.5005/0.4997/0.5022, XOR agreement
+0.5002, weight 0.4992, blend distribution ~uniform
+quarters; LC profile 500->250 ... 8000->4001 (~N/2);
 register period lcm(2^25-1,2^31-1,2^33-1,2^39-1) =
 48,611,765,225,863,470,181,778,248,640,138,800,567
-exact (log10 37.69); wrong-key match 50.9%. No
+exact (log10 37.69); wrong-key match 51.3%. No
 first-order correlation in either: the Geffe 0.75
 divide-and-conquer does not transfer.
 
@@ -2149,10 +2176,10 @@ clocking schedule depends ONLY on R4 and is
 separable from the keystream registers.
 
 Measured (seed 1999, 200,000 bits): clock rates
-0.7502/0.7492/0.7500 (theory 0.75), all-three 0.2494,
-weight 0.5003, delta agreement 0.5012; LC profile
-500->250 ... 8000->3999 (~N/2); wrong-key match
-50.0%. Schedule separability: clocking-pattern
+0.7501/0.7501/0.7501 (theory 0.75), all-three 0.2503,
+weight 0.4998, delta agreement 0.4993; LC profile
+500->250 ... 8000->4001 (~N/2); wrong-key match
+51.8%. Schedule separability: clocking-pattern
 agreement over 10,000 clocks is exactly 1.0000 for
 same R4 with different R1-R3, vs 0.2584 for different
 R4 -- in A5/1 the schedule is a function of all 64
@@ -2207,7 +2234,7 @@ maximum byte is 15 (<16, nibbles -- each round
 squeezes 32 bytes through 32 nibbles). Attacks,
 scopes stated: chosen-RAND SRES birthday (Ki fixed,
 only SRES answers, RAND = counter) collides at query
-89,536 (first at 29,733, SRES 49642ee0) -- 32-bit
+100,303 (first at 31,302, SRES 261d3416) -- 32-bit
 response, birthday scale about 2^16; structured
 chosen RANDs turn collisions into Ki leakage
 (Wagner-Goldberg 1998 SIM cloning, about 2^17.5
@@ -2263,8 +2290,8 @@ flips ~half the output bits at 20 rounds.
 Measured (seed 2008):
 - Avalanche (flip one random key bit, 512 trials,
   mean output bits flipped of 512): round 0: 0.9,
-  1: 28.7, 2: 187.7, 3: 255.8, 4: 255.9, 7: 255.8,
-  12: 255.6, 20: 255.2 (ideal 256). Saturation
+  1: 29.4, 2: 188.9, 3: 256.6, 4: 255.7, 7: 256.2,
+  12: 256.0, 20: 255.8 (ideal 256). Saturation
   (>=250) at round 3. Lesson stated in UI/docs: mean
   Hamming distance is a coarse instrument -- it looks
   ideal long before the cipher is safe, which is why
@@ -2274,9 +2301,9 @@ Measured (seed 2008):
   16,384 samples/round, scan all 512 output bits for
   bias in P(bit unchanged); noise floor = 3 sigma of
   the max over 512 bits = 0.0117): max bias round 1:
-  0.5000 (mean |bias| 0.4704), 2: 0.5000 (0.2291),
-  3: 0.0577 at output bit 107 (mean 0.0038), 4:
-  0.0121, 5: 0.0114, 6: 0.0132, 7: 0.0144, 8: 0.0120
+  0.5000 (mean |bias| 0.4706), 2: 0.5000 (0.2296),
+  3: 0.0540 at output bit 107 (mean 0.0038), 4:
+  0.0109, 5: 0.0144, 6: 0.0126, 7: 0.0110, 8: 0.0117
   (mean |bias| ~0.0031 from round 4, the pure-noise
   expectation). Reading, stated plainly: at rounds
   1-2 some output bits are untouched or
@@ -2303,7 +2330,7 @@ Measured (seed 2008):
   1087 with period 5.9e20); Berlekamp-Massey trained
   on 2,200 known keystream bits (LC 1099) predicts
   the next 1,000 at 50.6% (Geffe: 100%); input-output
-  linear correlation max bias 0.0175 over 256 key
+  linear correlation max bias 0.0155 over 256 key
   bits (8,192 samples, consistent with the noise max;
   Geffe agreement bias was 0.25); wrong-key keystream
   match 49.8%.
@@ -2390,12 +2417,12 @@ first 8 bytes of the same seeded 12-byte nonce.
 
 Measured (seed 2008, identical trials):
 - Avalanche (mean flipped output bits of 512, ideal
-  256): Salsa round 0: 0.9, 1: 15.6, 2: 111.8,
-  3: 234.5, 4: 256.3, 8: 256.6, 12: 255.7, 20: 255.9;
-  ChaCha 0: 0.9, 1: 28.7, 2: 187.7, 3: 255.8,
-  4: 255.9, 8: 256.4, 12: 255.6, 20: 255.2.
+  256): Salsa round 0: 1.0, 1: 15.4, 2: 110.6,
+  3: 233.9, 4: 256.0, 8: 257.3, 12: 256.6, 20: 255.9;
+  ChaCha 0: 1.0, 1: 29.4, 2: 188.9, 3: 256.6,
+  4: 255.7, 8: 256.2, 12: 256.0, 20: 255.8.
   Saturation Salsa round 4, ChaCha round 3. ChaCha is
-  ahead at every early round (about 1.8x the flipped
+  ahead at every early round (about 1.9x the flipped
   bits at round 1, 1.7x at round 2): its quarter-round
   updates all four words in each of its four steps,
   where Salsa's updates one word per step, and the
@@ -2406,18 +2433,18 @@ Measured (seed 2008, identical trials):
 - Differential bias (max single-bit bias over 512
   output bits; mean |bias| in brackets; floor
   0.0117): Salsa r1 0.5000 [0.4758], r2 0.5000
-  [0.3081], r3 0.4963 at output bit 112 [0.0416],
-  r4 0.0137, r5 0.0099, r6 0.0107, r7 0.0118,
-  r8 0.0137, spot r12 0.0128, r20 0.0117; ChaCha
-  r1 0.5000 [0.4704], r2 0.5000 [0.2291], r3 0.0577
-  at bit 107 [0.0038], r4 0.0121, r5 0.0114,
-  r6 0.0132, r7 0.0144, r8 0.0120, spot r12 0.0145,
-  r20 0.0121. Bias death round 4 for BOTH by the
+  [0.3085], r3 0.4966 at output bit 112 [0.0415],
+  r4 0.0126, r5 0.0115, r6 0.0115, r7 0.0113,
+  r8 0.0140, spot r12 0.0128, r20 0.0101; ChaCha
+  r1 0.5000 [0.4706], r2 0.5000 [0.2296], r3 0.0540
+  at bit 107 [0.0038], r4 0.0109, r5 0.0144,
+  r6 0.0126, r7 0.0110, r8 0.0117, spot r12 0.0142,
+  r20 0.0122. Bias death round 4 for BOTH by the
   stated definition -- but the round-3 values are
   the story: after 3 rounds Salsa still has a
-  near-deterministic output bit (bias 0.4963, mean
+  near-deterministic output bit (bias 0.4966, mean
   |bias| 11x ChaCha's), where ChaCha is down to a
-  residual 0.0577. By round 4 neither stands out at
+  residual 0.0540. By round 4 neither stands out at
   this sample size. Scope: ONE input difference,
   SINGLE output bits, no parity combinations. The
   published literature -- Aumasson, Fischer, Khazaei,
@@ -2442,9 +2469,9 @@ Measured (seed 2008, identical trials):
   lag max bias 0.0017, LC profile 500->252, 1000->501,
   2000->1000, 4000->2000, 8000->4001 (~N/2); BM
   trained on 2,200 bits (LC 1100) predicts next 1,000
-  at 48.1%; input-output max bias 0.0151 (8,192
+  at 48.1%; input-output max bias 0.0178 (8,192
   samples); wrong-key match 50.0%. ChaCha same key:
-  BM 50.6%, LC 8000->4000, lag 0.0012, io 0.0175.
+  BM 50.6%, LC 8000->4000, lag 0.0012, io 0.0155.
   Identical verdicts: chance.
 - Nonce reuse, same lab-composed messages and crib
   as ChaCha: Salsa C1 xor C2 = P1 xor P2 byte-exact,
@@ -2539,8 +2566,8 @@ Measured (seed 2005):
   the bound is the tighter changed-message
   statement. Truncated-tag guessing measured at
   small scale: 12-bit tag, 65,536 seeded guesses,
-  16 successes, exactly the expected 16.0 at
-  2^-12 per guess.
+  19 successes against the expected 16.0 at
+  2^-12 per guess (within Poisson spread, sd 4).
 - One-time-key reuse (the total break, protocol
   failure not cipher failure): two 32-byte messages
   ("TRANSFER 100 COINS TO ALICE NOW!" /
@@ -2752,8 +2779,8 @@ XSalsa20 192-bit 1.469e-39 (~2^-129). At 2^48:
 nonces safe to pick at random -- is what HSalsa20
 buys; it is not a cipher-strength claim. HSalsa20
 subkey avalanche spot check (512 seeded trials):
-one key bit flips mean 128.2/256 subkey bits, one
-input bit 128.4/256 (ideal 128).
+one key bit flips mean 128.4/256 subkey bits, one
+input bit 127.9/256 (ideal 128).
 
 AEAD contrast in the lab: ChaCha20-Poly1305 (RFC
 8439) 96-bit nonce, Poly1305 key = ChaCha block
@@ -2883,7 +2910,7 @@ both 6.311e-30. The extended-nonce pair differs
 not in nonce arithmetic but in the core cipher:
 v0.29.0 measured, same seed/trials/samples, Salsa
 avalanche saturation round 4 vs ChaCha round 3 and
-round-3 single-bit bias 0.4963 vs 0.0577, bias
+round-3 single-bit bias 0.4966 vs 0.0540, bias
 death round 4 both (core-referenced constants in
 src/xchacha.rs, not re-measured here). HChaCha20
 subkey avalanche spot check (512 seeded trials,
@@ -2942,11 +2969,11 @@ root-set intersection over pairs (1,2)..(1,N), and
 reproducing-all (pair-(1,2) candidates, s derived
 from tag 1, filtered by tags 1..N) with its clamped
 subset. Measured (seeded, asserted in anchors):
-pairwise unique 8/7/17/11/10/10/18 with exactly 1
+pairwise unique 17/8/9/8/8/8/8 with exactly 1
 clamped survivor at every N; intersection
-8 -> 1 at N=3 and 1 thereafter; reproducing-all
-4 -> 1 at N=3, then 1; clamped survivors 1 at
-every N; cumulative work 647,949 field muls through
+17 -> 1 at N=3 and 1 thereafter; reproducing-all
+7 -> 1 at N=3, then 1; clamped survivors 1 at
+every N; cumulative work 589,255 field muls through
 N=8. Recovered (r, s) exact, forged tag for a new
 message identical to the true tag and accepted.
 Different-key control (messages 2..8 under another
@@ -3002,7 +3029,7 @@ clamped r values, true r inserted by construction
 and labelled (a real pool would need 2^106
 entries), filtered by the t-bit difference
 congruence at scaled t = 8/12/16/20: pool survivors
-1,030 / 63 / 5 / 1 against expected pool/2^t =
+1,066 / 50 / 4 / 0 against expected pool/2^t =
 1,024 / 64 / 4 / 0.2. Pick-a-survivor forgery
 probability 1/(survivors incl. inserted true) is
 shown against the blind guessing baseline 2^-t;
@@ -3139,13 +3166,13 @@ the same by design; that is the leak both RFCs
 promise. Different plaintexts under the reused
 nonce: synthetic IV/tag differs 512/512 both
 schemes; ciphertext-XOR vs plaintext-XOR bit
-agreement AES-SIV 0.4987, AES-GCM-SIV 0.5007
+agreement AES-SIV 0.4993, AES-GCM-SIV 0.5007
 (ideal 0.5; ChaCha/Salsa reuse is exactly 1.0000 --
 known P1 recovers P2 byte-exact there, ~half the
 bits here, i.e. nothing); 1-bit avalanche of the
 IV/tag, mean of 128 (ideal 64): AES-SIV plaintext
-63.6 / AAD 64.2 / nonce 64.1, AES-GCM-SIV 64.2 /
-63.8 / 63.8. Forgery attempts counted against the
+64.0 / AAD 64.1 / nonce 64.1, AES-GCM-SIV 64.1 /
+63.7 / 63.7. Forgery attempts counted against the
 real opener, 8 per scheme, 8/8 rejected both:
 transplanted tag/IV from the other same-nonce
 message, swapped ciphertext, XOR-delta
@@ -3289,11 +3316,11 @@ multiplications in the core (CLI/WASM/GUI
 identical counts).
 
 Measured (seed 2006). Main pair, two 46-byte
-messages, 12-byte AAD: degree 4, 1 candidate in
-38,482 GF muls, candidate = true H
-7e4f201c11d2ff773b949aa57bc90903 and mask
-0a95d68669ce9a4e836d5eeeaa6468bb; collapse
-N=2..6 [1, 1, 1, 1, 1] filtering with messages
+messages, 12-byte AAD: degree 4, 2 candidates in
+141,505 GF muls, true H among them
+c27f05dcc16b540a6e597ca956514482 and mask
+951b2767892051d1865f0ce8cf9b19e8; collapse
+N=2..6 [2, 1, 1, 1, 1] filtering with messages
 3-6 (varied lengths/AAD); chosen-plaintext
 forgery "OPEN THE GATE..." accepted by the real
 opener, universal forgery (arbitrary 80-byte
@@ -3303,9 +3330,9 @@ rejected, tampered forgery rejected. Unequal
 case 64B/20B-AAD vs 37B/5B-AAD: degree 7,
 1 candidate, 1 survivor, forgery accepted.
 Fresh-nonce control (msg2 under nonce^1):
-2 candidates from the random equation, 0
+0 candidates from the random equation, 0
 survivors after filtering, forgery rejected,
-XOR agreement 0.4891. Constructed degree-8
+XOR agreement 0.4620. Constructed degree-8
 polynomial (labelled constructed, 8 chosen roots
 one repeated): 7 distinct roots recovered exact
 in 554,250 muls -- splitting machinery exercised
@@ -3347,11 +3374,11 @@ recovered, universal forgery accepted);
 AES-128-GCM-SIV reuse XOR agreement 0.5007,
 forgery 8/8 rejected, equality leak only within
 RFC 8452 section 9 bounds (v0.33.0); AES-SIV
-0.4987, 8/8 rejected (v0.33.0); ChaCha20-Poly1305
+0.4993, 8/8 rejected (v0.33.0); ChaCha20-Poly1305
 reuse plaintext + (r, s) recovered by root
 finding over GF(2^130-5) (~9 delta values, clamp
 filters, multi-message reproducing-all collapse
-4 -> 1 at N=3), forgery accepted
+7 -> 1 at N=3), forgery accepted
 (v0.27.0-v0.32.0); XSalsa20/XChaCha20-Poly1305
 same if the 192-bit nonce repeats (v0.30.0/
 v0.31.0). The GCM-SIV design lesson is visible in
@@ -3396,10 +3423,10 @@ v0.34.0): J0 derivation depends on H, but equal
 CTR keystream, so T1 xor T2 is the same polynomial
 equation in H and NO extra candidates appear; the
 attacker recovers (H, mask) without ever computing
-J0. Measured: 64-bit IV degree 4, 1 candidate,
-collapse [1,1,1,1]; 128-bit 2 candidates [2,1,1,1];
-256-bit 4 candidates [4,1,1,1]; 480-bit 1 candidate
-[1,1,1,1]; every length survivor = true (H, mask),
+J0. Measured: 64-bit IV degree 4, 2 candidates,
+collapse [2,1,1,1]; 128-bit 2 candidates [2,1,1,1];
+256-bit 1 candidate [1,1,1,1]; 480-bit 4 candidates
+[4,1,1,1]; every length survivor = true (H, mask),
 known-P1 recovery exact (XOR 1.0000), chosen and
 universal forgery accepted by the real opener,
 fresh-IV control 0 survivors / forgery rejected.
@@ -3420,10 +3447,10 @@ and N messages leave expected spurious
 the unknown tag-difference bits, solve each full
 equation with the v0.34.0 root finder, keep H
 reproducing both truncated tags. t=124: 16
-completions, 17 candidates, true H in set,
+completions, 16 candidates, true H in set,
 survivors after third message 1, exactly 1
 candidate forges an accepted tag (927,625 GF muls).
-t=120: 256 completions, 242 candidates, survivors
+t=120: 256 completions, 279 candidates, survivors
 1, forgery-accepted candidates 1 (15,617,410 muls).
 Monomial construction (labelled; 16-byte messages,
 no AAD, GHASH difference (C1 xor C2) H^2, squaring
@@ -3434,12 +3461,12 @@ H, true H inserted labelled, not recovery; seeded
 random varied-length messages -- near-identical
 plaintexts make GHASH differences scalar multiples
 and constraints correlated, measured in development
-and avoided): survivors N=2..6 t8 [1079, 5, 1, 1, 1]
+and avoided): survivors N=2..6 t8 [1071, 5, 1, 1, 1]
 (expected spurious 1024/4/0.016...), t16
-[5, 1, 1, 1, 1] (expected 4/0.00006...).
+[2, 1, 1, 1, 1] (expected 4/0.00006...).
 Blind guessing at scaled t (65,536 seeded guesses):
-t8 250 successes (expected 256), t12 14 (16),
-t16 2 (1) -- exactly 2^-t per guess for a fixed
+t8 239 successes (expected 256), t12 18 (16),
+t16 1 (1) -- exactly 2^-t per guess for a fixed
 ciphertext; Ferguson's polynomial-modification
 forgery (~blocks/2^t, success leaks H information)
 cited, not measured.
@@ -3555,22 +3582,22 @@ inner only). HChaChaR subkey avalanche per round 0..20
 at v0.31.0 material (seed 2018, 512 trials, ideal
 128/256).
 
-Measured (seed 2008): avalanche finals ChaCha8 256.4,
-ChaCha12 255.6, ChaCha20 255.2; Salsa20/8 256.6, /12
-255.7, /20 255.9; XChaCha8 256.2, XChaCha12 254.9,
-XChaCha20 255.8 (ideal 256). Saturation (>=250) ChaCha
+Measured (seed 2008): avalanche finals ChaCha8 256.2,
+ChaCha12 256.0, ChaCha20 255.8; Salsa20/8 257.3, /12
+256.6, /20 255.9; XChaCha8 256.8, XChaCha12 255.6,
+XChaCha20 256.7 (ideal 256). Saturation (>=250) ChaCha
 r3, Salsa r4 (v0.29.0 reproduced). HChaChaR subkey
-avalanche: key bit r1 9.4, r2 80.2, r3 128.1, r8 128.4,
-r12 127.5, r20 128.6; input bit r1 5.9, r2 68.0, r3
-126.7, r8 128.1, r12 128.5, r20 128.6; saturation
+avalanche: key bit r1 9.6, r2 80.5, r3 127.6, r8 128.2,
+r12 128.1, r20 128.6; input bit r1 5.8, r2 67.5, r3
+127.4, r8 127.6, r12 128.5, r20 128.1; saturation
 (>=125) round 3 both -- reducing the derivation to
 12/8 costs no measurable diffusion. Bias: death
-boundary reproduced (ChaCha r3 0.0577, Salsa r3 0.4963;
-r4 0.0121/0.0137 below 2x floor 0.0234); finals
-ChaCha8 0.0120, ChaCha12 0.0145, ChaCha20 0.0121;
-Salsa20/8 0.0137, /12 0.0128, /20 0.0117; XChaCha
-prefix 8/12/20 = 0.0123/0.0111/0.0131, tail
-0.0131/0.0113/0.0137 -- every final at the noise floor
+boundary reproduced (ChaCha r3 0.0540, Salsa r3 0.4966;
+r4 0.0109/0.0126 below 2x floor 0.0234); finals
+ChaCha8 0.0117, ChaCha12 0.0142, ChaCha20 0.0122;
+Salsa20/8 0.0140, /12 0.0128, /20 0.0101; XChaCha
+prefix 8/12/20 = 0.0139/0.0118/0.0110, tail
+0.0132/0.0148/0.0135 -- every final at the noise floor
 on every path. BM/LC spots at 8/12/20 all families:
 LC 8000 -> 3,999-4,001 (~N/2), BM prediction
 48.1-53.8% (chance), weight ~0.500, lag bias <=0.0025.
@@ -3663,15 +3690,16 @@ the throttled VM are not comparable to a desktop.
 
 Measured bot race, seed 7 (native release, throttled VM; referee
 match %): difficulty 1 -- hill-climb 100.0% (0.01 s), Bombe 100.0%
-(1 stop / 17,576, 0.08 s), annealing 100.0% (8 restarts, 61,990
-evals, 0.40 s). Difficulty 2 -- hill-climb 100.0% (0.23 s), Bombe
-100.0% (1 stop, 0.07 s), annealing 4.1% (76,573 evals, 1.00 s:
+(1 stop / 17,576, 0.08 s), annealing 100.0% (8 restarts, 61,812
+evals, 0.56 s). Difficulty 2 -- hill-climb 100.0% (0.23 s), Bombe
+100.0% (1 stop, 0.07 s), annealing 4.3% (76,537 evals, 0.95 s:
 start+plugboard annealing at this budget does not find the start).
 Difficulty 3 -- Bombe full search 100.0% (59 stop positions /
-50,618,880 candidates, 565 expanded, 70.6 s native; WASM chunks
-slower, progress/cancel provided), annealing 4.3% (90,864 evals),
+50,618,880 candidates, 565 expanded, 17.8 s native; WASM chunks
+slower, progress/cancel provided), annealing 5.3% (90,749 evals),
 hill-climb declared out of scope. (Annealing figures re-measured
-in v0.38.1 after a plugboard-move fix: the v0.38.0 move broke
+in v0.38.1 after a plugboard-move fix, and again in v0.38.2
+after the seed fix: the v0.38.0 move broke
 reciprocity whenever it touched an unplugged letter; difficulty
 1 is unaffected, 2 and 3 moved from 4.3% and 6.9%.) The race is therefore honest
 about attack scope: crib + Bombe wins everywhere, hill-climb wins

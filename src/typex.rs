@@ -573,6 +573,20 @@ pub fn attack_static(wiring: &TypexWiring, key: &TypexKey, cipher: &[u8]) -> Att
     best
 }
 
+/// Two start positions are equivalent when one keypress takes them
+/// to the same positions. Stepping happens before the signal, so the
+/// first letter is already enciphered at the common post-step
+/// position and the ciphertext is identical from then on. With
+/// several notches this happens often (a start one behind on the
+/// left two rotors, with a notch engaged), and ciphertext cannot
+/// tell such starts apart: searches report equivalence.
+pub fn equivalent_start(key: &TypexKey, a: [u8; 5], b: [u8; 5]) -> bool {
+    let (mut pa, mut pb) = (a, b);
+    step(key, &mut pa);
+    step(key, &mut pb);
+    pa == pb
+}
+
 /// Exhaustive component search: stepping start unknown
 /// (17,576), stationary pair known. Exact at lab lengths.
 pub fn attack_stepping(wiring: &TypexWiring, key: &TypexKey, cipher: &[u8]) -> AttackResult {

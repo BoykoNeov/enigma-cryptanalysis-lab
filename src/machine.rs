@@ -333,7 +333,10 @@ pub fn fmt_int(mut n: u128) -> String {
 pub struct Rng(pub u64);
 impl Rng {
     pub fn new(seed: u64) -> Self {
-        Rng(seed ^ 0x9E3779B97F4A7C15 | 1)
+        // xorshift only needs a nonzero state. Forcing it odd would make seeds
+        // 2k and 2k+1 share one stream.
+        let state = seed ^ 0x9E3779B97F4A7C15;
+        Rng(if state == 0 { 0x9E3779B97F4A7C15 } else { state })
     }
     pub fn next(&mut self) -> u64 {
         let mut x = self.0;

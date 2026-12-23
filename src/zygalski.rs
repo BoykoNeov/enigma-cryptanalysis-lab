@@ -984,6 +984,11 @@ pub const SCORE_THRESHOLD: f64 = -4.3; // German ~-3.4, garbage ~-5.7
 /// quadgram climb for the remaining letters (labelled modern shortcut).
 /// Returns the best recovery by quadgram score, if any candidate
 /// produced a consistent plugboard.
+/// Constraint-consistent plugboards enumerated per candidate, and how
+/// many of the best (by quick score) are climbed.
+pub const FINISH_ENUMERATE: usize = 256;
+pub const FINISH_CLIMB: usize = 4;
+
 pub fn finish_candidates(
     t: &Tables,
     public: &PublicDay,
@@ -997,14 +1002,23 @@ pub fn finish_candidates(
     let mut ranked: Vec<(f64, [u8; 3], Vec<[u8; 26]>)> = Vec::new();
     for &rings in candidates {
         let sets = female_plug_constraints(table, rings, &females);
-        let starts = constraint_plugboards(&sets, 10, 4);
-        if starts.is_empty() {
+        // A wrong plugboard also garbles the indicators, hence every
+        // message key, so the body score has almost no slope away from
+        // the truth: the climb only works from a start that already has
+        // the indicator-relevant pairs. Enumerate many constraint-
+        // consistent starts, keep the best few by quick score.
+        let all = constraint_plugboards(&sets, 10, FINISH_ENUMERATE);
+        if all.is_empty() {
             continue;
         }
-        let quick = starts
-            .iter()
-            .map(|p| decrypt_bodies(t, public, table.order, rings, p, None, 8).1)
-            .fold(f64::MIN, f64::max);
+        let mut scored: Vec<(f64, [u8; 26])> = all
+            .into_iter()
+            .map(|p| (decrypt_bodies(t, public, table.order, rings, &p, None, 8).1, p))
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        scored.truncate(FINISH_CLIMB);
+        let quick = scored[0].0;
+        let starts: Vec<[u8; 26]> = scored.into_iter().map(|(_, p)| p).collect();
         ranked.push((quick, rings, starts));
     }
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));

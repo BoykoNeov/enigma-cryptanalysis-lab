@@ -1229,6 +1229,19 @@ pub fn kryha_adj_period_scan(cipher: &[u8]) -> Vec<(usize, f64)> {
         .collect()
 }
 
+/// Read the period off a scan. Any multiple of the true period is
+/// also a period and often scores as high or higher, so the top row
+/// alone can be 2s (measured on 2 of 4 seeds). Take the smallest s
+/// whose coincidence is within 80% of the scan maximum.
+pub fn kryha_adj_period_estimate(scan: &[(usize, f64)]) -> usize {
+    let max = scan.iter().map(|r| r.1).fold(0.0f64, f64::max);
+    scan.iter()
+        .filter(|r| r.1 >= 0.8 * max)
+        .map(|r| r.0)
+        .min()
+        .unwrap_or(0)
+}
+
 /// Exhaustive message start given alphabets + hole
 /// pattern: period candidates (<= 1,352).
 pub fn kryha_adj_attack_start(key: &KryhaAdjKey, cipher: &[u8]) -> KryhaStartResult {
@@ -1830,7 +1843,7 @@ pub fn diplomat_keyspace_rows() -> Vec<KeyspaceRow> {
         ks_row(
             "Kryha adjustable max period (contrast)",
             1352,
-            "26*s max; coincidence 0.0773 at its period (v0.20)",
+            "26*s max; coincidence 0.0719 at its period (v0.20)",
         ),
     ]
 }
@@ -3022,7 +3035,7 @@ pub fn kryha_family_rows() -> Vec<KryhaFamilyRow> {
             keyspace_log10: kd[2].log10,
             leak: dip.scan_max,
             leak_note: "scan max shifts 1..1,500, 8,000 chars (no fixed period)",
-            attack: "alphabet annealing 5.5% at 600 (kicks+starts known); exhaustive start exact given alphabets",
+            attack: "alphabet annealing 3.8% at 600 (kicks+starts known); exhaustive start exact given alphabets",
         },
     ]
 }
@@ -3074,7 +3087,7 @@ pub fn origins_contrast_rows() -> Vec<ContrastRow> {
             name: "Kryha Diplomat autokey (1931 patent, modelled)",
             period: "none (plaintext-dependent)".into(),
             keyspace_log10: kd[2].log10,
-            attack: "alphabet annealing 5.5% at 600 (kicks+starts known); exhaustive start exact given alphabets",
+            attack: "alphabet annealing 3.8% at 600 (kicks+starts known); exhaustive start exact given alphabets",
         },
         ContrastRow {
             name: "Hebern five-rotor (1923)",

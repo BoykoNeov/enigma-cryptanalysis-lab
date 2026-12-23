@@ -103,12 +103,21 @@ fn kl7_static_rotor_never_steps() {
 
 #[test]
 fn kl7_period_no_short_cycle() {
-    // CCM collapsed to 338 on ~27% of keys; KL-7 model
-    // repeats only rarely within a 200,000-step cap and
-    // never anywhere near 338.
-    let survey = pw::kl7_period_survey(1952, 12, 200_000);
-    assert!(survey.repeated <= 3, "survey {survey:?}");
-    assert!(survey.min_period.map_or(true, |p| p > 4_394), "survey {survey:?}");
+    // CCM collapsed to 338 on ~23% of keys. The KL-7 model has no
+    // 338-style collapse, but it is not free of short periods:
+    // measured over 8 wirings x 12 keys (cap 200,000), 21/96 repeat
+    // and the shortest is 1,296.
+    let mut repeated = 0;
+    let mut trials = 0;
+    let mut min = u64::MAX;
+    for seed in 1948u64..1956 {
+        let s = pw::kl7_period_survey(seed, 12, 200_000);
+        repeated += s.repeated;
+        trials += s.trials;
+        min = min.min(s.min_period.unwrap_or(u64::MAX));
+    }
+    assert!(min > 338 * 2, "min period {min}");
+    assert!(repeated * 2 < trials, "repeated {repeated}/{trials}");
 }
 
 #[test]

@@ -2177,8 +2177,9 @@ fn main() {
                     );
                     let a_step = tx::attack_stepping(&d.wiring, &d.key, &d.cipher);
                     println!(
-                        "  stepping start unknown (stationary pair known), exhaustive {} candidates: exact {}, plaintext {:.1}%",
+                        "  stepping start unknown (stationary pair known), exhaustive {} candidates: exact {}, equivalent start {}, plaintext {:.1}%",
                         a_step.candidates, a_step.pos == d.key.pos,
+                        tx::equivalent_start(&d.key, a_step.pos, d.key.pos),
                         tx::match_pct(&a_step.plain, &d.plain)
                     );
                     let restarts: usize = map.get("restarts").and_then(|v| v.parse().ok()).unwrap_or(6);
@@ -2587,7 +2588,7 @@ fn main() {
                     );
                     let survey = pw::kl7_period_survey(seed, 16, 500_000);
                     println!(
-                        "period survey, 16 seeded keys, cap 500,000: repeated {}, min period {} (CCM collapsed to 338 on ~27%)",
+                        "period survey, 16 seeded keys, cap 500,000: repeated {}, min period {} (CCM collapsed to 338 on ~23%)",
                         survey.repeated,
                         survey.min_period.map(|p| fmt_int(p as u128)).unwrap_or_else(|| ">500,000".into())
                     );
@@ -2689,7 +2690,7 @@ fn main() {
                         for r in og::liliput_keyspace_rows() {
                             println!("  {:38} {:>24} log10 {:.2}  {}", r.name, r.total, r.log10, r.note);
                         }
-                        println!("demo key: {} open pins, period {}, coincidence at period {:.4}, at 442 {:.4}, at 26 {:.4} (8,000 chars; random ~0.0385; standard leak 0.0807, adjustable 0.0773, Diplomat scan max 0.0466)",
+                        println!("demo key: {} open pins, period {}, coincidence at period {:.4}, at 442 {:.4}, at 26 {:.4} (8,000 chars; random ~0.0385; standard leak 0.0807, adjustable 0.0719, Diplomat scan max 0.0459)",
                             key.stopping_points(), d.period,
                             og::shift_coincidence(&d.cipher, d.period as usize),
                             og::shift_coincidence(&d.cipher, 442),
@@ -2794,7 +2795,7 @@ fn main() {
                         println!("Kryha Diplomat autokey model (seeded key seed {seed})");
                         println!("hit rate {:.4} (naive 3/26 = 0.1154; low-frequency window letters trap the outer wheel), mean advance {:.3}/letter, longest outer-stationary gap {} letters (8,000-letter demo)",
                             st.hit_rate, st.mean_advance, st.longest_outer_gap);
-                        println!("coincidence: shift 17 {:.4}, 442 {:.4}, 676 {:.4}; scan max {:.4} at shift {} over 1..1500 (standard leak 0.0807 at 442, adjustable 0.0773 at its period); max at multiples of 17 {:.4} at {}",
+                        println!("coincidence: shift 17 {:.4}, 442 {:.4}, 676 {:.4}; scan max {:.4} at shift {} over 1..1500 (standard leak 0.0807 at 442, adjustable 0.0719 at its period); max at multiples of 17 {:.4} at {}",
                             st.coinc17, st.coinc442, st.coinc676, st.scan_max, st.scan_max_shift, st.scan_max_mult17, st.scan_max_mult17_shift);
                         println!("error propagation ({} trials, window {}): single cipher error garbles exactly 1 letter {:.1}%, mean garble {:.1}, resync {:.1}%, match after {:.1}%; dropped letter match {:.1}%",
                             e.trials, e.window, e.frac_single * 100.0, e.mean_garble, e.frac_resync * 100.0, e.mean_match_after, e.dropped_match_after);
@@ -2881,6 +2882,8 @@ fn main() {
                         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
                         println!("coincidence scan top candidate periods (26*s): {}",
                             ranked.iter().take(5).map(|(s, c)| format!("s={} p={} {:.4}", s, 26 * s, c)).collect::<Vec<_>>().join(", "));
+                        println!("period estimate (smallest s within 80% of the maximum; multiples of s score as high): s={}",
+                            og::kryha_adj_period_estimate(&scan));
                         println!("origins contrast (period / nominal keyspace log10 / measured attack):");
                         for r in og::origins_contrast_rows() {
                             println!("  {:34} period {:>14} log10 {:>6.2}  {}", r.name, r.period, r.keyspace_log10, r.attack);
@@ -3209,8 +3212,7 @@ fn main() {
                             res.stops.len(), res.stops.contains(&d.key.pos)
                         );
                     }
-                    let mut wk = d.key.clone();
-                    wk.card.swap(0, 1);
+                    let wk = fk::wrong_card_key(&d.wiring, &d.key, &d.plain);
                     let wrong = fk::crib_search(&d.wiring, &wk, &d.cipher, &d.plain[..8.min(len)], None);
                     println!(
                         "  same 8-char crib, wrong card (two holes swapped): {} stops -- stealing the card removes log10 32.42 and still leaves 30^10 starts",

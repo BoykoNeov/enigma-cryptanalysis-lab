@@ -619,8 +619,10 @@ pub struct Kl7Key {
 /// centre and one crossed from the far side, combined
 /// AND/XOR as stated here. A plain CCM-style chain was
 /// measured to collapse to short periods (2,592..279,936
-/// over seeded keys) and rejected; the crossed switches
-/// are what keep the period long in this model.
+/// over seeded keys) and rejected. The crossed switches do
+/// not remove short periods either: over 8 seeded wirings x
+/// 12 keys, 21/96 repeat within 200,000 steps, shortest
+/// 1,296 (v0.38.2 survey). None comes near CCM's 338.
 pub fn kl7_mask(wiring: &Kl7Wiring, key: &Kl7Key, pos: [u8; KL7_SLOTS]) -> [bool; KL7_SLOTS] {
     let cam_active = |slot: usize| {
         let r = &wiring.rotors[key.order[slot] % KL7_ROTORS];

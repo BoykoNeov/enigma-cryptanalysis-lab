@@ -77,7 +77,9 @@ fn typex_component_attacks_exact_anneal_fails() {
     assert_eq!(a_static.pos, d.key.pos);
     assert_eq!(a_static.candidates, 676);
     let a_step = tx::attack_stepping(&d.wiring, &d.key, &d.cipher[..200]);
-    assert_eq!(a_step.pos, d.key.pos);
+    // Exact up to start equivalence (same positions after one press).
+    assert!(tx::equivalent_start(&d.key, a_step.pos, d.key.pos), "{:?} vs {:?}", a_step.pos, d.key.pos);
+    assert_eq!(tx::encipher_at(&d.wiring, &d.key, a_step.pos, &d.cipher).0, d.plain);
     assert_eq!(a_step.candidates, 17_576);
     // All five positions unknown: annealing measured failing.
     let a_anneal = tx::attack_anneal(&d.wiring, &d.key, &d.cipher, 1943, 6, 12_000);

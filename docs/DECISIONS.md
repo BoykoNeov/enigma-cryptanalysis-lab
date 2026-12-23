@@ -2251,9 +2251,8 @@ buffers grow on demand; the page wrote past the old 64 KB
 input buffer. Pasted line breaks no longer cut a text field
 short. GUI server: Host check, timeouts, full request bodies.
 
-Known, unchanged: Rng::new(seed) forces the state odd, so
-seeds 2k and 2k+1 that reach it unmixed give the same stream.
-Fixing it would change every odd-seed figure in these docs.
+Rng::new(seed) forced the state odd, so seeds 2k and 2k+1
+that reached it unmixed gave the same stream. Fixed in D161.
 
 ## D160 -- Entry wheel direction (K/G), race plugboard move, Red equivalence
 
@@ -2284,3 +2283,66 @@ orders per class encipher identically. The anchor and test claimed
 the sixes order exact, which held only for the tie-break on the
 default seed. They now assert equivalence (red_plug_shift), proven
 by a test that enciphers with every shifted plugboard.
+
+## D161 -- Seed fix, and the claims it exposed
+
+Rng::new forced the state odd (`| 1`), so seeds 2k and 2k+1 that
+reached it unmixed gave the same stream (45 of 71 seed-dependent ops
+compared were identical for seeds 6 and 7). The owner approved the
+fix: the state is now seed ^ 0x9E3779B97F4A7C15, with only the one
+zero state remapped. Even seeds keep their streams; odd seeds change.
+
+Re-running everything on the new streams exposed claims that held
+only for the one seed they were measured on. Each was re-examined and
+restated as what is actually true, not re-pinned to a lucky seed:
+
+- Typex: the attack can return a different start that reaches the
+  true positions after one keypress (stepping precedes the signal),
+  so its ciphertext is identical. Anchor and test assert equivalence
+  (typex::equivalent_start) plus a 100% decipher.
+- CCM stepping theory: under HERMES the end wheels are driven by the
+  crossed cams; the theory used the uncrossed ones (real bug, fixed).
+  The cam theory is exact for wheels 2/4 and within 0.08 for the end
+  wheels, checked on three seeds in both modes. The depth control is
+  now chosen by its period, not by a seed that happened to have it.
+- ChaCha/Salsa round 3: true residual bias ~0.050 (0.049-0.053 over 12
+  seeds), exactly 3x the 8,192-sample noise floor, so the 3x test
+  margin was a coin flip. Tests assert 2x; anchors at 16,384 keep 3x.
+- Fialka wrong-card control swapped card holes 0/1, which the crib
+  never touched, so the "wrong" card kept the true start: the control
+  was vacuous. It now swaps the hole the first crib letter uses.
+- Lorenz SZ42A limitation-aware attack: all chi exact 6/10 at 8,000
+  chars, 9/10 at 12,000 (seeds 1940-1949). Asserted as a rate.
+- Turingery payoff: the Colossus stage breaks a 4,000-char SZ40 message
+  on 7/10 seeds; seed 1942's fresh message defeats true patterns as
+  well. The payoff (recovered patterns do as well as true ones) is
+  shown on seed 1940; 1942 is kept as the case where both fail.
+- Zygalski finisher climbed only the first four constraint-consistent
+  plugboards; with a wrong plugboard the indicators garble too, so the
+  body score gives the climb no slope. It now enumerates 256 and climbs
+  the best four. Sheets-era days solved: 140 messages 5/10 -> 8/10,
+  200 messages 8/10 -> 10/10 (seeds 1936-1945).
+- Kryha: off-period coincidences are key-dependent (lag 1 0.034-0.051),
+  thresholds widened to a clear gap below lag 442 (~0.080). Adjustable
+  period scan: multiples of s score as high as s, so the top row was 2s
+  on 2 of 4 seeds; kryha_adj_period_estimate takes the smallest s within
+  80% of the maximum (4/4).
+- Diplomat: a plaintext hit flip was claimed to keep the cipher diverged.
+  Plaintext-autokey stepping resyncs often: 63/120 flips changed <= 20
+  later letters. Asserted as a rate band. Depth offset agreement ranges
+  0.034-0.283 over 20 seeds (non-autokey 1.000); threshold 0.35.
+- Poly1305 seeded collapse sequences are pinned values; re-pinned
+  (reproducing-all 7 -> 1 at N=3; truncated pool 1066/50/4/0).
+- KL-7 model: the claim that crossed switches keep periods long rested
+  on one wiring seed. Over 8 wirings x 12 keys, 21/96 repeat within
+  200,000 steps, shortest 1,296. No 338-style collapse; restated.
+
+Figures re-measured, not claims changed: every anchor whose output
+moved was compared with the docs (107 of 241 anchors printed different
+numbers). Notable: the Wehrmacht hill-climb at 600 chars now succeeds
+(100%) on the demo seed where it failed before -- the docs already
+called it seed-dependent; ChaCha round-3 bias at seed 2008 is 0.0540
+(was 0.0577; the v0.29 constants in xchacha.rs updated to match); CCM
+338 short cycle on 46/200 keys (~23%, was ~27%); the adjustable Kryha
+demo key is now s=23, period 598; the GCM reuse main pair yields 2
+candidates (true H among them) collapsing at N=3. Version 0.38.2.

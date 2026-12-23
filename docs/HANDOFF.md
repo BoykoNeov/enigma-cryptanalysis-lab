@@ -27,24 +27,11 @@ Reasons and superseded figures are in `docs/DECISIONS.md`, D159. In short:
 - `encipher` is about 5x faster in isolation. The full attack demos are not
   measurably faster.
 
-## Open: decision for the owner
+## Seed fix (done, v0.38.2)
 
-`Rng::new` (`src/machine.rs:336`) is `Rng(seed ^ 0x9E37... | 1)`. The `| 1`
-makes seeds 2k and 2k+1 the same stream when the seed arrives unmixed.
-
-- Measured with seeds 6, 7, 8: 45 of the 71 seed-dependent ops compared
-  (`*_enc`, `*_info`, `*_day`, `*_sheet`, `puzzle`, `cillies`) return identical
-  output for 6 and 7. Among them: a51, a52, e0, comp128, chacha, salsa, gcm,
-  siv and poly (`_enc` and `_info`), and `cillies`. `puzzle` is not affected.
-- The Enigma G/K trial loops mix the trial number in with large multipliers,
-  so they should not repeat trials. Other trial loops were not checked.
-- Likely fix: drop the `| 1` and only guard against a zero state. Even seeds
-  keep their streams; odd seeds change.
-- Cost: documented figures and anchors that use odd seeds (1931, 1939, 1943,
-  ...) must be re-measured. The number affected has not been counted.
-
-The owner was asked whether to do this and has not answered. Do not start it
-without a yes.
+`Rng::new` no longer forces the state odd; see DECISIONS D161 for what
+the re-run exposed and how each claim was restated. Odd-seed figures in
+the docs were re-measured where the anchors print them.
 
 ## Not covered
 

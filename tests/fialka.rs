@@ -155,8 +155,9 @@ fn crib_search_stops_and_controls() {
     assert_eq!(candidates, 810_000);
     assert_eq!(chunked, crib10.stops);
     // Wrong card / wrong pin ring: no stops.
-    let mut wk = d.key.clone();
-    wk.card.swap(0, 1);
+    // The swap must touch a contact the crib uses (wrong_card_key).
+    let wk = fk::wrong_card_key(&d.wiring, &d.key, &d.plain);
+    assert_ne!(wk.card, d.key.card);
     assert!(fk::crib_search(&d.wiring, &wk, &d.cipher, &d.plain[..8], None)
         .stops
         .is_empty());

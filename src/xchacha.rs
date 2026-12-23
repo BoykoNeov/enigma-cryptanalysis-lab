@@ -135,7 +135,7 @@
 //!   not in nonce arithmetic but in the core cipher:
 //!   v0.29.0 measured, same seed/trials/samples, Salsa
 //!   avalanche saturation round 4 vs ChaCha round 3
-//!   and round-3 single-bit bias 0.4963 vs 0.0577, bias
+//!   and round-3 single-bit bias 0.4966 vs 0.0540, bias
 //!   death round 4 for both (core-referenced constants
 //!   below; not re-measured here).
 //!
@@ -164,8 +164,8 @@ pub const DEFAULT_SEED: u64 = 2018;
 /// diffusion, not nonce size.
 pub const V029_SALSA_SATURATION_ROUND: usize = 4;
 pub const V029_CHACHA_SATURATION_ROUND: usize = 3;
-pub const V029_SALSA_R3_BIAS: f64 = 0.4963;
-pub const V029_CHACHA_R3_BIAS: f64 = 0.0577;
+pub const V029_SALSA_R3_BIAS: f64 = 0.4966;
+pub const V029_CHACHA_R3_BIAS: f64 = 0.0540;
 pub const V029_BIAS_DEATH_ROUND: usize = 4;
 
 fn load32(b: &[u8]) -> u32 {

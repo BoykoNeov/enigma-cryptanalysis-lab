@@ -58,7 +58,7 @@ fn complement_ambiguity_equivalence() {
 #[test]
 fn accuracy_vs_keystream_length() {
     let rows = turingery_trials(1942, LorenzModel::Sz40, &[500, 1000, 2000, 4000], 12);
-    // Measured: 500: 2/12 exact, 1000: 10/12, 2000: 12/12, 4000: 12/12.
+    // Measured: 500: 4/12 exact, 1000: 11/12, 2000: 12/12, 4000: 12/12.
     assert_eq!(rows[3].exact_days, 12);
     assert!(rows[2].exact_days >= 10);
     assert!(rows[0].exact_days < rows[3].exact_days);
@@ -68,7 +68,21 @@ fn accuracy_vs_keystream_length() {
 
 #[test]
 fn payoff_fresh_message_with_recovered_patterns_only() {
+    // The payoff claim: recovered patterns do exactly as well as the
+    // true ones on a fresh message. Whether that message then breaks
+    // is the Colossus stage's own reliability at this length (SZ40 at
+    // 4,000 chars: 7/10 seeds 1940-1949; payoff >= 95% on 6/10).
     let d = turingery_demo(1942, LorenzModel::Sz40, 4000, 4000);
+    assert!(d.score.all_exact());
+    let with_true = lorenz_attack(&d.true_pins, LorenzModel::Sz40, &d.fresh_cipher);
+    let pct = |p: &[u8]| {
+        100.0 * p.iter().zip(d.fresh_plain.iter()).filter(|(a, b)| a == b).count() as f64
+            / d.fresh_plain.len() as f64
+    };
+    // Both fail on this message (search lands on different wrong
+    // starts); neither breaks it, so recovered patterns lose nothing.
+    assert!(pct(&with_true.plain) < 95.0 && d.fresh_match_pct < 95.0);
+    let d = turingery_demo(1940, LorenzModel::Sz40, 4000, 4000);
     assert!(d.score.all_exact());
     assert!(d.fresh_match_pct >= 95.0, "match {}", d.fresh_match_pct);
     // Peak with recovered patterns comparable to true patterns.

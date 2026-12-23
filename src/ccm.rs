@@ -440,12 +440,19 @@ pub fn encipher_text(seed: u64, hermes: bool, text: &str) -> CcmDemo {
 /// (the historical "lobster" combination). Returns the demo
 /// and how many candidate keys were tried.
 pub fn demo_short_period(seed: u64, len: usize, hermes: bool) -> (CcmDemo, u64) {
+    demo_with_period(seed, len, hermes, PERIOD_SHORT)
+}
+
+/// First seeded key (same schedule as [`demo_short_period`]) whose
+/// period is `target` (338 or 4,394; both are common in this model).
+/// Returns the demo and the number of keys tried.
+pub fn demo_with_period(seed: u64, len: usize, hermes: bool, target: u64) -> (CcmDemo, u64) {
     let wiring = generate_wiring(seed);
     let mut tried = 0u64;
     loop {
         tried += 1;
         let key = generate_key(seed.wrapping_add(tried * 104_729), hermes);
-        if period(&wiring, &key) == PERIOD_SHORT {
+        if period(&wiring, &key) == target {
             return (demo_with(wiring, key, seed, len), tried);
         }
     }
@@ -520,7 +527,11 @@ pub struct SteppingStats {
     pub n: u64,
     /// Advance frequency per slot (wheels 1..5).
     pub freq: [f64; 5],
-    /// Naive theory: governing cam density (centre = 1).
+    /// Naive theory: density of the governing cam (centre = 1).
+    /// Exact for wheels 2 and 4, whose governor (the centre) visits
+    /// every position equally often. Only approximate for the end
+    /// wheels: their governors (2 and 4) dwell unevenly, so the cam
+    /// is sampled with uneven weights (measured, up to ~0.07).
     pub theory: [f64; 5],
     /// P(k wheels step), k = 0..5 (k=0 impossible).
     pub dist: [f64; 6],
@@ -534,13 +545,14 @@ pub struct SteppingStats {
 pub fn stepping_stats(wiring: &CcmWiring, key: &CcmKey, n: u64) -> SteppingStats {
     let cams = slot_cams(wiring, key);
     let density = |set: &[bool; 26]| set.iter().filter(|&&b| b).count() as f64 / 26.0;
-    let theory = [
-        density(&cams[1].0),
-        density(&cams[2].0),
-        1.0,
-        density(&cams[2].1),
-        density(&cams[3].1),
-    ];
+    // End wheels follow mask_from_cams: standard 2->1 and 4->5,
+    // HERMES crossed 2->5 and 4->1.
+    let (end1, end5) = if key.hermes {
+        (density(&cams[3].1), density(&cams[1].0))
+    } else {
+        (density(&cams[1].0), density(&cams[3].1))
+    };
+    let theory = [end1, density(&cams[2].0), 1.0, density(&cams[2].1), end5];
     let mut pos = key.start;
     let mut counts = [0u64; 5];
     let mut dist_counts = [0u64; 6];

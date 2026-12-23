@@ -1015,6 +1015,23 @@ pub struct FialkaTrace {
     pub stages: Vec<(&'static str, u8)>,
 }
 
+/// Wrong-card control key: the card with two holes swapped, chosen
+/// so the first plaintext letter's card contact is one of them. A
+/// fixed swap (say holes 0 and 1) can miss every contact a short
+/// crib uses, and then the "wrong" card enciphers the crib exactly
+/// like the right one and the control proves nothing.
+pub fn wrong_card_key(wiring: &FialkaWiring, key: &FialkaKey, plain: &[u8]) -> FialkaKey {
+    let first = plain.first().copied().unwrap_or(0) as usize % N;
+    let x = if wiring.series.published() {
+        wiring.keyboard[first] as usize
+    } else {
+        first
+    };
+    let mut k = key.clone();
+    k.card.swap(x, (x + 1) % N);
+    k
+}
+
 fn card_inverse(card: &[u8; N]) -> [u8; N] {
     let mut inv = [0u8; N];
     for (i, &c) in card.iter().enumerate() {

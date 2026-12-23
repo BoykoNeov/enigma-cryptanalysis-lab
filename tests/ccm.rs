@@ -69,9 +69,24 @@ fn stepping_frequencies_near_cam_density() {
     let st = cc::stepping_stats(&d.wiring, &d.key, 200_000);
     assert_eq!(st.freq[2], 1.0);
     assert_eq!(st.dist[0], 0.0);
+    // Wheels 2 and 4 are governed by the centre wheel, which visits
+    // every position equally: cam density is exact. The end wheels'
+    // governors dwell unevenly, so density is only approximate there.
+    for seed in [1943u64, 1944, 1950] {
+        for hermes in [false, true] {
+            let d = cc::demo(seed, 8, hermes);
+            let st = cc::stepping_stats(&d.wiring, &d.key, 200_000);
+            for s in [1, 3] {
+                assert!((st.freq[s] - st.theory[s]).abs() < 0.001, "seed {seed} hermes {hermes} wheel {}", s + 1);
+            }
+            for s in [0, 4] {
+                assert!((st.freq[s] - st.theory[s]).abs() < 0.08, "seed {seed} hermes {hermes} wheel {}", s + 1);
+            }
+        }
+    }
     for s in 0..5 {
         assert!(
-            (st.freq[s] - st.theory[s]).abs() < 0.01,
+            (st.freq[s] - st.theory[s]).abs() < if s == 0 || s == 4 { 0.08 } else { 0.001 },
             "wheel {} measured {} theory {}",
             s + 1,
             st.freq[s],
@@ -133,7 +148,7 @@ fn short_period_depth_leak() {
         cc::match_pct(&dep.plain, &short.plain)
     );
     // Control: intended-period key, same column spacing.
-    let dn = cc::demo(1944, 13_520, false);
+    let (dn, _) = cc::demo_with_period(1944, 13_520, false, cc::PERIOD_INTENDED);
     assert_eq!(dn.period, 4_394);
     let depn = cc::depth_attack(&dn.cipher, 338);
     assert!(depn.column_ioc < 0.05, "control IoC {}", depn.column_ioc);

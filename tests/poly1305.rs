@@ -275,7 +275,7 @@ fn multi_message_collapse_to_true_r() {
     // Seeded collapse sequence: abrupt at N=3, then
     // confirmation only. Nonincreasing by construction
     // (filtering/intersection), asserted as measured.
-    assert_eq!(repro, vec![4, 1, 1, 1, 1, 1, 1]);
+    assert_eq!(repro, vec![7, 1, 1, 1, 1, 1, 1]);
     assert_eq!(clamped, vec![1; 7]);
     assert!(inter.windows(2).all(|w| w[0] >= w[1]));
     assert_eq!(inter.last(), Some(&1));
@@ -353,7 +353,7 @@ fn truncated_pool_filter_and_extrapolation() {
     let rows = p::trunc_pool_rows(2005);
     assert_eq!(
         rows.iter().map(|r| r.survivors_pool).collect::<Vec<_>>(),
-        vec![1030, 63, 5, 1]
+        vec![1066, 50, 4, 0]
     );
     for r in &rows {
         // Survivors ~ pool/2^t within a generous band.

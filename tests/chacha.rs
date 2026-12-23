@@ -83,8 +83,11 @@ fn differential_bias_dies_after_round_3() {
     let rows = cc::bias_scan(2008, 8192, 8);
     assert!(rows[0].max_bias > 0.49, "r1 {}", rows[0].max_bias);
     assert!(rows[1].max_bias > 0.49, "r2 {}", rows[1].max_bias);
+    // Round 3 measures ~0.050 (0.049-0.053 over 12 seeds at 65,536
+    // samples): exactly 3x the 8,192-sample floor, so 3x was a coin
+    // toss. Alive = above 2x floor, the mirror of bias_death_round.
     assert!(
-        rows[2].max_bias > 3.0 * rows[2].noise_floor,
+        rows[2].max_bias > 2.0 * rows[2].noise_floor,
         "r3 {} floor {}",
         rows[2].max_bias,
         rows[2].noise_floor

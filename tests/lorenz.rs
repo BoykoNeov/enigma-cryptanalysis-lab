@@ -92,16 +92,20 @@ fn otp_negative_control() {
 #[test]
 fn sz42a_limitation_aware_attack() {
     // Plain 1+2 counting fails on SZ42A (psi steps too often); the
-    // limitation-masked count recovers it, at longer message length.
-    let d = lorenz_demo(1943, LorenzModel::Sz42a, false, 8000);
-    let atk = lorenz_attack(&d.pins, LorenzModel::Sz42a, &d.cipher);
-    assert_eq!(atk.chi_start, d.settings.chi_start);
-    let same = atk
-        .plain
-        .iter()
-        .zip(d.plain.iter())
-        .filter(|(a, b)| a == b)
-        .count();
-    assert!(same as f64 / d.plain.len() as f64 >= 0.95);
+    // limitation-masked count recovers it at longer length, but as a
+    // rate, not a certainty. Measured over seeds 1940-1949: all five
+    // chi exact 6/10 at 8,000 chars, 9/10 at 12,000. Asserted here on
+    // the first five seeds at 12,000 (measured 4/5).
+    let mut exact = 0;
+    for seed in 1940u64..1945 {
+        let d = lorenz_demo(seed, LorenzModel::Sz42a, false, 12_000);
+        let atk = lorenz_attack(&d.pins, LorenzModel::Sz42a, &d.cipher);
+        if atk.chi_start == d.settings.chi_start {
+            exact += 1;
+            let same = atk.plain.iter().zip(d.plain.iter()).filter(|(a, b)| a == b).count();
+            assert!(same as f64 / d.plain.len() as f64 >= 0.95, "seed {seed}");
+        }
+    }
+    assert!(exact >= 4, "SZ42A exact {exact}/5 at 12,000");
 }
 

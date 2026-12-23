@@ -95,8 +95,11 @@ fn bias_r3_salsa_near_deterministic_chacha_residual() {
     // near-deterministic output bit, ChaCha only a
     // residual bias; both die by round 4.
     assert!(sb[2].max_bias > 0.45, "salsa r3 {}", sb[2].max_bias);
+    // Round 3 measures ~0.050 (0.049-0.053 over 12 seeds at 65,536
+    // samples): exactly 3x the 8,192-sample floor, so 3x was a coin
+    // toss. Alive = above 2x floor, the mirror of bias_death_round.
     assert!(
-        cb[2].max_bias > 3.0 * cb[2].noise_floor && cb[2].max_bias < 0.15,
+        cb[2].max_bias > 2.0 * cb[2].noise_floor && cb[2].max_bias < 0.15,
         "chacha r3 {}",
         cb[2].max_bias
     );
