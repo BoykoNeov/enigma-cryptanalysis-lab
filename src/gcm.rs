@@ -100,8 +100,8 @@
 //! probability about 2^-128, and there are 2^128
 //! choices of alpha. So two reused-nonce messages
 //! typically give about two candidates (measured:
-//! 125 candidates over 64 seeded trials, max 5,
-//! exactly-1 in 23/64), and the third-message filter
+//! 124 candidates over 64 seeded trials, max 4,
+//! exactly-1 in 25/64), and the third-message filter
 //! is the essential identification step, not a
 //! formality (survivors exactly-1 in 64/64, forgery
 //! accepted 64/64). Literature statements that the
@@ -114,7 +114,7 @@
 //! values each contribute roots and the clamp does the
 //! filtering, and AES-SIV/GCM-SIV reuse (v0.33.0),
 //! where there is no equation in one unknown at all:
-//! XOR agreement 0.4987/0.5007, forgery attempts 8/8
+//! XOR agreement 0.4993/0.5007, forgery attempts 8/8
 //! rejected. No constant-time claim.
 
 use crate::aes_siv::{aes128_encrypt, ghash, ghash_mul, hex, unhex, VectorCheck};
@@ -1858,11 +1858,11 @@ pub fn contrast_rows() -> Vec<ContrastRow> {
         },
         ContrastRow {
             name: "AES-SIV (RFC 5297, v0.33.0)",
-            reuse: "misuse-resistant: XOR agreement 0.4987, synthetic IV differs 512/512, forgery attempts 8/8 rejected; equality leak only",
+            reuse: "misuse-resistant: XOR agreement 0.4993, synthetic IV differs 512/512, forgery attempts 8/8 rejected; equality leak only",
         },
         ContrastRow {
             name: "ChaCha20-Poly1305 (v0.27.0-v0.32.0)",
-            reuse: "CATASTROPHIC: plaintext + Poly1305 (r, s) recovered by root finding over GF(2^130-5) (~9 delta values, clamp filters; multi-message collapse 4 -> 1 at N=3), chosen forgery ACCEPTED",
+            reuse: "CATASTROPHIC: plaintext + Poly1305 (r, s) recovered by root finding over GF(2^130-5) (~9 delta values, clamp filters; multi-message reproducing-all collapse 7 -> 1 at N=3), chosen forgery ACCEPTED",
         },
         ContrastRow {
             name: "XSalsa20 secretbox / XChaCha20-Poly1305 (v0.30.0/v0.31.0)",

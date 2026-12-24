@@ -4398,7 +4398,7 @@ fn main() {
                     println!("  pool filter (constraint-strength measurement, NOT recovery: {} seeded random clamped r, true r inserted by construction and labelled; a real pool would need 2^106 entries):", pp::TRUNC_POOL_SIZE);
                     for r in pp::trunc_pool_rows(seed) {
                         println!(
-                            "  t={:>2}: pool survivors {} (expected {:.1} = pool/2^t), incl. inserted true {}, pick-a-survivor forgery {:.4} vs blind guessing 2^-{} = {:.6}",
+                            "  t={:>2}: pool survivors {} (expected {:.2} = pool/2^t), incl. inserted true {}, pick-a-survivor forgery {:.4} vs blind guessing 2^-{} = {:.6}",
                             r.bits, r.survivors_pool, r.expected_pool, r.survivors_incl_true,
                             r.pick_prob, r.bits, r.guess_prob
                         );
@@ -4966,7 +4966,7 @@ fn main() {
                         let b = gm::blind_guessing(seed, t, 65_536);
                         println!("  blind guessing SCALED t={}: {}/{} successes, expected {:.1} (2^-t per guess)", b.t, b.successes, b.guesses, b.expected);
                     }
-                    println!("  ({:.2}s; contrast: AES-GCM-SIV reuse XOR agreement 0.5007 / AES-SIV 0.4987, forgery 8/8 rejected both (v0.33.0); Poly1305 reuse (r,s) recovered, forgery accepted (v0.27.0-v0.32.0))", t0.elapsed().as_secs_f64());
+                    println!("  ({:.2}s; contrast: AES-GCM-SIV reuse XOR agreement 0.5007 / AES-SIV 0.4993, forgery 8/8 rejected both (v0.33.0); Poly1305 reuse (r,s) recovered, forgery accepted (v0.27.0-v0.32.0))", t0.elapsed().as_secs_f64());
                 }
                 "stats" => {
                     println!("{head}");

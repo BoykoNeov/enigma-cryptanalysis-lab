@@ -2862,3 +2862,65 @@ length mismatch. Seeds 1-20 at difficulties 1-2: hill-climb and Bombe
 100% on all, annealing 19/20 at difficulty 1 (seed 15: 10.4%) and
 <= 6.5% at difficulty 2, so MODEL's scope conclusion holds beyond
 seed 7. Version 0.38.12.
+
+## D174 -- Review of the modern ciphers
+
+Review of `chacha.rs`, `salsa.rs`, `xsalsa.rs`, `xchacha.rs`,
+`poly1305.rs`, `gcm.rs`, `aes_siv.rs` and `reduced.rs` (v0.38.13).
+Read closely: the ChaCha/Salsa cores and instruments, Poly1305's limb
+arithmetic (reduction, inverse, square root, clamp) and its root
+finder (gcd with x^p - x, Cantor-Zassenhaus). The rest was checked by
+re-measuring every figure MODEL/README print for it against the CLI
+and anchor output. Every published vector still matches. The
+arithmetic claims hold: forgery-bound logs, the delta range -4..4,
+clamp probability ~2^-24, the K range 10*2^(128-t)-1, the
+truncated-tag extrapolation table, birthday probabilities, and the
+24-bit birthday expectation 5,134. RFC 8452 section 9's usage bounds
+and the Appendix A erratum (Errata ID 5854, verified, ...a572) were
+re-read at the source.
+
+Found and fixed:
+
+- Noise floor mislabelled. `BiasRow::noise_floor` (0.0117 at 16,384
+  samples) is 3 sigma for ONE bit, but code comments, MODEL and the UI
+  called it "3 sigma of the max over 512 bits" and read round-4+
+  maxima of 0.0126-0.0148 as "at/below the floor". Under pure noise
+  the maximum over 512 bits has a median of 0.0125 and a 99% quantile
+  of 0.0167 (normal approximation, new `chacha::noise_max_quantile`,
+  tested), so those maxima are ordinary noise. The reading was right
+  and the yardstick was wrong. The ChaCha bias and reduced-round
+  final-bias anchors now print both quantities and also assert every
+  round-4+ maximum below the 99% quantile (all pass). The death rule
+  (max < 2x floor) is unchanged.
+- Seeded figures stale since the v0.38.2 seed fix (D161), missed by
+  that re-measure:
+  - Poly1305 two-block reuse: 5 candidates reproduce both tags, not 6.
+    Its different-key control has 6 roots, not 12.
+  - General-length field muls: 72,612 / 1,038,689 / 15,999,296, not
+    69,282 / 1,035,352 / 16,001,596. The 256-byte control has 5 roots
+    (3 reproducing), not 10 (5).
+  - Secretbox reuse: 56,055 muls, not 57,727.
+  - XChaCha reuse: 82,524 muls, not 91,895.
+  - HChaCha20 input-bit avalanche: 128.1/256, not 128.6.
+  - GCM 64-trial distribution: 124 candidates, max 4, exactly-1 in
+    25/64, 6,323,206 muls. It was 125, 5, 23/64 and 7,255,941.
+  - GCM truncated t=124/120 muls: 859,287 / 16,333,923, not 927,625 /
+    15,617,410.
+  - Poly1305 pool expectation at t=20 is 0.25; it printed and was
+    documented as 0.2 (`{:.1}` rounding; now `{:.2}`).
+- GCM's contrast table quoted other modules' results as fixed text,
+  and two quotes had drifted: AES-SIV XOR agreement 0.4987 (live
+  0.4993) and the Poly1305 collapse "4 -> 1" (live 7 -> 1). Corrected
+  in `gcm.rs` and the CLI. A new test re-measures both quotes, so they
+  cannot drift silently again.
+- Poly1305's square-root chain costs 135 counted field muls
+  (127 squarings, 7 products, 1 check), not 35. ChaCha's round-0
+  avalanche is 0.955, written 1.0 (not 0.9). The module doc said
+  ~186 at round 2; the measured value is 188.9.
+
+Not changed: `ccm.rs` was listed in the modern queue, but it is the
+Combined Cipher Machine (a rotor machine), not AES-CCM. It moves to its
+own queue item. The keystream counters wrap silently past 2^32 (ChaCha)
+or 2^64 (Salsa) blocks, where RFC 8439 says to stop. That needs
+256 GiB of keystream under one nonce, beyond any lab input. Version
+0.38.13.

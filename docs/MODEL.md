@@ -2384,7 +2384,7 @@ flips ~half the output bits at 20 rounds.
 
 Measured (seed 2008):
 - Avalanche (flip one random key bit, 512 trials,
-  mean output bits flipped of 512): round 0: 0.9,
+  mean output bits flipped of 512): round 0: 1.0,
   1: 29.4, 2: 188.9, 3: 256.6, 4: 255.7, 7: 256.2,
   12: 256.0, 20: 255.8 (ideal 256). Saturation
   (>=250) at round 3. Lesson stated in UI/docs: mean
@@ -2394,8 +2394,11 @@ Measured (seed 2008):
 - Reduced-round differential bias (flip nonce bit 0,
   attacker-controlled difference, key random/unknown,
   16,384 samples/round, scan all 512 output bits for
-  bias in P(bit unchanged); noise floor = 3 sigma of
-  the max over 512 bits = 0.0117): max bias round 1:
+  bias in P(bit unchanged); noise floor = 3 sigma
+  per bit = 0.0117, but the max over 512 pure-noise
+  bits is larger -- median 0.0125, 99% quantile
+  0.0167, normal approximation, core
+  noise_max_quantile, D174): max bias round 1:
   0.5000 (mean |bias| 0.4706), 2: 0.5000 (0.2296),
   3: 0.0540 at output bit 107 (mean 0.0038), 4:
   0.0109, 5: 0.0144, 6: 0.0126, 7: 0.0110, 8: 0.0117
@@ -2404,7 +2407,9 @@ Measured (seed 2008):
   1-2 some output bits are untouched or
   deterministically flipped; a real residual bias
   survives at round 3; from round 4 no single output
-  bit stands out at this sample size. Scope: ONE
+  bit stands out at this sample size (every max
+  0.0109-0.0144, inside what 512 noise bits give;
+  anchors assert below the 99% quantile). Scope: ONE
   input difference, SINGLE output bits, no parity
   combinations. The published differential /
   differential-linear literature (Dey-Garai-Maitra,
@@ -2526,8 +2531,9 @@ Measured (seed 2008, identical trials):
   look ideal from round 4-5, long before either is
   safe, which is why the bias scan matters.
 - Differential bias (max single-bit bias over 512
-  output bits; mean |bias| in brackets; floor
-  0.0117): Salsa r1 0.5000 [0.4758], r2 0.5000
+  output bits; mean |bias| in brackets; per-bit
+  floor 0.0117, max of 512 noise bits median 0.0125,
+  99% 0.0167): Salsa r1 0.5000 [0.4758], r2 0.5000
   [0.3085], r3 0.4966 at output bit 112 [0.0415],
   r4 0.0126, r5 0.0115, r6 0.0115, r7 0.0113,
   r8 0.0140, spot r12 0.0128, r20 0.0101; ChaCha
@@ -2672,13 +2678,13 @@ Measured (seed 2005):
   delta in -4..4 for the dropped top bits. Two
   blocks make this a quadratic over GF(p), solved
   exactly (roots via a^(2^128-1)): 10 roots over the
-  nine delta values, 6 reproducing both tags, only
+  nine delta values, 5 reproducing both tags, only
   1 clamped -- the true r
   06d6ff280e0ea4a406d84f3c0778860f. s follows from
   either tag; forged tag for a third message
   ("TRANSFER 999 COINS TO ATTACKER! ") is
   cc7a913bd75ed0821c1f29fbfec02bf7, identical to the
-  true tag, accepted. Different-key control: 12
+  true tag, accepted. Different-key control: 6
   roots, 0 clamped, 0 survivors, forgery rejected.
   That was the v0.27.0 two-block scope; the general
   solver below (v0.28.0) removes it.
@@ -2753,7 +2759,7 @@ last case is when root count equals degree:
 constructed/adversarial polynomials.
 
 Measured (seed 2005, same reused (r, s) at every
-length, seeded random messages; 16B degree 1: 9 roots/9 deltas, 9 unique (6 reproducing both), 18 field muls; 64B degree 4: 10 roots, 10 unique (3 reproducing), 69,282 muls; 256B degree 16: 12 roots, 12 unique (6 reproducing), 1,035,352 muls; 1024B degree 64: 12 roots, 12 unique (6 reproducing), 16,001,596 muls -- counted work grows x~15 per 4x degree (~d^2) while root counts stay O(1) per delta; native wall time on the throttled VM 0.000/0.014/0.058/0.664 s).
+length, seeded random messages; 16B degree 1: 9 roots/9 deltas, 9 unique (6 reproducing both), 18 field muls; 64B degree 4: 10 roots, 10 unique (3 reproducing), 72,612 muls; 256B degree 16: 12 roots, 12 unique (6 reproducing), 1,038,689 muls; 1024B degree 64: 12 roots, 12 unique (6 reproducing), 15,999,296 muls -- counted work grows x~15 per 4x degree (~d^2) while root counts stay O(1) per delta; native wall time, one run on the VM, 0.000/0.012/0.066/0.367 s).
 Roots satisfy the difference equation mod p;
 reproducing both tags is a further filter (s is
 derived from tag 1, so tag 1 is automatic, but a
@@ -2764,7 +2770,7 @@ probability ~2^-24 for a random root -- is the
 discriminator, leaving exactly the true r;
 s is recovered exactly and the third-message tag
 is forged identical to the true tag at each length.
-Different-key control (256 bytes): 10 roots, 10 unique (5 reproducing both), 0 clamped, 0 survivors, forgery rejected.
+Different-key control (256 bytes): 5 roots, 5 unique (3 reproducing both), 0 clamped, 0 survivors, forgery rejected.
 Identical messages/tags are degenerate (zero
 polynomial) and reported as such, never as
 candidates. Unequal lengths also recover (degree
@@ -2851,7 +2857,7 @@ ciphertext framing means the general root finder
 runs on C1/C2 directly (degree 3): 10 roots over
 delta -4..4, 10 unique, 4 reproducing both tags, 1
 clamped, 1 survivor = true r (04b48600...9080b),
-s exact, 57,727 field muls; chosen third message
+s exact, 56,055 field muls; chosen third message
 "OPEN THE GATE AT ONCE AND LET THE CONVOY THROUGH"
 forged (keystream from known P1/C1, tag from
 recovered (r, s)) and accepted by the real opener.
@@ -2974,7 +2980,7 @@ reconstructs (AAD public, lengths visible; 80-byte
 MAC input, 5 blocks, degree 4): 15 roots over delta
 -4..4, 15 unique, 9 reproducing both tags, 1
 clamped, 1 survivor = true r (0936e15c...b37e0),
-s exact, 91,895 field muls; chosen third message
+s exact, 82,524 field muls; chosen third message
 "OPEN THE GATE AT ONCE AND LET THE CONVOY THROUGH"
 forged under the same AAD and accepted by the real
 opener. AAD does not save a reused nonce -- it
@@ -3010,7 +3016,7 @@ death round 4 both (core-referenced constants in
 src/xchacha.rs, not re-measured here). HChaCha20
 subkey avalanche spot check (512 seeded trials,
 same protocol as HSalsa20): one key bit flips mean
-128.6/256 subkey bits, one input bit 128.6/256
+128.6/256 subkey bits, one input bit 128.1/256
 (ideal 128).
 
 Subkey collision, small scale: a birthday search
@@ -3106,7 +3112,7 @@ messages so the quadratic formula applies --
 candidate counts are degree-independent in
 expectation, work per K grows with degree under the
 general solver; square roots via the all-ones
-addition chain a^(2^128-1), 35 counted field muls):
+addition chain a^(2^128-1), 135 counted field muls):
 t=124: 159 K values, 150 roots/150 unique, 53
 reproducing both truncated, 1 clamped reproducing
 = true r, 22,250 field muls; t=120: 2,559 K,
@@ -3125,7 +3131,7 @@ and labelled (a real pool would need 2^106
 entries), filtered by the t-bit difference
 congruence at scaled t = 8/12/16/20: pool survivors
 1,066 / 50 / 4 / 0 against expected pool/2^t =
-1,024 / 64 / 4 / 0.2. Pick-a-survivor forgery
+1,024 / 64 / 4 / 0.25. Pick-a-survivor forgery
 probability 1/(survivors incl. inserted true) is
 shown against the blind guessing baseline 2^-t;
 at pool scale the pick probability is an artefact
@@ -3443,11 +3449,11 @@ root H adds about one expected spurious root
 ~2^-128, 2^128 choices). Distribution, 64 seeded
 trials (fresh key+nonce each, lengths/AAD
 cycled incl. empty plaintext and unequal pairs):
-125 candidates total (mean 1.95), all 125
-reproducing both tags, max 5, exactly-1 in
-23/64, true H in candidates 64/64, survivors
+124 candidates total (mean 1.94), all 124
+reproducing both tags, max 4, exactly-1 in
+25/64, true H in candidates 64/64, survivors
 exactly-1 after third-message filter 64/64,
-forgery accepted 64/64, 7,255,941 GF muls total.
+forgery accepted 64/64, 6,323,206 GF muls total.
 So the third-message filter is the essential
 identification step, and multi-message collapse
 is abrupt once it is applied (spurious candidate
@@ -3544,9 +3550,9 @@ equation with the v0.34.0 root finder, keep H
 reproducing both truncated tags. t=124: 16
 completions, 16 candidates, true H in set,
 survivors after third message 1, exactly 1
-candidate forges an accepted tag (927,625 GF muls).
+candidate forges an accepted tag (859,287 GF muls).
 t=120: 256 completions, 279 candidates, survivors
-1, forgery-accepted candidates 1 (15,617,410 muls).
+1, forgery-accepted candidates 1 (16,333,923 muls).
 Monomial construction (labelled; 16-byte messages,
 no AAD, GHASH difference (C1 xor C2) H^2, squaring
 a bijection): t=116 exactly 4,096/4,096 distinct
@@ -3668,8 +3674,8 @@ Instruments at v0.26.0/v0.29.0 budgets for
 comparability: seed 2008, 512 avalanche trials (one
 key bit, mean flipped bits of 512), 16,384 bias samples
 per round (nonce bit 0, key unknown, 512 output bits,
-noise floor 0.0117, death = first round below 2x
-floor), BM 2,200 train / 1,000 predict, LC to 8,000.
+per-bit noise floor 0.0117, death = first round below
+2x floor; max of 512 noise bits 99% quantile 0.0167), BM 2,200 train / 1,000 predict, LC to 8,000.
 XChaCha adaptations stated: 24-byte-nonce trial material
 at same seed/budget, bias on both paths -- prefix bit 0
 (through HChaChaR) and tail bit 128 (derived nonce,
@@ -3692,8 +3698,9 @@ r4 0.0109/0.0126 below 2x floor 0.0234); finals
 ChaCha8 0.0117, ChaCha12 0.0142, ChaCha20 0.0122;
 Salsa20/8 0.0140, /12 0.0128, /20 0.0101; XChaCha
 prefix 8/12/20 = 0.0139/0.0118/0.0110, tail
-0.0132/0.0148/0.0135 -- every final at the noise floor
-on every path. BM/LC spots at 8/12/20 all families:
+0.0132/0.0148/0.0135 -- every final below the 99% max
+of 512 noise bits (0.0167) on every path, i.e. what
+noise alone gives. BM/LC spots at 8/12/20 all families:
 LC 8000 -> 3,999-4,001 (~N/2), BM prediction
 48.1-53.8% (chance), weight ~0.500, lag bias <=0.0025.
 

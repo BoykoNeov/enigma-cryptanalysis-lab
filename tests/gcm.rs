@@ -250,3 +250,24 @@ fn trunc_and_birthday_rows() {
     // J0 ceiling: 128-bit row below 96-bit at same n.
     assert!(get(128, 48) < get(96, 48));
 }
+
+#[test]
+fn contrast_rows_match_live_measurements() {
+    // The contrast table quotes other modules' seeded
+    // results as text; re-measure them so the quotes
+    // cannot drift from the code (D174: they had).
+    use enigma::aes_siv::{self as siv, Scheme};
+    use enigma::poly1305 as p;
+    let rows = m::contrast_rows();
+    let find = |name: &str| rows.iter().find(|r| r.name.starts_with(name)).unwrap().reuse;
+    for (name, scheme) in [("AES-SIV", Scheme::Siv), ("AES-128-GCM-SIV", Scheme::GcmSiv)] {
+        let mu = siv::misuse(siv::DEFAULT_SEED, scheme);
+        let want = format!("XOR agreement {:.4}", mu.xor_agreement);
+        assert!(find(name).contains(&want), "{name}: {want} not in row");
+    }
+    let demo = p::multi_demo(p::DEFAULT_SEED);
+    let first = demo.assessment.rows[0].reproducing_all;
+    let second = demo.assessment.rows[1].reproducing_all;
+    let want = format!("collapse {first} -> {second} at N=3");
+    assert!(find("ChaCha20-Poly1305").contains(&want), "{want}");
+}

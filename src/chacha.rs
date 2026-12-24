@@ -49,7 +49,7 @@
 //!   appendix A.1 vector #1 (all-zero key/nonce).
 //! - Avalanche: flipping one random key bit flips on
 //!   average only ~29 of 512 output bits after 1 round
-//!   and ~186 after 2, but the mean is already at the
+//!   and ~189 after 2, but the mean is already at the
 //!   ideal 256 by round 3 and stays there to round 20.
 //!   Mean Hamming distance is a coarse instrument: it
 //!   saturates long before the cipher is safe, which is
@@ -421,11 +421,12 @@ pub struct BiasRow {
     pub max_bias: f64,
     pub max_bit: usize, // output bit index 0..512
     pub mean_abs_bias: f64,
-    /// Expected max |bias| over 512 bits from sampling
-    /// noise alone, approx 3 sigma with
-    /// sigma = 1/(2 sqrt(samples)). A measured max at or
-    /// below this is indistinguishable from noise at
-    /// this sample size -- the honest reading.
+    /// 3 sigma PER BIT, sigma = 1/(2 sqrt(samples)).
+    /// Not the expected maximum over 512 bits: pure
+    /// noise puts that higher (median ~3.2 sigma, 99%
+    /// ~4.3 sigma; see noise_max_quantile), so a max a
+    /// little above this floor is still noise (D174).
+    /// The lab's death rule is max < 2 x this floor.
     pub noise_floor: f64,
 }
 
@@ -449,6 +450,45 @@ pub fn bias_row(rounds: usize, samples: usize, counts: &[u32]) -> BiasRow {
         mean_abs_bias: sum / 512.0,
         noise_floor: 3.0 / (2.0 * (samples as f64).sqrt()),
     }
+}
+
+/// Complementary error function, Abramowitz-Stegun
+/// 7.1.26 (absolute error < 1.5e-7), enough for the
+/// noise quantiles below.
+fn erfc(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
+    let poly = t
+        * (0.254_829_592
+            + t * (-0.284_496_736 + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
+    let v = poly * (-x * x).exp();
+    if x >= 0.0 {
+        v
+    } else {
+        2.0 - v
+    }
+}
+
+/// Quantile `q` of the largest |bias| over `bits`
+/// independent output bits when every bit is pure noise
+/// (normal approximation, sigma = 1/(2 sqrt(samples))):
+/// the z with (1 - erfc(z/sqrt 2))^bits = q, times
+/// sigma. `noise_floor` is 3 sigma PER BIT; the maximum
+/// over 512 noise bits is larger (median ~3.2 sigma,
+/// 99% ~4.3 sigma), which is the yardstick for reading
+/// a measured maximum (D174).
+pub fn noise_max_quantile(samples: usize, bits: usize, q: f64) -> f64 {
+    let sigma = 1.0 / (2.0 * (samples as f64).sqrt());
+    let target = q.powf(1.0 / bits as f64);
+    let (mut lo, mut hi) = (0.0f64, 10.0f64);
+    for _ in 0..100 {
+        let mid = 0.5 * (lo + hi);
+        if 1.0 - erfc(mid / std::f64::consts::SQRT_2) < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi) * sigma
 }
 
 pub fn bias_scan(seed: u64, samples: usize, max_rounds: usize) -> Vec<BiasRow> {

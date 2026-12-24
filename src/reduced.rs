@@ -68,7 +68,7 @@
 //! (one random key bit, mean flipped output bits of
 //! 512), 16,384 differential-bias samples per round
 //! (flip nonce bit 0, key random/unknown, scan all
-//! 512 output bits, noise floor 3 sigma = 0.0117,
+//! 512 output bits, per-bit noise floor 3 sigma = 0.0117,
 //! bias death = first round below twice the floor),
 //! BM trained on 2,200 known keystream bits predicting
 //! 1,000, LC profile to 8,000 bits. XChaCha forces

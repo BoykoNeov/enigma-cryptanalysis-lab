@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.12
+# Enigma + Cryptanalysis Lab v0.38.13
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -119,7 +119,7 @@ reuse as an exact two-time pad), Salsa20 measured
 against ChaCha20 on identical seeds/trials/samples
 (eSTREAM vectors exact; avalanche saturation round 4
 vs ChaCha round 3, round-3 differential bias 0.4966
-vs 0.0540, both at the noise floor from round 4;
+vs 0.0540, both at noise level from round 4;
 BM/correlation and nonce-reuse verdicts identical at
 20 rounds), and Poly1305
 measured from the forgery angle only, completing the
@@ -206,8 +206,8 @@ and RustCrypto definition; libsodium has no reduced
 ChaCha variant, scope corrected -- and Salsa20/8/12
 reference, same seed/trials/samples as the ChaCha/
 Salsa instruments: avalanche finals ideal, HChaChaR
-subkey saturation round 3, final-round bias at the
-noise floor on every path incl. XChaCha prefix/tail,
+subkey saturation round 3, final-round bias at
+noise level on every path incl. XChaCha prefix/tail,
 BM chance at 8/12/20, core margin table +4..5 rounds
 beyond instrument death at 8 rounds, +8..9 at 12,
 +16..17 at 20; ChaCha7/Salsa20/8 literature cited not
@@ -773,7 +773,7 @@ settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
   standard basis x^128+x^7+x^2+x+1 asserted), solved
   by gcd with x^(2^128)-x (Frobenius squaring) +
   trace-map splitting; ~2 candidates typically
-  (125/64 seeded trials, max 5), third-message
+  (124/64 seeded trials, max 4), third-message
   filter identifies H + mask, universal forgery for
   that nonce accepted, fresh-nonce/unequal-length
   controls, constructed multi-root polynomial
@@ -1225,8 +1225,9 @@ sunscreen cipher 114 bytes), round-trip at every
 round count 1..20, avalanche mean flipped bits
 29.4/188.9/256.6 at rounds 1/2/3 and 255.8 at 20
 (512 trials, saturation round 3), differential bias
-max 0.5000 at rounds 1-2, 0.0540 at round 3, at/near
-0.0117 noise floor rounds 4-8 (16,384 samples, nonce
+max 0.5000 at rounds 1-2, 0.0540 at round 3, at
+noise level rounds 4-8 (below 0.0167, the 99% max of
+512 noise bits; per-bit floor 0.0117) (16,384 samples, nonce
 bit 0, single output bits; ChaCha7 literature cited
 not claimed), LC profile 8000->4000 (~N/2), BM
 prediction 50.6% from 2,200 known bits, lag bias
@@ -1287,7 +1288,7 @@ once, x^2-2 empty, constructed degree-16 product
 all 16 roots); key reuse at 16/64/256/1024 bytes
 (degree 1/4/16/64) recovers the true r and s with
 third-tag forgery accepted at each length
-(roots/unique(reproducing) 9/9(6), 10/10(3), 12/12(6), 12/12(6); field muls 18 / 69,282 / 1,035,352 / 16,001,596 (~d^2 work, O(1) candidates)), different-key control
+(roots/unique(reproducing) 9/9(6), 10/10(3), 12/12(6), 12/12(6); field muls 18 / 72,612 / 1,038,689 / 15,999,296 (~d^2 work, O(1) candidates)), different-key control
 0 survivors; measured candidates O(1) per delta vs
 9*degree worst case (Bernstein numerator
 8*ceil(L/16)). Provenance: implemented from RFC 8439
@@ -1339,7 +1340,7 @@ reuse prefix-only agreement 0.469 / tail-only
 0.526, both 0 survivors; birthday XSalsa20 =
 XChaCha20 identical at 192 bits (2^32 messages
 1.469e-39, ~2^-129), HChaCha20 avalanche 512
-trials 128.6/128.6 per 256, truncated 24-bit
+trials 128.6/128.1 per 256, truncated 24-bit
 subkey-prefix collision 6,318 derivations
 (expectation ~5,134, scaled-down check). Provenance:
 implemented from the draft text; construction
@@ -1425,12 +1426,12 @@ forgery rejected, XOR agreement 0.4620;
 constructed degree-8 polynomial (labelled
 constructed, one repeated root) 7 distinct roots
 exact in 554,250 muls. Distribution (CLI/UI/tests,
-64 seeded trials): 125 candidates total, all
-reproducing both tags, max 5, exactly-1 in 23/64
+64 seeded trials): 124 candidates total, all
+reproducing both tags, max 4, exactly-1 in 25/64
 (~2 typical: true H + ~1 expected spurious;
 degree is the upper bound), true H in 64/64,
 survivors exactly-1 64/64, forgery accepted 64/64,
-7,255,941 GF muls; scaling 16/64/256-byte messages
+6,323,206 GF muls; scaling 16/64/256-byte messages
 degree 2/5/17, candidates 1/3/3. Provenance:
 implemented from NIST SP 800-38D; AES/GCM
 construction trace stays in Boyko's Cryptographer

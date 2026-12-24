@@ -4303,17 +4303,21 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "ChaCha reduced-round differential bias (nonce bit 0, 16,384 samples)",
             format!(
-                "max single-bit bias r1 {:.4} r2 {:.4} r3 {:.4} (bit {}) r4 {:.4} r5 {:.4} r7 {:.4} r8 {:.4}; noise floor {:.4}; mean |bias| r2 {:.4} r4 {:.4}",
+                "max single-bit bias r1 {:.4} r2 {:.4} r3 {:.4} (bit {}) r4 {:.4} r5 {:.4} r7 {:.4} r8 {:.4}; per-bit floor (3 sigma) {:.4}; max of 512 noise bits median {:.4} 99% {:.4}; mean |bias| r2 {:.4} r4 {:.4}",
                 bias[0].max_bias, bias[1].max_bias, bias[2].max_bias, bias[2].max_bit,
                 bias[3].max_bias, bias[4].max_bias, bias[6].max_bias, bias[7].max_bias,
-                bias[0].noise_floor, bias[1].mean_abs_bias, bias[3].mean_abs_bias
+                bias[0].noise_floor, cc::noise_max_quantile(16_384, 512, 0.5),
+                cc::noise_max_quantile(16_384, 512, 0.99), bias[1].mean_abs_bias, bias[3].mean_abs_bias
             ),
-            "bias 0.5 at r1-r2, real residual at r3, at/below noise floor from r4 (one input difference, single output bits; ChaCha7 literature cited not claimed)",
+            "bias 0.5 at r1-r2, real residual at r3, from r4 every max within what 512 noise bits give (below the 99% max quantile; one input difference, single output bits; ChaCha7 literature cited not claimed)",
             bias[0].max_bias > 0.49
                 && bias[1].max_bias > 0.49
                 && bias[2].max_bias > 3.0 * bias[2].noise_floor
                 && bias[3].max_bias < 2.0 * bias[3].noise_floor
-                && bias[7].max_bias < 2.0 * bias[7].noise_floor,
+                && bias[7].max_bias < 2.0 * bias[7].noise_floor
+                && bias[3..8]
+                    .iter()
+                    .all(|b| b.max_bias < cc::noise_max_quantile(16_384, 512, 0.99)),
         );
         let st = cc::stats(2008, 200_000);
         push(
@@ -4629,7 +4633,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 pp::TRUNC_POOL_SIZE,
                 pool.iter()
                     .map(|r| format!(
-                        "t={} survivors {} pool (expected {:.1}) +true={}",
+                        "t={} survivors {} pool (expected {:.2}) +true={}",
                         r.bits, r.survivors_pool, r.expected_pool, r.survivors_incl_true
                     ))
                     .collect::<Vec<_>>()
@@ -5461,14 +5465,14 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "Reduced-round final-round bias (16,384 samples, nonce bit 0; XChaCha prefix+tail)",
             format!(
-                "max single-bit bias, noise floor {:.4}: ChaCha r3 {:.4} r4 {:.4} | ChaCha8 {:.4} (bit {}) ChaCha12 {:.4} ChaCha20 {:.4}; Salsa r3 {:.4} r4 {:.4} | Salsa20/8 {:.4} /12 {:.4} /20 {:.4}; XChaCha prefix-path 8 {:.4} 12 {:.4} 20 {:.4}, tail-path 8 {:.4} 12 {:.4} 20 {:.4}",
-                floor,
+                "max single-bit bias, per-bit floor {:.4} (max of 512 noise bits 99% {:.4}): ChaCha r3 {:.4} r4 {:.4} | ChaCha8 {:.4} (bit {}) ChaCha12 {:.4} ChaCha20 {:.4}; Salsa r3 {:.4} r4 {:.4} | Salsa20/8 {:.4} /12 {:.4} /20 {:.4}; XChaCha prefix-path 8 {:.4} 12 {:.4} 20 {:.4}, tail-path 8 {:.4} 12 {:.4} 20 {:.4}",
+                floor, crate::chacha::noise_max_quantile(16_384, 512, 0.99),
                 cb3.max_bias, cb4.max_bias, cb8.max_bias, cb8.max_bit, cb12.max_bias, cb20.max_bias,
                 sb3.max_bias, sb4.max_bias, sb8.max_bias, sb12.max_bias, sb20.max_bias,
                 xp[0].max_bias, xp[1].max_bias, xp[2].max_bias,
                 xt[0].max_bias, xt[1].max_bias, xt[2].max_bias
             ),
-            "death boundary reproduced (residual at r3, below 2x floor at r4, both cores); every 8/12/20 final-round bias below 2x noise floor on every path incl. XChaCha prefix (through HChaChaR) and tail (inner only) -- indistinguishable from noise at this sample size, one difference, single bits",
+            "death boundary reproduced (residual at r3, below 2x floor at r4, both cores); every 8/12/20 final-round bias below 2x noise floor on every path incl. XChaCha prefix (through HChaChaR) and tail (inner only), and below the 99% max of 512 noise bits -- indistinguishable from noise at this sample size, one difference, single bits",
             cb3.max_bias > 3.0 * floor
                 && sb3.max_bias > 0.45
                 && cb4.max_bias < 2.0 * floor
@@ -5478,7 +5482,8 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                     xp[0].max_bias, xp[1].max_bias, xp[2].max_bias,
                     xt[0].max_bias, xt[1].max_bias, xt[2].max_bias]
                     .iter()
-                    .all(|&b| b < 2.0 * floor),
+                    .all(|&b| b < 2.0 * floor
+                        && b < crate::chacha::noise_max_quantile(16_384, 512, 0.99)),
         );
         // BM/LC spot checks at 8/12/20, all families.
         let mut bm_lines = Vec::new();
@@ -11823,7 +11828,7 @@ pub fn call(input: &str) -> String {
                 let mut lines = vec!["chunk_label=pool rows + extrapolation".to_string()];
                 for r in pp::trunc_pool_rows_from_counts(&counts) {
                     lines.push(format!(
-                        "prow={},{},{},{},{:.1},{:.6},{:.6}",
+                        "prow={},{},{},{},{:.2},{:.6},{:.6}",
                         r.bits, r.pool_size, r.survivors_pool,
                         r.survivors_incl_true, r.expected_pool, r.pick_prob,
                         r.guess_prob

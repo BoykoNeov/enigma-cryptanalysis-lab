@@ -2221,7 +2221,8 @@ fn fe_low_bits(a: &Fe, bits: usize) -> u128 {
 }
 
 /// a^(2^128 - 1) mod p by the all-ones addition chain
-/// (35 field muls, counted): b_{2k} = b_k^(2^k) * b_k
+/// (135 field muls, counted: 127 squarings, 7 products,
+/// 1 check squaring): b_{2k} = b_k^(2^k) * b_k
 /// for k = 1, 2, 4, ..., 64. This is the square-root
 /// exponent since p = 3 (mod 4).
 fn sqrt_counted(a: &Fe, work: &mut u64) -> Option<Fe> {

@@ -167,3 +167,21 @@ fn contrast_and_keyspace_rows() {
     assert!((ks[0].log10 - 77.06).abs() < 0.01);
     assert!((ks[1].log10 - 28.90).abs() < 0.01);
 }
+
+#[test]
+fn noise_max_quantile_above_per_bit_floor() {
+    // Max of 512 pure-noise bits at 16,384 samples:
+    // median ~3.2 sigma, 99% ~4.3 sigma (sigma 0.0039),
+    // so the 3-sigma per-bit floor 0.0117 is exceeded by
+    // noise alone about half the time (D174).
+    let med = cc::noise_max_quantile(16_384, 512, 0.5);
+    let q95 = cc::noise_max_quantile(16_384, 512, 0.95);
+    let q99 = cc::noise_max_quantile(16_384, 512, 0.99);
+    assert!((med - 0.0125).abs() < 0.0002, "{med}");
+    assert!((q95 - 0.0152).abs() < 0.0002, "{q95}");
+    assert!((q99 - 0.0167).abs() < 0.0002, "{q99}");
+    assert!(med > 3.0 / (2.0 * 128.0) && med < q95 && q95 < q99);
+    // One bit: the median of |Z| is 0.674 sigma.
+    let one = cc::noise_max_quantile(16_384, 1, 0.5) * 256.0;
+    assert!((one - 0.6745).abs() < 0.001, "{one}");
+}
