@@ -5,7 +5,7 @@ Apply optimizations if needed."
 
 ## State
 
-- `claude/nice-ramanujan-in5aym` carries v0.38.10, `main` v0.38.9 (audit
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.10 (audit
   fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
   reviews D163-D171). No pull request.
 - Checks on the last commit: full test suite, `enigma validate --hill`,
