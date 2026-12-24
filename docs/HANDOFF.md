@@ -5,9 +5,10 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.10 (audit
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.11 (audit
   fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
-  reviews D163-D171). No pull request.
+  reviews D163-D172). No pull request. Standing instruction: always
+  push finished work to `main` (CLAUDE.md).
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
@@ -127,12 +128,30 @@ payoff reliability (5/10 true, 6/10 recovered patterns, not 7/10; the
 gap is a tied chi4 count in `lorenz_attack`, left as is), three stated
 statistics re-measured, a score comment, the CLI trials count.
 
+## Module review: origins, electronic, mass-market (done, v0.38.11)
+
+Read line by line: `origins.rs`, `electronic.rs`, `massmarket.rs` and
+their ops. See D172.
+
+- Hebern: seeded keys could put the slow step on every medium step
+  (offsets equal mod 26; 1 seed in 26, demo seed 1923 included),
+  against the documented 650-not-676 design. Generator excludes it.
+- A5/2 quadratic system: 228 equations, not 227 (bit 0 was dropped);
+  each equation now checked at the true state. `A52_POLY[3]` fixed.
+- A5/1 R3 second survivor is the truth's successor (states merge on
+  clock 1), tested.
+- Adjustable Kryha "100% at 600" was a seed-1924 stall case after the
+  seed fix: restated over 8 seeds. Several stale figures (Liliput
+  offset/kicks, LC profiles, A5/1 wrong-key 49.1%, curve 0/10).
+- Seven annealing drivers now wrap their seed arithmetic.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
   and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs`, `purple.rs`,
-  `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs`, `naval.rs` and `turingery.rs`. Other modules were checked by the tests,
+  `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs`, `naval.rs`, `turingery.rs`,
+  `origins.rs`, `electronic.rs` and `massmarket.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations
@@ -148,14 +167,12 @@ seed arithmetic for wrapping, check exact-start claims for twins, then a
 DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
 Suggested order, by how much the docs claim about each:
 
-1. Origins and the electronic era: `origins.rs` (Kryha, Hebern),
-   `electronic.rs` (KL-51 / RACE), `massmarket.rs` (A5/1, E0).
-2. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
-3. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
+1. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
+2. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
    `poly1305.rs`, `gcm.rs`, `ccm.rs`, `aes_siv.rs`, `reduced.rs`.
    These have published test vectors in the tests, so the review is
    mostly the claims around them.
-4. Surfaces: the `lib.rs` op handlers for the modules above (only the
+3. Surfaces: the `lib.rs` op handlers for the modules above (only the
    handlers for already reviewed machines were read), `main.rs` CLI
    output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
 

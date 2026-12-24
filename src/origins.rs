@@ -21,12 +21,12 @@
 //! the documented period. The cipher is therefore a
 //! polyalphabetic substitution with ONE pair of mixed
 //! alphabets and 442 related alphabets, however large the
-//! nominal alphabet keyspace looks. A later adjustable
-//! model (52-hole cogwheel, holes coverable, total kick
-//! prime to 26, period 26 x total kick -- NSA history of
-//! German intelligence cryptology) lengthened the period
-//! but not the structure; it is described in docs, not
-//! modelled, stated. Alphabet orders and the individual
+//! nominal alphabet keyspace looks. The later adjustable
+//! model (52-hole control wheel over 179 teeth, holes
+//! opened or closed, period 26*s for s stopping points)
+//! lengthened the period but not the structure; it is
+//! modelled below (v0.20.0), as is its pocket version,
+//! the Liliput (v0.24.0). Alphabet orders and the individual
 //! segment kicks here are SEEDED reconstructions (the
 //! 17-segment / 111-total / 442-period structure is
 //! documented; no historical alphabet or kick table is
@@ -51,7 +51,12 @@
 //! hand-set (static during a message). Slot assignment
 //! modelled left-to-right [medium, static, slow, static,
 //! fast] following that description; control-wheel start
-//! offsets are part of the daily key here. Period is
+//! offsets are part of the daily key here. Because 650 =
+//! 25 x 26, whether a slow step falls on a medium step is
+//! fixed by the two offsets: on every slow step when they
+//! agree mod 26, never otherwise. Offset pairs that agree
+//! mod 26 would defeat the documented design, so they are
+//! not generated (26 x 625 offset pairs, not 26 x 650). Period is
 //! exactly 16,900 letters (lcm of 26, 676, 16,900) --
 //! the same number Enigma's double-stepping later gave,
 //! by a different route. Rotor wirings are SEEDED
@@ -520,7 +525,7 @@ pub fn kryha_attack_anneal(
 ) -> KryhaAnnealResult {
     let mut best: Option<KryhaAnnealResult> = None;
     for r in 0..restarts {
-        let res = kryha_attack_anneal_restart(key, cipher, seed + r as u64 * 7919, iters);
+        let res = kryha_attack_anneal_restart(key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -567,12 +572,28 @@ pub fn hebern_generate_key(seed: u64) -> HebernKey {
     let mut rng = Rng::new(seed ^ 0x4845_4245_524E_0002);
     let mut order: [usize; HEBERN_SLOTS] = [0, 1, 2, 3, 4];
     rng.shuffle(&mut order);
+    let flipped = std::array::from_fn(|_| rng.below(2) == 0);
+    let start = std::array::from_fn(|_| rng.below(26) as u8);
+    let medium = rng.below(26) as u16;
+    let mut slow = rng.below(650) as u16;
+    // Slow and medium steps coincide (on every slow step)
+    // exactly when the offsets agree mod 26; move the
+    // slow offset by one so they never do.
+    if hebern_slow_meets_medium([medium, slow]) {
+        slow = (slow + 1) % 650;
+    }
     HebernKey {
         order,
-        flipped: std::array::from_fn(|_| rng.below(2) == 0),
-        start: std::array::from_fn(|_| rng.below(26) as u8),
-        ctrl: [rng.below(26) as u16, rng.below(650) as u16],
+        flipped,
+        start,
+        ctrl: [medium, slow],
     }
+}
+
+/// True when the slow rotor's step lands on a medium step
+/// (then it does on every slow step): offsets equal mod 26.
+pub fn hebern_slow_meets_medium(ctrl: [u16; 2]) -> bool {
+    ctrl[0] % 26 == ctrl[1] % 26
 }
 
 /// Effective wiring of a slot, flip applied as the
@@ -596,8 +617,9 @@ pub struct HebernState {
 /// Which slots step AFTER letter number `count` (0-based),
 /// given control-wheel offsets. Fast every letter; medium
 /// when the first control wheel's notch arrives (every
-/// 26); slow every 650, offset so it does not coincide
-/// with a medium carry (the documented 650-not-676 trick).
+/// 26); slow every 650 (the documented 650-not-676 trick),
+/// never on a medium step for generated keys (see
+/// `hebern_slow_meets_medium`).
 pub fn hebern_moved(key: &HebernKey, count: u64) -> [bool; HEBERN_SLOTS] {
     let medium = (count + key.ctrl[0] as u64) % 26 == 25;
     let slow = (count + key.ctrl[1] as u64) % 650 == 649;
@@ -757,7 +779,7 @@ pub fn hebern_keyspace_rows() -> Vec<KeyspaceRow> {
         ks_row(
             "Hebern nominal (orders x flips x starts)",
             120 * 32 * 26u128.pow(5),
-            "whole key before control-wheel offsets (x26x650 more)",
+            "whole key before control-wheel offsets (x26x625 more; pairs that put the slow step on a medium step excluded)",
         ),
         ks_row(
             "Hebern period",
@@ -927,7 +949,7 @@ pub fn hebern_attack_anneal(
 ) -> HebernAnnealResult {
     let mut best: Option<HebernAnnealResult> = None;
     for r in 0..restarts {
-        let res = hebern_attack_anneal_restart(wiring, key, cipher, seed + r as u64 * 7919, iters);
+        let res = hebern_attack_anneal_restart(wiring, key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -1287,7 +1309,7 @@ pub fn kryha_adj_attack_anneal(
 ) -> KryhaAnnealResult {
     let mut best: Option<KryhaAnnealResult> = None;
     for r in 0..restarts {
-        let res = kryha_adj_attack_anneal_restart(key, cipher, seed + r as u64 * 7919, iters);
+        let res = kryha_adj_attack_anneal_restart(key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -1552,7 +1574,7 @@ pub fn hebern1_attack_anneal(
 ) -> Hebern1AnnealResult {
     let mut best: Option<Hebern1AnnealResult> = None;
     for r in 0..restarts {
-        let res = hebern1_attack_anneal_restart(cipher, seed + r as u64 * 7919, iters);
+        let res = hebern1_attack_anneal_restart(cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -2015,7 +2037,10 @@ pub fn diplomat_error_demo(
     cipher: &[u8],
     pos: usize,
 ) -> (Vec<u8>, usize, bool) {
-    let pos = pos.min(cipher.len().saturating_sub(1));
+    if cipher.is_empty() || plain.len() < cipher.len() {
+        return (Vec::new(), 0, false);
+    }
+    let pos = pos.min(cipher.len() - 1);
     let mut bad = cipher.to_vec();
     bad[pos] = (bad[pos] + 1) % 26;
     let back = diplomat_run(key, &bad, true);
@@ -2294,7 +2319,7 @@ pub fn diplomat_attack_anneal(
 ) -> KryhaAnnealResult {
     let mut best: Option<KryhaAnnealResult> = None;
     for r in 0..restarts {
-        let res = diplomat_attack_anneal_restart(key, cipher, seed + r as u64 * 7919, iters);
+        let res = diplomat_attack_anneal_restart(key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -2791,7 +2816,7 @@ pub fn liliput_depth_attack(
 ) -> LiliputDepthResult {
     let mut best: Option<LiliputDepthResult> = None;
     for r in 0..restarts {
-        let res = liliput_depth_attack_restart(key, depth, seed + r as u64 * 7919, iters);
+        let res = liliput_depth_attack_restart(key, depth, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -2807,8 +2832,9 @@ pub fn liliput_attack_start(key: &LiliputKey, cipher: &[u8]) -> KryhaStartResult
 
 /// Single-message alphabet annealing given pin pattern
 /// + start (the adjustable-Kryha problem on the pocket
-/// machine; compare adjustable 100% at 600, standard
-/// 100% at 1,135).
+/// machine; compare adjustable and standard, both 100%
+/// at 1,135 on seeds 1924-1931, and at 600 >=97% on 7 of
+/// 8 and 4 of 8 seeds respectively).
 pub fn liliput_attack_anneal_restart(
     key: &LiliputKey,
     cipher: &[u8],
@@ -2827,7 +2853,7 @@ pub fn liliput_attack_anneal(
 ) -> KryhaAnnealResult {
     let mut best: Option<KryhaAnnealResult> = None;
     for r in 0..restarts {
-        let res = liliput_attack_anneal_restart(key, cipher, seed + r as u64 * 7919, iters);
+        let res = liliput_attack_anneal_restart(key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
         }
@@ -3016,8 +3042,8 @@ pub fn kryha_family_rows() -> Vec<KryhaFamilyRow> {
             period: "26*s, max 1,352".into(),
             keyspace_log10: ka[2].log10 + ka[0].log10,
             leak: shift_coincidence(&adj_demo.cipher, adj_demo.period as usize),
-            leak_note: "at period (demo s=26, 676), 8,000 chars",
-            attack: "alphabet annealing 100% at 600 chars (pattern+start known)",
+            leak_note: "at period (demo s=23, 598), 8,000 chars",
+            attack: "alphabet annealing 100% at 1,135 chars (pattern+start known); at 600, 7 of 8 seeds >=97%",
         },
         KryhaFamilyRow {
             name: "Kryha Liliput (pocket, produced, interoperable with adjustable)",
@@ -3075,7 +3101,7 @@ pub fn origins_contrast_rows() -> Vec<ContrastRow> {
             name: "Kryha adjustable (1934 model)",
             period: "26*s, max 1,352".into(),
             keyspace_log10: ka[2].log10 + ka[0].log10,
-            attack: "alphabet annealing 100% at 600 chars demo; leak moves, not removed",
+            attack: "alphabet annealing 100% at 1,135 chars demo (600: 7 of 8 seeds); leak moves, not removed",
         },
         ContrastRow {
             name: "Kryha Liliput pocket (1943 preset)",

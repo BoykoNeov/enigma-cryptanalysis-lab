@@ -5077,7 +5077,7 @@ $("ogAttackBtn").onclick=async()=>{
       if(!best||+a.score>+best.score)best=a;
       await tick();
     }
-    if(best)rows+="<tr><td>Single-message alphabet annealing (pattern+start known, best of 8)</td><td><b>"+best.match_pct+"% plaintext</b> at "+len+" chars, components <b>"+best.component_plain+"/26 + "+best.component_cipher+"/26</b> ("+best.evals+" evals) — adjustable 100% at 600, standard 100% at 1,135; pocket size buys nothing</td></tr>";
+    if(best)rows+="<tr><td>Single-message alphabet annealing (pattern+start known, best of 8)</td><td><b>"+best.match_pct+"% plaintext</b> at "+len+" chars, components <b>"+best.component_plain+"/26 + "+best.component_cipher+"/26</b> ("+best.evals+" evals) — adjustable and standard 100% at 1,135 on seeds 1924-1931; at 600 adjustable >=97% on 7 of 8, standard on 4 of 8; pocket size buys nothing</td></tr>";
     if(depthBest&&!best)best=depthBest;
   }else if(og.variant==="kryha_dip"){
     let exBest=null,wrongScore="—",kpHits="",kpExact="";
@@ -5751,7 +5751,7 @@ $("a52StatsBtn").onclick=async()=>{
     "<p class='small muted'>Clocking-pattern agreement over 10,000 clocks: same R4, different R1-R3: <b>"+sched[0]+"</b> (separable, exactly 1); different R4: <b>"+sched[1]+"</b>. In A5/1 the schedule is a function of all 64 state bits and cannot be guessed separately.</p>"+
     "<h3>Quadratic system with R4 guessed (one frame)</h3><div class='gscroll'><table><tr><th>Equations</th><th>Distinct monomials</th><th>Linear vars</th><th>Quadratic terms</th><th>Unknown bits</th></tr>"+
     "<tr><td>"+quad[0]+"</td><td><b>"+quad[1]+"</b></td><td>"+quad[2]+"</td><td>"+quad[3]+"</td><td>64</td></tr></table></div>"+
-    "<p class='small muted'>Naive linearization is underdetermined (monomials &gt;&gt; equations) &mdash; measured. BBK's refinement closes the gap; cited, not claimed.</p>";
+    "<p class='small muted'>One equation per keystream bit (bit 0 is the delay bit, the output function of the post-warm-up state); every equation evaluated at the true state gives the observed bit: <b>"+quad[4]+"</b>. Naive linearization is underdetermined (monomials &gt;&gt; equations) &mdash; measured. BBK's refinement closes the gap; cited, not claimed.</p>";
   html+="<h3>Linear complexity profile</h3><div class='gscroll'><table><tr><th>Bits</th><th>LC</th><th></th></tr>";
   for(const row of lzMulti(r,"lc")){
     const q=row.split(",");

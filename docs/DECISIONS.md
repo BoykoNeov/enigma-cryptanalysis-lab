@@ -2703,3 +2703,102 @@ regeneration), message-coordinate scoring and reveal, trial seeds
 nor collides), op clamps, SZ42B refused in all three ops and the CLI,
 empty and 1-character keystream. D31's figures (10/12, 2/12, 112/150)
 are the original measurements and stay as history. Version 0.38.10.
+
+## D172 -- Review of origins, electronic and mass-market
+
+Line-by-line review of `origins.rs` (Kryha standard,
+adjustable, Diplomat, Liliput; Hebern five-rotor and
+single-rotor), `electronic.rs` (representative KL-51
+generation), `massmarket.rs` (A5/1, E0, A5/2,
+COMP128-1) and their ops (v0.38.11). Every figure MODEL
+prints for them was re-measured. Published test vectors
+(A5/1, A5/2, E0 set 4 and session key, COMP128 two
+pairs) still reproduce exactly. No twin starts: for each
+of Kryha standard, adjustable, Liliput, Hebern-1 and
+Hebern-5 (moving starts), exactly one start reproduces
+the 200-letter demo plaintext. Found and fixed:
+
+- Hebern stepping: the docs say the slow rotor's 650
+  (not 676) is there so that everything does not move
+  together, and the old test allowed "<= 26"
+  coincidences per 16,900 letters. Since 650 = 25 x 26
+  the slow step falls on a medium step on every slow
+  step or never, decided by the offsets: on all 26 when
+  `ctrl[0] = ctrl[1] (mod 26)`. 107 of 2,600 seeded keys
+  had that, the seed-1923 demo key (ctrl 15, 613) among
+  them. The generator now moves the slow offset by one
+  in that case (other seeds unchanged); keyspace note
+  26 x 625 offset pairs; tests assert 0 coincidences
+  over 2,600 seeds and that agreeing offsets give 26.
+  Seed 1923 figures re-measured: exhaustive and crib
+  unchanged (crib unique already at 3 chars, MODEL said
+  4-6), annealing 5.5 / 4.8 / 3.5% at 200/600/2,000
+  (was "~4-5%").
+- A5/2 quadratic system: counted 227 equations,
+  dropping keystream bit 0. Bit 0 is the delay bit, the
+  output function of the post-warm-up state, so it is an
+  equation in the same 64 unknowns: 228. Monomials
+  unchanged (719 = 64 + 655; the constant is no longer
+  stored). Each equation is now evaluated at the true
+  state against the real keystream (`verified`, in the
+  anchor, op, CLI and UI); all 228 agree.
+- `A52_POLY[3]` was `[16, 11, 0]`, tap-bit numbering in
+  an exponent list (x^17+x^16+x^11+1), with a special
+  case in `a52_primitive_verified` checking the
+  reciprocal instead. Now `[12, 0]` (x^17+x^12+1), no
+  special case.
+- A5/1 R3 component: the second survivor is the true
+  R3's successor. On the first clock the true R3 clocks
+  into it while it stands still, so the full states
+  coincide and the keystream agrees forever (MODEL said
+  "verified 512 bits ahead"). Tested.
+- Adjustable Kryha annealing: "100% at 600 and 1,135
+  chars demo (standard 25.3% at 600, 100% at 800)".
+  Measured over seeds 1924-1931, 8 x 30,000: both 100%
+  at 1,135 on all 8; at 600 adjustable >=97% on 7 of 8
+  (the seed-1924 demo stalls at 4.7%, 99.8% at 800),
+  standard >=98% on 4 of 8. Restated in MODEL, the
+  family and contrast tables, two anchor texts, the CLI
+  and the UI. The anchors (1,135; Liliput 600) unchanged.
+- Family table: the adjustable leak note said "demo
+  s=26, 676"; the demo is s=23, period 598.
+- Stale figures re-measured: Liliput historical
+  first-letter offset 5 (MODEL 6) and its kick list
+  (5,7,5,7,10,6,9,12,...; slip differences 5..12, not
+  5..9); Liliput single-message components 24/26 +
+  26/26 (was 23/26); A5/1 wrong-key match 49.1% (MODEL
+  printed E0's 51.3%); LC profiles Geffe 1000->500,
+  2000->1001, alternating-step 249/498/999/2000/4000,
+  E0 500->252, A5/2 500->249; correlation curve 0/10 at
+  70 bits (was 1/10).
+- Seven annealing drivers computed `seed + r * 7919`
+  (debug-build overflow on large seeds); now wrapping.
+- `diplomat_error_demo` returns empty on an empty
+  ciphertext instead of panicking (ops clamp len >= 40,
+  so not reachable from them).
+- `origins.rs` header still said the adjustable Kryha
+  was "described in docs, not modelled" with period
+  "26 x total kick" (corrected in v0.20 everywhere else).
+- New test: Berlekamp-Massey on exactly 2*LC = 2,174
+  Geffe bits predicts 100%, on 2,173 bits 50.6%.
+
+Checked and found sound: Kryha kick/period arithmetic
+(442; 26*s with 179 = 23 mod 26), adjustable kick
+folding including s=1, joint ring-rotation equivalence
+(effective alphabets /26 exact), Hebern-5 path, flip
+and inverse, period 16,900, Hebern-1 involution moves
+and known-plaintext pair recovery, Diplomat
+after-the-letter rule, decipher symmetry, known-plaintext
+hit recovery (kicks nonzero mod 26), error and depth
+measurements (all MODEL figures exact: 81.6%, 27.9,
+94.7%, 3.5%, 0.204, 63/120 with median 18, 0.034-0.283),
+Liliput published components (permutations, A at index
+9 in both), interop, close-extra; Geffe/alternating-step
+generator, BM, bit-sliced counter (13 planes, ops clamp
+bits to 4,000), all op clamps; A5/1 loading, majority
+clocking, TMTO; E0 loading, combiner, blend, KNOB
+remainder arithmetic, LFSR1 component; A5/2 clocking,
+forced bits, delay; COMP128 compression and Kc packing.
+E0 register period: 33 and 39 share 2^3-1, so the lcm
+is the product / 7, which the code computes. Version
+0.38.11.

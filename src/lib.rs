@@ -3697,15 +3697,15 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         );
         // Alphabet annealing measured limit: sequential
         // autokey scoring removes the slope that broke
-        // standard (100% at 1,135) and adjustable (100%
-        // at 600).
+        // standard and adjustable (100% at 1,135; at 600
+        // the adjustable model reaches >=97% on 7 of 8 seeds).
         let dd600 = og::diplomat_demo(1924, 600);
         let dann = og::diplomat_attack_anneal(&dd600.key, &dd600.cipher, 1924, 8, 30_000);
         let dmp = og::match_pct(&dann.plain, &dd600.plain);
         push(
             "Kryha Diplomat alphabet annealing limit at 600 chars",
             format!(
-                "{dmp:.1}% plaintext, score {:.3}; kicks+starts known, sequential autokey scoring (adjustable Kryha: 100% at 600 under same budget)",
+                "{dmp:.1}% plaintext, score {:.3}; kicks+starts known, sequential autokey scoring (adjustable Kryha: >=97% at 600 on 7 of 8 seeds under the same budget)",
                 dann.score
             ),
             "<25% (measured limit; component search is the way in, not annealing)",
@@ -3827,7 +3827,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "Kryha Liliput component attacks (start + single-message annealing)",
             format!(
-                "exhaustive {} candidates exact {}; wrong-key best score {:.3} vs {:.3}; single-message annealing {lmp:.1}% at 600 chars (adjustable 100% at 600, standard 100% at 1,135)",
+                "exhaustive {} candidates exact {}; wrong-key best score {:.3} vs {:.3}; single-message annealing {lmp:.1}% at 600 chars (adjustable and standard 100% at 1,135 on seeds 1924-1931; at 600 adjustable >=97% on 7 of 8, standard on 4 of 8)",
                 lstart.candidates, lstart.exact, lwrong.score, lstart.score
             ),
             "exact start given components+pattern, wrong far below, annealing >=95% at 600 (pocket size buys nothing)",
@@ -4171,11 +4171,11 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "A5/2 quadratic system size (R4 guessed, one frame)",
             format!(
-                "{} equations, {} distinct monomials ({} linear vars, {} quadratic terms) over {} unknown R1/R2/R3 bits",
-                q.equations, q.monomials, q.linear_vars, q.quadratic_terms, q.unknown_bits
+                "{} equations, {} distinct monomials ({} linear vars, {} quadratic terms) over {} unknown R1/R2/R3 bits, every equation true at the true state: {}",
+                q.equations, q.monomials, q.linear_vars, q.quadratic_terms, q.unknown_bits, q.verified
             ),
-            "227 equations, monomials >> equations: naive linearization underdetermined (BBK refinement cited, not claimed)",
-            q.equations == 227 && q.linear_vars == 64 && q.monomials > q.equations * 2,
+            "228 equations (one per keystream bit), each checked at the true state; monomials >> equations: naive linearization underdetermined (BBK refinement cited, not claimed)",
+            q.equations == 228 && q.verified && q.linear_vars == 64 && q.monomials > q.equations * 2,
         );
         let ((sres, kc), sres2) = mm::comp128_test_vectors();
         push(
@@ -10930,8 +10930,8 @@ pub fn call(input: &str) -> String {
                     st.schedule_same_r4, st.schedule_diff_r4
                 ),
                 format!(
-                    "quadratic={},{},{},{}",
-                    q.equations, q.monomials, q.linear_vars, q.quadratic_terms
+                    "quadratic={},{},{},{},{}",
+                    q.equations, q.monomials, q.linear_vars, q.quadratic_terms, q.verified
                 ),
             ];
             for (n, l) in &st.lc {

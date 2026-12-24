@@ -61,6 +61,12 @@ fn berlekamp_massey_attack() {
     let g = el::bm_attack(1978, el::Mode::Geffe, 2200, 1000);
     assert_eq!(g.lc, 1087);
     assert_eq!(g.predict_match_pct, 100.0);
+    // 2*LC = 2,174 bits is exactly enough; one bit fewer and
+    // the prediction falls to chance (measured 50.6%).
+    let edge = el::bm_attack(1978, el::Mode::Geffe, 2174, 1000);
+    assert_eq!(edge.predict_match_pct, 100.0);
+    let short = el::bm_attack(1978, el::Mode::Geffe, 2173, 1000);
+    assert!(short.predict_match_pct < 60.0);
     let a = el::bm_attack(1978, el::Mode::AltStep, 4000, 1000);
     assert!(a.predict_match_pct > 40.0 && a.predict_match_pct < 60.0);
 }

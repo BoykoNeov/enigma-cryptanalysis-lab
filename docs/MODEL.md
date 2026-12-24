@@ -1694,15 +1694,21 @@ odometric via two single-notch control wheels: slots
 left-to-right [medium (every 26), static, slow (every
 650), static, fast (every letter)]; control offsets in
 the daily key; slow carry offset from medium carries
-(the documented 650-not-676 design). Period exactly
+(the documented 650-not-676 design). Since 650 =
+25 x 26, the slow step falls on a medium step either on
+every slow step (offsets equal mod 26) or never; the
+generator excludes equal offsets (v0.38.11: about 1
+seed in 26 had drawn them, the seed-1923 demo among
+them), leaving 26 x 625 offset pairs. Period exactly
 16,900 = lcm(26, 676, 16900), verified by simulation.
 Wirings seeded; flip = mirrored inverse convention.
 Keyspace: orders x flips 3,840, starts 26^5, nominal
 log10 10.66 (Enigma I 23.33 for contrast). Attacks
 (seed 1923): exhaustive moving starts 26^3 exact 100%
-at 200 chars; crib search unique truth at 4-6 chars,
-wrong order 0 stops; all-starts annealing ~4-5% at
-200/600/2,000 chars, measured limit. Predictable motion
+at 200 chars; crib search unique truth at 3-6 chars,
+wrong order 0 stops; all-starts annealing 5.5% / 4.8% /
+3.5% at 200/600/2,000 chars (4 restarts x 4,000),
+measured limit. Predictable motion
 is the weakness Friedman exploited in 1924 and SIGABA
 was designed to remove.
 
@@ -1734,10 +1740,15 @@ does not remove it. Keyspace: hole patterns 2^52
 log10 15.65 (typical band 15.59), alphabets 53.21,
 starts = period. Attacks: exhaustive start exact at
 200 chars (598 candidates, wrong-key control far
-below); alphabet annealing (kicks+start known) 100% at
-600 and 1,135 chars demo (standard machine 25.3% at
-600, 100% at 800, single-seed comparison -- same order,
-no structural saving claimed).
+below); alphabet annealing (kicks+start known, 8
+restarts x 30,000) 100% at 1,135 chars on seeds
+1924-1931, as for the standard machine. At 600 chars
+both are at the edge of the budget: adjustable >=97% on
+7 of 8 seeds (the seed-1924 demo stalls at 4.7%; 99.8%
+at 800), standard >=98% on 4 of 8. Same order, no
+structural saving claimed. (v0.38.10 and earlier said
+adjustable 100% at 600 and standard 25.3% at 600, 100%
+at 800; stale since the seed fix, D161.)
 
 Hebern Electric Code single-rotor (drawings 1917,
 patent filed 31 Mar 1921, US 1,510,441 granted 1924;
@@ -1924,7 +1935,7 @@ SVGDWMQCJAHTEXRPNFIKUBZLYO (both carry A at index 9,
 so A opposite A is offset 0 at the documented
 setting; the step-before-first-letter procedure makes
 the effective first-letter state segment 1 (hole 3)
-at offset = first kick mod 26 = 6 under the seeded
+at offset = first kick mod 26 = 5 under the seeded
 teeth). Later wear caused slipping; users closed
 additional stopping holes at short notice. Replaced
 by Enigma Nov 1943; the Liliput solution helped
@@ -1934,7 +1945,7 @@ Provenance boundary: components + pin pattern + start
 tooth counts of the 52-wheel remain a SEEDED
 reconstruction (basic wheel pattern not published
 checkably; historical preset teeth seed 1943, kicks
-6,7,8,8,6,5,7,7,8,9,5,8,7,5,6,8,5,9,8,7,5,7,6,8,8,6
+5,7,5,7,10,6,9,12,7,7,7,8,5,5,7,7,6,8,6,7,6,8,7,5,6,6
 summing to 179), so demo ciphertext under the
 historical preset is NOT claimed to be historical
 traffic. A seeded variant (random alphabets/pins/
@@ -1973,16 +1984,16 @@ x 30,000 iterations): 100.0% plaintext, components
 recovered 26/26 + 26/26 up to the ring-rotation
 equivalence (rotation 10). Single-message alphabet
 annealing (pattern+start known, same budget): 100.0%
-at 600 chars, components 23/26 + 26/26 -- adjustable
-100% at 600, standard 100% at 1,135; pocket size buys
-nothing. Exhaustive start given components+pattern
+at 600 chars, components 24/26 + 26/26 -- adjustable
+and standard both 100% at 1,135 (at 600, 7 of 8 and 4 of
+8 seeds); pocket size buys nothing. Exhaustive start given components+pattern
 exact at 200 chars (676 candidates; wrong-key best
 score -12.081 vs true -6.581).
 
 Slip/wear (MODELLED, based on the documented wear):
 one skipped stopping point during encipherment leaves
 the segment phase wrong for good; the ring-offset
-difference thereafter always equals a kick (5..9 under
+difference thereafter always equals a kick (5..12 under
 the historical seeded teeth, never 0 mod 26), so an
 unaware receiver's decipherment matches 0.0% of the
 next 500 letters (36 trials, min/max 0.0/0.0) --
@@ -2000,8 +2011,9 @@ Kryha family table (core-computed leaks; scopes
 stated): Standard (early, produced) period 442,
 nominal log10 53.21, leak 0.0807, alphabet annealing
 100% at 1,135; Adjustable desktop (1934, produced)
-period 26*s max 1,352, log10 68.86, leak 0.0719,
-annealing 100% at 600; Liliput (pocket, produced,
+period 26*s max 1,352, log10 68.86, leak 0.0719 (demo
+s=23, period 598), annealing 100% at 1,135 (at 600, 7
+of 8 seeds); Liliput (pocket, produced,
 interoperable with adjustable) period 26*s, 1943 key
 676, log10 68.86, leak 0.0769, depth components exact
 from 8 messages/2,300 letters and single-message
@@ -2063,26 +2075,28 @@ lcm(2^23-1, 2^17-1, 2^29-1) =
 590,291,235,291,367,866,367 (~5.9e20, keyspace log10
 20.77 vs KL-7 nominal 18.19) -- and linear complexity
 only 1087 = 23*17 + 23*29 + 29, plateau asserted in
-the BM profile (500->251, 1000->501, 2000->1000,
+the BM profile (500->251, 1000->500, 2000->1001,
 4000->1087, 8000->1087). Period is not security.
 Combiner bias over 200,000 bits: Geffe agreement
 x1 0.4985, x2 0.7499, x3 0.7503 (theory 0.50/0.75/
 0.75), weight 0.5000, delta agreement 0.4994 (no
 Lorenz-style delta bias). Alternating-step agreement
-0.5000/0.4997/0.5012, LC profile 500->251 ... 8000->
-4001 (~N/2, no plateau).
+0.5000/0.4997/0.5012, LC profile 500->249, 1000->498,
+2000->999, 4000->2000, 8000->4000 (~N/2, no plateau).
 
 Attacks. Berlekamp-Massey known-plaintext: 2,200 known
 keystream bits (440 ITA2 characters) recover LC 1087
 and predict 100.0% of the next 1,000 Geffe bits -- an
-equivalent generator from 2*LC bits; alternating-step
+equivalent generator from 2*LC bits (2,174 bits is
+exactly enough: 100.0%; 2,173 bits predict 50.6%,
+chance -- tested); alternating-step
 trained on 4,000 bits (LC 2000) predicts 47.5%, chance.
 Correlation divide-and-conquer (Geffe): exhaustive
 search over R2's 131,071 states, bit-sliced 64
 candidates per word, scored by agreement with the
 keystream; exact recovery at 300 bits (agreement
 0.747, wrong-state 0.480). Success curve, 10 seeded
-trials per length: 70 bits 1/10, 100 bits 5/10, 140
+trials per length: 70 bits 0/10, 100 bits 5/10, 140
 bits 9/10, 200 bits 10/10, 300 bits 10/10. Scope
 stated: R3's 29-bit state is not exhaustively searched
 (2^29 candidates; proper fast-correlation decoding is
@@ -2173,10 +2187,11 @@ agreement 0.5005; linear complexity profile 500->250,
 1000->501, 2000->1000, 4000->2000, 8000->4001 (~N/2, no
 Geffe plateau -- majority clocking does the job
 alternating-step did in v0.22, BM no longer applies);
-wrong-key keystream match 51.3%. E0 combiner agreement
+wrong-key keystream match 49.1% (v0.38.10 and earlier
+printed E0's 51.3% here). E0 combiner agreement
 x1..x4 0.5015/0.5005/0.4997/0.5022, XOR agreement
 0.5002, weight 0.4992, blend distribution ~uniform
-quarters; LC profile 500->250 ... 8000->4001 (~N/2);
+quarters; LC profile 500->252 ... 8000->4001 (~N/2);
 register period lcm(2^25-1,2^31-1,2^33-1,2^39-1) =
 48,611,765,225,863,470,181,778,248,640,138,800,567
 exact (log10 37.69); wrong-key match 51.3%. No
@@ -2187,11 +2202,13 @@ Attacks, scopes stated. A5/1 guess-and-determine
 component: R1+R2 post-warm-up states given, R3 recovered
 by exhaustive search with early exit -- over the full
 2^23 = 8,388,608 candidates at 228 keystream bits (both
-bursts) exactly 2 survivors including the truth:
-distinct R3 states that majority clocking merges into
-identical future keystream (equivalent states, verified
-512 bits ahead), so recovery is exact up to equivalence,
-stated as such.
+bursts) exactly 2 survivors including the truth: the
+other is the true R3's successor. On the first majority
+clock the true R3 clocks into it while it stands still,
+so the two full states coincide from then on and every
+keystream bit agrees (majority clocking is not
+invertible; tested). Recovery is exact up to that
+equivalence, stated as such.
 Time-memory tradeoff at labelled small scale: table of
 131,072 keys by 32-bit frame-0 keystream fingerprint,
 131,072 distinct fingerprints, 0 collisions at this
@@ -2252,7 +2269,7 @@ separable from the keystream registers.
 Measured (seed 1999, 200,000 bits): clock rates
 0.7501/0.7501/0.7501 (theory 0.75), all-three 0.2503,
 weight 0.4998, delta agreement 0.4993; LC profile
-500->250 ... 8000->4001 (~N/2); wrong-key match
+500->249 ... 8000->4001 (~N/2); wrong-key match
 51.8%. Schedule separability: clocking-pattern
 agreement over 10,000 clocks is exactly 1.0000 for
 same R4 with different R1-R3, vs 0.2584 for different
@@ -2264,9 +2281,13 @@ bits) recovers R4 uniquely over the full
 2^17 = 131,072 space; component (R2/R3/R4 given,
 schedule known) recovers R1 uniquely over full 2^19.
 Quadratic system with R4 guessed, one frame, counted
-symbolically: 227 equations, 719 distinct monomials
-(64 linear, 655 quadratic) over 64 unknown R1/R2/R3
-bits -- naive linearization underdetermined
+symbolically: 228 equations, one per keystream bit
+(bit 0 is the delay bit, the output function of the
+post-warm-up state; v0.38.10 and earlier left it out
+and said 227), each checked by evaluating it at the
+true state; 719 distinct monomials (64 linear, 655
+quadratic) over 64 unknown R1/R2/R3 bits -- naive
+linearization underdetermined
 (measured), which is why Barkan-Biham-Keller (2003)
 needed their refinement to reach the real-time
 ciphertext-only break at about 2^16 work (announced

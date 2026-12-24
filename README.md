@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.10
+# Enigma + Cryptanalysis Lab v0.38.11
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -1172,7 +1172,7 @@ Geffe bias x2/x3 0.7499/0.7503 vs theory 0.75 and
 alt-step bias ~0.50 (200,000 bits), LC plateau 1087 vs
 alt-step ~N/2, BM prediction 100.0% Geffe / 47.5%
 alt-step, correlation R2 exact at 300 bits (curve
-1/10 at 70 bits to 10/10 at 200), depth coincidence
+0/10 at 70 bits to 10/10 at 200), depth coincidence
 0.1210 with wrong-key control. Provenance: KL-51/RACE
 history documented (Crypto Museum, Weierud); algorithm
 classified -- generator is a representative lab model,
@@ -1204,7 +1204,7 @@ schedule agreement same R4 exactly 1.0000 vs different
 R4 0.2584 (separable hinge), R4 hinge unique exact over
 full 2^17 = 131,072 at 114 bits, R1 component exact
 (block in anchor, full 2^19 in CLI/UI), quadratic
-system 227 equations / 719 monomials (64 linear, 655
+system 228 equations (each checked at the true state) / 719 monomials (64 linear, 655
 quadratic) over 64 unknown bits -- naive linearization
 underdetermined; COMP128-1 two published vectors exact
 (Ki=RAND=00112233...eeff: SRES 04a66ba8, Kc

@@ -81,16 +81,45 @@ fn hebern_stepping_frequencies() {
     assert!((st.freq[2] - 1.0 / 650.0).abs() < 0.0002);
     assert_eq!(st.freq[3], 0.0);
     assert_eq!(st.freq[4], 1.0);
-    // Slow carry never coincides with a medium carry
-    // unless control offsets force it; with ctrl[1] chosen
-    // so 649-ctrl1 is not 25 mod 26, check the demo key.
+    // The slow step never falls on a medium step (the
+    // documented 650-not-676 design). With 650 = 25 x 26 it
+    // would do so on all 26 slow steps of a period if the
+    // offsets agreed mod 26; the generator excludes that.
     let coincidences = (0..16_900u64)
         .filter(|&c| {
             let m = og::hebern_moved(&d.key, c);
             m[0] && m[2]
         })
         .count();
-    assert!(coincidences <= 26);
+    assert_eq!(coincidences, 0);
+}
+
+#[test]
+fn hebern_slow_never_meets_medium() {
+    // About 1 seed in 26 drew agreeing offsets before the
+    // generator excluded them (seed 1923 among them).
+    for seed in 0..2_600u64 {
+        let k = og::hebern_generate_key(seed);
+        assert!(!og::hebern_slow_meets_medium(k.ctrl), "seed {seed}");
+        assert!(k.ctrl[0] < 26 && k.ctrl[1] < 650);
+        let met = (0..650u64).any(|c| {
+            let m = og::hebern_moved(&k, c);
+            m[0] && m[2]
+        });
+        assert!(!met, "seed {seed}");
+    }
+    // The predicate is exact: agreeing offsets meet on every
+    // slow step of a period.
+    let mut k = og::hebern_generate_key(1923);
+    k.ctrl = [7, 7 + 26 * 3];
+    let met = (0..16_900u64)
+        .filter(|&c| {
+            let m = og::hebern_moved(&k, c);
+            m[0] && m[2]
+        })
+        .count();
+    assert!(og::hebern_slow_meets_medium(k.ctrl));
+    assert_eq!(met, 26);
 }
 
 #[test]

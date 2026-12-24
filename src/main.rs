@@ -2737,7 +2737,7 @@ fn main() {
                         let d = og::liliput_demo(lseed, single_len, historical);
                         let atk = og::liliput_attack_anneal(&d.key, &d.cipher, lseed, restarts, iters);
                         let (cp, cc, rot) = og::liliput_component_match(&atk.plain_alpha, &atk.cipher_alpha, &d.key);
-                        println!("  single-message alphabet annealing (pattern+start known; {restarts} restarts x {iters} iters, {} evals): plaintext {:.1}% at {single_len} chars, components {cp}/26 + {cc}/26 (rotation {rot}) -- adjustable 100% at 600, standard 100% at 1,135",
+                        println!("  single-message alphabet annealing (pattern+start known; {restarts} restarts x {iters} iters, {} evals): plaintext {:.1}% at {single_len} chars, components {cp}/26 + {cc}/26 (rotation {rot}) -- adjustable and standard 100% at 1,135 on seeds 1924-1931; at 600 adjustable >=97% on 7 of 8, standard on 4 of 8",
                             fmt_int(atk.evals as u128), og::match_pct(&atk.plain, &d.plain));
                         println!("({:.2}s)", start.elapsed().as_secs_f64());
                     }
@@ -2821,7 +2821,7 @@ fn main() {
                             og::diplomat_known_plaintext(&d.key, &d.plain, &d.cipher);
                         println!("known plaintext (alphabets known): hit sequence recovered {rec_hits}/{true_hits}, offset increments exact {exact_inc}/{examined}");
                         let atk = og::diplomat_attack_anneal(&d.key, &d.cipher, seed, restarts, iters);
-                        println!("alphabet annealing (kicks+starts known, sequential autokey scoring, {restarts} restarts x {iters} iters): {:.1}% plaintext, score {:.3} (adjustable Kryha 100% at 600 under same budget -- autokey stepping removes the slope)",
+                        println!("alphabet annealing (kicks+starts known, sequential autokey scoring, {restarts} restarts x {iters} iters): {:.1}% plaintext, score {:.3} (adjustable Kryha >=97% at 600 on 7 of 8 seeds under the same budget -- autokey stepping removes the slope)",
                             og::match_pct(&atk.plain, &d.plain), atk.score);
                     }
                     _ => {
@@ -3856,8 +3856,8 @@ fn main() {
                     let prof: Vec<String> = st.lc.iter().map(|(n, l)| format!("{n}->{l}")).collect();
                     println!("linear complexity profile {} (~N/2)", prof.join(" "));
                     let q = mm::a52_quadratic_system(seed);
-                    println!("quadratic system with R4 guessed: {} equations, {} monomials ({} linear, {} quadratic) over {} unknown bits -- naive linearization underdetermined",
-                        q.equations, q.monomials, q.linear_vars, q.quadratic_terms, q.unknown_bits);
+                    println!("quadratic system with R4 guessed: {} equations (one per keystream bit, checked at the true state: {}), {} monomials ({} linear, {} quadratic) over {} unknown bits -- naive linearization underdetermined",
+                        q.equations, q.verified, q.monomials, q.linear_vars, q.quadratic_terms, q.unknown_bits);
                     println!("wrong-key keystream match {:.1}% (chance 50%)", st.wrong_key_match_pct);
                     println!("GSM weakening keyspace");
                     for r in mm::gsm_weakening_keyspace_rows() {

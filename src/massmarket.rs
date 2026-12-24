@@ -1211,19 +1211,13 @@ pub const A52_R4_VOTE: [usize; 3] = [10, 3, 7];
 /// Bit force-set to 1 in each register on the last
 /// frame-loading clock.
 pub const A52_FORCED: [usize; 4] = [15, 16, 18, 10];
-/// Feedback polynomials: R1-R3 as A5/1; R4 x^17+x^12+1
-/// in BGW bit numbering (taps 16,11).
-pub const A52_POLY: [&[usize]; 4] = [&[18, 17, 14, 0], &[21, 0], &[22, 21, 8, 0], &[16, 11, 0]];
+/// Feedback polynomials (exponents below the degree, as
+/// for A5/1): R1-R3 as A5/1; R4 x^17+x^12+1 (tap bits
+/// 16 and 11 in BGW numbering, as in A52_TAPMASK).
+pub const A52_POLY: [&[usize]; 4] = [&[18, 17, 14, 0], &[21, 0], &[22, 21, 8, 0], &[12, 0]];
 
 pub fn a52_primitive_verified(reg: usize) -> bool {
-    // R4 polynomial in reciprocal form x^17+x^5+1 has
-    // the same order; verify via exponents as listed
-    // for R1-R3 and the reciprocal for R4.
-    if reg == 3 {
-        poly_order_deg(17, &[5, 0]) == (1u64 << 17) - 1
-    } else {
-        poly_order_deg(A52_N[reg], A52_POLY[reg]) == (1u64 << A52_N[reg]) - 1
-    }
+    poly_order_deg(A52_N[reg], A52_POLY[reg]) == (1u64 << A52_N[reg]) - 1
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1600,13 +1594,18 @@ pub struct A52Quadratic {
     pub linear_vars: usize,
     pub quadratic_terms: usize,
     pub unknown_bits: usize,
+    /// Every equation, evaluated at the true R1/R2/R3
+    /// bits, gives the observed keystream bit.
+    pub verified: bool,
 }
 
 /// With R4 guessed (schedule known), count the exact
 /// quadratic system one frame gives over the 64 unknown
-/// R1/R2/R3 post-warm-up bits: 227 equations (228 bits,
-/// first is the delay bit), distinct monomials counted
-/// symbolically. Naive linearization (one variable per
+/// R1/R2/R3 post-warm-up bits: 228 equations, one per
+/// keystream bit (bit 0 is the delay bit, the output
+/// function of the post-warm-up state itself), distinct
+/// monomials counted symbolically, every equation
+/// checked against the true state. Naive linearization (one variable per
 /// monomial) is underdetermined -- measured -- which
 /// is why the BBK break needed its refinement (more
 /// frames, structure of the majority terms); cited.
@@ -1652,30 +1651,50 @@ pub fn a52_quadratic_system(seed: u64) -> A52Quadratic {
     };
     let mut monomials: HashSet<(i32, i32)> = HashSet::new();
     let mut equations = 0usize;
-    let mut pending: Option<HashSet<(i32, i32)>> = None;
-    for _ in 0..228 {
-        // Clock symbolically under the true R4 schedule.
-        let vote = [
-            ((r4 >> A52_R4_VOTE[0]) & 1) as u8,
-            ((r4 >> A52_R4_VOTE[1]) & 1) as u8,
-            ((r4 >> A52_R4_VOTE[2]) & 1) as u8,
-        ];
-        let m = maj3(vote[0], vote[1], vote[2]);
-        for i in 0..3 {
-            if vote[i] == m {
-                let mut fb: Aff = (0, false);
-                for b in 0..A52_N[i] {
-                    if (A52_TAPMASK[i] >> b) & 1 == 1 {
-                        fb.0 ^= state[i][b].0;
-                        fb.1 ^= state[i][b].1;
+    // Truth check: each equation evaluated at the true
+    // post-warm-up R1/R2/R3 bits must give the observed
+    // keystream bit.
+    let truth_bit = |v: i32| -> bool {
+        let v = v as usize;
+        let (reg, b) = if v < 19 {
+            (0, v)
+        } else if v < 41 {
+            (1, v - 19)
+        } else {
+            (2, v - 41)
+        };
+        (base.regs[reg] >> b) & 1 == 1
+    };
+    let observed = A52::setup(&key, frame).bits(228);
+    let mut verified = true;
+    for t in 0..228 {
+        // Keystream bit t is the output function of the
+        // state after t clocks: bit 0 is the delay bit
+        // preloaded from the post-warm-up state itself.
+        if t > 0 {
+            // Clock symbolically under the true R4 schedule.
+            let vote = [
+                ((r4 >> A52_R4_VOTE[0]) & 1) as u8,
+                ((r4 >> A52_R4_VOTE[1]) & 1) as u8,
+                ((r4 >> A52_R4_VOTE[2]) & 1) as u8,
+            ];
+            let m = maj3(vote[0], vote[1], vote[2]);
+            for i in 0..3 {
+                if vote[i] == m {
+                    let mut fb: Aff = (0, false);
+                    for b in 0..A52_N[i] {
+                        if (A52_TAPMASK[i] >> b) & 1 == 1 {
+                            fb.0 ^= state[i][b].0;
+                            fb.1 ^= state[i][b].1;
+                        }
                     }
+                    state[i].pop();
+                    state[i].insert(0, fb);
                 }
-                state[i].pop();
-                state[i].insert(0, fb);
             }
+            let fb4 = parity(r4 & A52_TAPMASK[3]);
+            r4 = ((r4 << 1) | fb4 as u32) & ((1u32 << 17) - 1);
         }
-        let fb4 = parity(r4 & A52_TAPMASK[3]);
-        r4 = (((r4 << 1) | fb4 as u32) & ((1u32 << 17) - 1)) as u32;
         // Computed output bit as quadratic polynomial.
         let mut terms: HashSet<(i32, i32)> = HashSet::new();
         for (i, top) in [18usize, 21, 22].iter().enumerate() {
@@ -1710,13 +1729,17 @@ pub fn a52_quadratic_system(seed: u64) -> A52Quadratic {
         maj_terms(aff(&state, 0, 15, false), aff(&state, 0, 14, true), aff(&state, 0, 12, false), &mut terms);
         maj_terms(aff(&state, 1, 16, true), aff(&state, 1, 13, false), aff(&state, 1, 9, false), &mut terms);
         maj_terms(aff(&state, 2, 18, false), aff(&state, 2, 16, false), aff(&state, 2, 13, true), &mut terms);
-        if let Some(prev) = pending.take() {
-            equations += 1;
-            monomials.extend(prev);
+        let value = terms.iter().fold(false, |acc, &(i, j)| {
+            acc ^ (i < 0 || (truth_bit(i) && truth_bit(j)))
+        });
+        if value != (observed[t] == 1) {
+            verified = false;
         }
-        pending = Some(terms);
+        equations += 1;
+        // The constant term is not an unknown.
+        monomials.extend(terms.into_iter().filter(|m| m.0 >= 0));
     }
-    let linear_vars = monomials.iter().filter(|t| t.0 == t.1 && t.0 >= 0).count();
+    let linear_vars = monomials.iter().filter(|t| t.0 == t.1).count();
     let quadratic_terms = monomials.iter().filter(|t| t.0 < t.1).count();
     A52Quadratic {
         equations,
@@ -1724,6 +1747,7 @@ pub fn a52_quadratic_system(seed: u64) -> A52Quadratic {
         linear_vars,
         quadratic_terms,
         unknown_bits: 64,
+        verified,
     }
 }
 

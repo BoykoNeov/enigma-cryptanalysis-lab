@@ -56,6 +56,17 @@ fn a51_component_r3_block() {
     assert!(full.survivors.contains(&base.regs[2]));
     assert!(full.survivors.len() <= 4);
     assert!(full.equivalent);
+    // Measured: the other survivor is not merely equivalent
+    // for 512 bits. It is the true R3's successor: on the
+    // first clock the true R3 clocks into it while it stands
+    // still, and the two full states coincide from then on.
+    let others: Vec<u32> = full.survivors.iter().copied().filter(|&c| c != base.regs[2]).collect();
+    assert_eq!(others.len(), 1);
+    let mut a = mm::A51::from_regs([base.regs[0], base.regs[1], others[0]]);
+    let mut t = base;
+    let (ca, ct) = (a.majority_clock(), t.majority_clock());
+    assert!(!ca[2] && ct[2]);
+    assert_eq!(a.regs, t.regs);
     // Wrong R1/R2 scope control: no survivor expected in
     // a small block when the given registers are wrong.
     let wrong = mm::a51_guess_r3_chunk(1988, lo, lo + 4096, 114);
@@ -223,7 +234,8 @@ fn a52_hinge_r4_full_and_r1_block() {
 #[test]
 fn a52_quadratic_system_underdetermined() {
     let q = mm::a52_quadratic_system(1999);
-    assert_eq!(q.equations, 227);
+    assert_eq!(q.equations, 228);
+    assert!(q.verified, "an equation disagrees with the keystream at the true state");
     assert_eq!(q.linear_vars, 64);
     assert_eq!(q.unknown_bits, 64);
     assert!(q.monomials > q.equations * 2);
