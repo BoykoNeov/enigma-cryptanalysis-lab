@@ -32,6 +32,9 @@
 //! stacked for bigram substitution (the M3 procedure used trigrams
 //! plus dummy letters). The short-signal code table is an in-lab
 //! format in the Wetterkurzschlüssel spirit, not the historical table.
+//! Sheets pair the Greek wheel with its thin reflector (Beta + B-thin,
+//! Gamma + C-thin), the pairs that reduce to M3 with the Greek wheel at
+//! A; no historical sheet's pairing is reproduced.
 //! The procedure mechanics -- indicator construction, message-key
 //! derivation, receiver recovery, M3-mode short signals -- are exact.
 
@@ -112,9 +115,18 @@ pub fn generate_key_sheet(seed: u64, net: usize) -> KeySheet {
     for _ in 0..16 {
         let mut ids: Vec<usize> = (0..8).collect();
         rng.shuffle(&mut ids);
+        // Greek wheel and thin reflector are paired (Beta + B-thin,
+        // Gamma + C-thin): only those pairs reduce to M3 reflector B / C
+        // with the Greek wheel at A, which the short-signal procedure
+        // depends on. Mixed pairs are physically possible and counted
+        // in the keyspace; the sheets do not issue them (modelling
+        // choice, D170). The second draw is kept so the rest of the
+        // seeded stream (rings, plugboards, Grundstellungen) is unchanged.
+        let greek_pick = rng.below(2);
+        let _former_reflector_draw = rng.below(2);
         inner.push(InnerSettings {
-            greek: 8 + rng.below(2),
-            reflector: 2 + rng.below(2),
+            greek: 8 + greek_pick,
+            reflector: 2 + greek_pick,
             rotors: [ids[0], ids[1], ids[2]],
             rings: [
                 rng.below(26) as u8,
@@ -451,7 +463,10 @@ pub fn send_short_signal(
     key[0] = 0; // Greek rotor to A: M3 mode
     let mut s = settings_at_key(sheet, day, key);
     if let Some((g, _, _)) = s.greek {
-        s.greek = Some((g, 0, 0)); // position A, ring A: exact M3 equivalence for Beta/B-thin
+        // Position A, ring A: with the paired thin reflector this is
+        // exactly M3 reflector B (Beta) or C (Gamma). The Greek ring is
+        // set to A here rather than taken from the sheet (modelled).
+        s.greek = Some((g, 0, 0));
     }
     let (cipher, _) = encipher(t, &s, &plain);
     (cipher, key, plain)
@@ -464,7 +479,10 @@ pub struct NavalKeyspace {
     pub greek_choice: u128,  // Beta/Gamma
     pub reflector_choice: u128, // thin B/C
     pub positions: u128,     // 26^4 window positions
-    pub rings_effective: u128, // 26^3
+    /// 26^2: the Greek ring is absorbed by the Greek window (the Greek
+    /// wheel never steps) and the left ring by the left window (nothing
+    /// reads the left notch), as for Enigma I (D167, D170).
+    pub rings_effective: u128,
     pub plugboard_10: u128,
     pub total_approx: u128,
     /// Bombe runs to cover one day's order+Greek-position space at
@@ -483,9 +501,9 @@ pub fn naval_keyspace() -> NavalKeyspace {
         greek_choice: 2,
         reflector_choice: 2,
         positions: 26u128.pow(4),
-        rings_effective: 26u128.pow(3),
+        rings_effective: 26u128.pow(2),
         plugboard_10: plug,
-        total_approx: 336 * 2 * 2 * 26u128.pow(4) * 26u128.pow(3) * plug,
+        total_approx: 336 * 2 * 2 * 26u128.pow(4) * 26u128.pow(2) * plug,
         bombe_runs_m4: 336 * 26,
         bombe_runs_short: 336,
         bombe_runs_m3: 60,

@@ -78,6 +78,64 @@ fn naval_keyspace_arithmetic() {
     assert_eq!(nk.bombe_runs_m4, 8736);
     assert_eq!(nk.bombe_runs_short, 336);
     assert_eq!(nk.bombe_runs_m3, 60);
+    // D170: 26^2 effective rings, matching machine::keyspace and the
+    // MODEL family table (Greek and left rings absorbed exactly).
+    assert_eq!(nk.rings_effective, 676);
+    assert_eq!(nk.rings_effective, keyspace().rings_effective);
+}
+
+/// D170: the Greek ring is absorbed by the Greek window and the left
+/// ring by the left window, exactly, on M4 (naval rotors included).
+#[test]
+fn m4_greek_and_left_rings_absorbed() {
+    let t = Tables::new();
+    let base = Settings {
+        rotors: [5, 6, 7],
+        greek: Some((8, 3, 11)),
+        reflector: 2,
+        rings: [4, 9, 13],
+        pos: [7, 22, 1],
+        plug: plug_from_pairs(&[(0, 5), (2, 9)]),
+    };
+    let text: Vec<u8> = (0..2000).map(|i| (i * 7 % 26) as u8).collect();
+    let c0 = encipher(&t, &base, &text).0;
+    for d in 1..26u8 {
+        let mut s = base.clone();
+        s.rings[0] = (base.rings[0] + d) % 26;
+        s.pos[0] = (base.pos[0] + d) % 26;
+        assert_eq!(encipher(&t, &s, &text).0, c0, "left shift {d}");
+        let mut g = base.clone();
+        g.greek = Some((8, (3 + d) % 26, (11 + d) % 26));
+        assert_eq!(encipher(&t, &g, &text).0, c0, "greek shift {d}");
+    }
+}
+
+/// D170: only Beta + B-thin and Gamma + C-thin reduce to M3 (B / C)
+/// with the Greek wheel at A; the sheets issue only those pairs, so
+/// every short signal really is M3-compatible.
+#[test]
+fn m4_pairs_m3_compatible_and_sheets_paired() {
+    let t = Tables::new();
+    let text = clean_text("WETTERVORHERSAGEBISKAYAXXNORDWESTSECHSXX");
+    let m3_twin = |greek: usize, refl: usize| -> Option<usize> {
+        (0..2usize).find(|&m3r| {
+            [([0u8, 0, 0], [0u8, 0, 0]), ([5, 17, 3], [2, 9, 21])].iter().all(|&(pos, rings)| {
+                let m4 = Settings { rotors: [0, 1, 2], greek: Some((greek, 0, 0)), reflector: refl, rings, pos, ..Default::default() };
+                let m3 = Settings { rotors: [0, 1, 2], reflector: m3r, rings, pos, ..Default::default() };
+                encipher(&t, &m4, &text).0 == encipher(&t, &m3, &text).0
+            })
+        })
+    };
+    assert_eq!(m3_twin(8, 2), Some(0));
+    assert_eq!(m3_twin(9, 3), Some(1));
+    assert_eq!(m3_twin(8, 3), None);
+    assert_eq!(m3_twin(9, 2), None);
+    for seed in [1940u64, 1942, 1943] {
+        for net in 0..4 {
+            let sheet = generate_key_sheet(seed, net);
+            assert!(sheet.inner.iter().all(|i| i.reflector == i.greek - 6), "seed {seed} net {net}");
+        }
+    }
 }
 
 #[test]

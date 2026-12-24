@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.8 (audit fixes D159,
+- `claude/nice-ramanujan-in5aym` carries v0.38.9, `main` v0.38.8 (audit fixes D159,
   D160, seed fix D161, Enigma K twin starts D162, module reviews
-  D163-D169). No pull request.
+  D163-D170). No pull request.
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
@@ -110,12 +110,21 @@ Read line by line: `bomba.rs`, `zygalski.rs` and the `zy_*` /
 - Female rate per type is 0.037-0.043 by rotor order (comment said
   0.036 as if general). Stale counts: holes 41,887, per-pair 647.
 
+## Module review: naval M4 (done, v0.38.9)
+
+Read line by line: `naval.rs` and the `naval_*` ops. See D170.
+
+- M4 effective rings 26^2 (was 26^3): total 6.258e25, matching the
+  MODEL family table. Tests for the Greek and left ring equivalences.
+- Key sheets now pair Beta + B-thin, Gamma + C-thin (Boyko's choice);
+  the demo day had been Beta + C-thin, which is not M3-compatible.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
   and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs`, `purple.rs`,
-  `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs` and `zygalski.rs`. Other modules were checked by the tests,
+  `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs` and `naval.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations
@@ -131,16 +140,15 @@ seed arithmetic for wrapping, check exact-start claims for twins, then a
 DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
 Suggested order, by how much the docs claim about each:
 
-1. Naval: `naval.rs` (M4 key sheets, Kenngruppen, short signals).
-2. Lorenz wheel-breaking: `turingery.rs`.
-3. Origins and the electronic era: `origins.rs` (Kryha, Hebern),
+1. Lorenz wheel-breaking: `turingery.rs`.
+2. Origins and the electronic era: `origins.rs` (Kryha, Hebern),
    `electronic.rs` (KL-51 / RACE), `massmarket.rs` (A5/1, E0).
-4. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
-5. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
+3. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
+4. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
    `poly1305.rs`, `gcm.rs`, `ccm.rs`, `aes_siv.rs`, `reduced.rs`.
    These have published test vectors in the tests, so the review is
    mostly the claims around them.
-6. Surfaces: the `lib.rs` op handlers for the modules above (only the
+5. Surfaces: the `lib.rs` op handlers for the modules above (only the
    handlers for already reviewed machines were read), `main.rs` CLI
    output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
 

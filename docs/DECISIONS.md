@@ -113,7 +113,8 @@ monthly Schlüssel M generator (inner settings every two days, outer
 daily), miniature Kenngruppenbuch with pointer plan, indicator
 construction (stacked groups + reciprocal bigram substitution,
 repeated at message end), receiver-side identification and
-decryption, short-signal weather composer (Greek at A, M3 mode),
+decryption, short-signal weather composer (Greek at A, M3 mode; Greek and thin
+reflector paired so that holds, D170),
 and a Bombe attack demo contrasting Greek-known vs Greek-unknown
 machine time. CLI: `enigma naval sheet|demo|attack`.
 
@@ -2604,3 +2605,47 @@ density 0.378-0.432 by order, sheets demo 11 females, survivors
 candidates); post-1940 control 4.2%; Bomba demo letter L, 1 stop =
 QSO, 100%; formula 8% / 66% / 92% at 140 / 400 / 600; simulation
 68%, 2.88 per day. Version 0.38.8.
+
+## D170 -- Review of the naval M4 procedure
+
+Line-by-line review of `naval.rs` and the `naval_*` ops (v0.38.9).
+The procedure mechanics are sound; the keyspace overcounted, and the
+key sheets issued Greek/reflector pairs the short-signal demo could
+not use.
+
+- Effective rings: `naval_keyspace` counted 26^3 and the anchor
+  asserted 17,576, so the naval CLI, UI and op gave a total of
+  1.627e27. On M4 the Greek ring is absorbed exactly by the Greek
+  window (the Greek wheel never steps) and the left ring by the left
+  window (nothing reads the left notch), so 26^2 = 676, as
+  `machine::keyspace` and the MODEL family table already had: total
+  6.258e25 (log10 25.80), now matching that table. Test
+  `m4_greek_and_left_rings_absorbed` (naval rotors VI-VIII included).
+- Greek/reflector pairing: only Beta + B-thin and Gamma + C-thin
+  reduce to M3 reflector B / C with the Greek wheel at A (measured;
+  the mixed pairs reduce to neither). The sheet generator drew the
+  Greek wheel and the thin reflector independently, so 301 of 640
+  sheet entries (seeds 1940-1949, four nets) were mixed -- including
+  the demo day (seed 1942, day 13: Beta + C-thin). The demo, the UI
+  and D22 called its short signal "M3 mode" that three-rotor Bombes
+  could run; in the model it was not. Boyko chose pairing in the
+  generator: sheets now issue only matched pairs (modelling choice,
+  stated in the module docs; mixed pairs stay in the keyspace as
+  physically possible). The former reflector draw is kept so every
+  other seeded value is unchanged. Demo day 13 is now Beta + B-thin;
+  Bombe 1 stop at the true position in M3 mode and 1 over all 26
+  Greek positions, truth present both ways on all 31 days of the
+  seed-1942 TRITON month. Test `m4_pairs_m3_compatible_and_sheets_paired`.
+- `send_short_signal` sets the Greek ring to A as well as the
+  position (the equivalence needs window = ring); stated in a
+  comment rather than taken from the sheet.
+
+Checked and found sound: two-day inner / daily outer indexing,
+Schlüsselkenngruppe uniqueness across the 26-day pointer cycle (row
+advanced for days 27-31), reciprocal fixed-point-free bigram tables,
+indicator encode/decode, message key derived at the Grundstellung
+(Greek window included) and never sent, receiver identification,
+4-letter grouping with the indicator repeated, weather format
+bounds (all fields fit base-26 letters; the op clamps every field),
+Bombe run count arithmetic (336 x 26 = 8,736 vs 336 vs 60). Version
+0.38.9.

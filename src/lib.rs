@@ -1110,10 +1110,10 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
                 nk.bombe_runs_short,
                 nk.bombe_runs_m3
             ),
-            "336 orders, 456,976 positions, 8,736 M4 Bombe runs",
+            "336 orders, 456,976 positions, 676 effective rings, 8,736 M4 Bombe runs",
             nk.orders == 336
                 && nk.positions == 456_976
-                && nk.rings_effective == 17_576
+                && nk.rings_effective == 676
                 && nk.bombe_runs_m4 == 8736
                 && nk.bombe_runs_short == 336
                 && nk.bombe_runs_m3 == 60,
