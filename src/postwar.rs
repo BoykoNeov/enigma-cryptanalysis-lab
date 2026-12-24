@@ -1274,7 +1274,7 @@ pub fn nema_attack_anneal(
     let mut best: Option<NemaAnnealResult> = None;
     let mut evals = 0u64;
     for r in 0..restarts.max(1) {
-        let res = nema_attack_anneal_restart(key, cipher, seed + r as u64 * 7919, iters);
+        let res = nema_attack_anneal_restart(key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         evals += res.evals;
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
@@ -1441,7 +1441,7 @@ pub fn kl7_attack_anneal(
     let mut best: Option<Kl7AnnealResult> = None;
     let mut evals = 0u64;
     for r in 0..restarts.max(1) {
-        let res = kl7_attack_anneal_restart(wiring, key, cipher, seed + r as u64 * 7919, iters);
+        let res = kl7_attack_anneal_restart(wiring, key, cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters);
         evals += res.evals;
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);

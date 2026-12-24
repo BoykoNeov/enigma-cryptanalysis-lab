@@ -2992,3 +2992,77 @@ convention, as for Typex, not what a physically reversed rotor does.
 The wiring is seeded either way. The other machines' annealing op
 handlers in `lib.rs` still add `seed + chunk * 7919` unwrapped. That
 belongs to the Surfaces review. Version 0.38.14.
+
+## D176 -- Review of the surfaces: protocol, CLI, browser page
+
+Review of the `lib.rs` text protocol (`enigma::call`, 217 op names
+including stage names), `main.rs` CLI dispatch, `ui.html` and
+`wasm.rs` (v0.38.15). Method: a temporary fuzzer driving every op
+through `enigma::call` in its own process (two rounds: every field
+of an op set to one bad value at once, which the D159 fuzzer did not
+try; then one field at a time over boundary values, Unicode and
+empty strings; 5,467 cases), first with overflow checks off as
+shipped, then with them on. Every documented `enigma CMD ACTION`
+pair was run (135). Every tab of the page was opened and every
+visible, enabled button pressed in Chromium (245 buttons, 21 tabs,
+0 page or console errors); the escaping change below was then checked
+on the rebuilt page.
+
+Checked and correct: with overflow checks off, no op panics on any
+case. Every numeric field that sizes work is clamped, so every case
+finishes. The slowest were `g_trials`/`k_trials` at defaults (about
+14 s) and `validate`. Every op the page calls exists, including names
+built at run time (`cipher+"_attack"`). The fields the page sends are
+the fields the op reads; the one exception is `cond` on `race_hill`
+refine, which the op recomputes. A pasted line break cannot split a
+field, and the `#race=` hash is restricted to `[A-Za-z0-9-]` before
+use. `wasm.rs` grows both buffers on demand and reserves before every
+write.
+
+Found:
+
+- With overflow checks on, 9 cases panicked. The annealing handlers
+  for CCM, KL-7, NEMA, SIGABA, Typex, Kryha and Fialka labelled
+  restarts `chunk + 1` (or `r + 1`), which overflows at
+  `chunk = u64::MAX`; the labels now saturate. `poly_multi` chunk 26
+  rebuilds the pool rows from counts the page passes back, and
+  `count + 1` overflowed; a count is now clamped to the pool size
+  (262,144). In the shipped build, which has overflow checks off,
+  these wrapped silently (a label "restart 0"), so no output a user
+  could reach with the page's own values changes.
+- The seed arithmetic that D175 left for this review now wraps: the
+  annealing op handlers (`seed + chunk * 7919`, `seed + 9` for wrong
+  keys, in `lib.rs` and `main.rs`) and the restart seeds inside
+  `fialka.rs` (`attack_anneal`, `attack_trials_series`),
+  `postwar.rs` (NEMA, KL-7) and `sigaba.rs`. Values are identical
+  wherever they did not overflow, so no figure changes.
+- The CLI ran the demo for any unknown action, so `enigma ccm atack`
+  printed the CCM demo without a word. Commands with sub-actions now
+  check them against a table (`ACTIONS` in `main.rs`). An unknown
+  action prints the valid ones and exits with status 2. The table
+  includes the documented aliases (`race bots` and `bomba run` run
+  the demo; `zygalski solve` is its own path). A unit test checks
+  every `enigma CMD a|b|c` line of the usage text against the table.
+  Commands that take free arguments (`enc`, `freq`, `trace`,
+  `scenario`, `puzzle`, ...) are not checked.
+- The twelve modern-cipher tabs (A5/1, A5/2, E0, ChaCha, Salsa,
+  reduced rounds, Poly1305, XSalsa, XChaCha, AES-SIV, GCM-SIV, GCM)
+  echo the typed plaintext verbatim and put it into `innerHTML`
+  unescaped. Only the user can type into those fields (no URL or
+  challenge code feeds them), so this was self-injection, not a
+  cross-user hole. Still, a plaintext such as `a<b` or `&amp;`
+  displayed wrongly. The page now escapes it (`esc`). Other
+  `plain_text` fields come from machines that reduce text to A-Z.
+  Core-generated text contains no `<` that parses as a tag (checked
+  over every op's default output).
+
+New `tests/protocol.rs`: the seven annealing handlers with
+`u64::MAX` seed and chunk, the clamped pool counts, and the
+unknown-op answer. The whole suite and `validate --hill` also pass
+with `CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true`.
+
+Not changed: the CLI's `parse_args` takes a value starting with `--`
+as the next flag, so a text argument cannot begin with `--`. Values
+are trimmed by `parse_input`, so leading and trailing spaces of a
+typed plaintext are dropped. Both are documented behaviour of a
+simple key=value protocol. Version 0.38.15.

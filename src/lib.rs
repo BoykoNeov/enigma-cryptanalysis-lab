@@ -8908,7 +8908,7 @@ pub fn call(input: &str) -> String {
                  tx::attack_stepping(&d.wiring, &d.key, &d.cipher))
             } else {
                 let r: usize = chunk.parse().unwrap_or(0);
-                (format!("annealing restart {}", r + 1),
+                (format!("annealing restart {}", r.saturating_add(1)),
                  tx::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters))
             };
             out_fields(vec![
@@ -9102,10 +9102,10 @@ pub fn call(input: &str) -> String {
             let d = sg::demo(seed, len);
             let atk = sg::attack_anneal_restart(
                 &d.wiring, &d.key, d.start, &d.cipher, unknown_control,
-                seed + chunk as u64 * 7919, iters,
+                seed.wrapping_add((chunk as u64).wrapping_mul(7919)), iters,
             );
             out_fields(vec![
-                ("chunk_label".into(), format!("annealing restart {}", chunk + 1)),
+                ("chunk_label".into(), format!("annealing restart {}", chunk.saturating_add(1))),
                 ("found_cipher".into(), letters(&atk.cipher_pos)),
                 ("found_control".into(), letters(&atk.control_pos)),
                 ("true_cipher".into(), letters(&d.start.cipher_pos)),
@@ -9242,7 +9242,7 @@ pub fn call(input: &str) -> String {
                 &d.wiring, &d.key, &d.cipher, seed.wrapping_add((chunk as u64).wrapping_mul(7919)), iters,
             );
             out_fields(vec![
-                ("chunk_label".into(), format!("annealing restart {}", chunk + 1)),
+                ("chunk_label".into(), format!("annealing restart {}", chunk.saturating_add(1))),
                 ("found_start".into(), letters(&atk.start)),
                 ("true_start".into(), letters(&d.key.start)),
                 ("exact".into(), (atk.start == d.key.start).to_string()),
@@ -9426,10 +9426,10 @@ pub fn call(input: &str) -> String {
             let iters: usize = get("iters").parse().unwrap_or(4_000).clamp(100, 100_000);
             let d = pw::nema_demo(seed, len, variant);
             let atk = pw::nema_attack_anneal_restart(
-                &d.key, &d.cipher, seed + chunk as u64 * 7919, iters,
+                &d.key, &d.cipher, seed.wrapping_add((chunk as u64).wrapping_mul(7919)), iters,
             );
             out_fields(vec![
-                ("chunk_label".into(), format!("annealing restart {}", chunk + 1)),
+                ("chunk_label".into(), format!("annealing restart {}", chunk.saturating_add(1))),
                 ("found_windows".into(), pw::nema_windows(&atk.pos)),
                 ("true_windows".into(), pw::nema_windows(&d.key.pos)),
                 ("exact".into(), (atk.pos == d.key.pos).to_string()),
@@ -9560,10 +9560,10 @@ pub fn call(input: &str) -> String {
             let iters: usize = get("iters").parse().unwrap_or(4_000).clamp(100, 100_000);
             let d = pw::kl7_demo(seed, len);
             let atk = pw::kl7_attack_anneal_restart(
-                &d.wiring, &d.key, &d.cipher, seed + chunk as u64 * 7919, iters,
+                &d.wiring, &d.key, &d.cipher, seed.wrapping_add((chunk as u64).wrapping_mul(7919)), iters,
             );
             out_fields(vec![
-                ("chunk_label".into(), format!("annealing restart {}", chunk + 1)),
+                ("chunk_label".into(), format!("annealing restart {}", chunk.saturating_add(1))),
                 ("found_windows".into(), pw::kl7_windows(&atk.start)),
                 ("true_windows".into(), pw::kl7_windows(&d.key.start)),
                 ("exact".into(), (atk.start == d.key.start).to_string()),
@@ -9660,7 +9660,7 @@ pub fn call(input: &str) -> String {
             let len: usize = get("len").parse().unwrap_or(600).clamp(40, 4000);
             let d = og::kryha_demo(seed, len);
             let res = og::kryha_attack_start(&d.key, &d.cipher);
-            let wrong_key = og::kryha_generate_key(seed + 9);
+            let wrong_key = og::kryha_generate_key(seed.wrapping_add(9));
             let wrong = og::kryha_attack_start(&wrong_key, &d.cipher);
             out_fields(vec![
                 ("crib".into(), format!("start seg {} offset {}", d.key.seg, d.key.offset)),
@@ -9682,10 +9682,10 @@ pub fn call(input: &str) -> String {
             let iters: usize = get("iters").parse().unwrap_or(30_000).clamp(100, 200_000);
             let d = og::kryha_demo(seed, len);
             let atk = og::kryha_attack_anneal_restart(
-                &d.key, &d.cipher, seed + chunk as u64 * 7919, iters,
+                &d.key, &d.cipher, seed.wrapping_add((chunk as u64).wrapping_mul(7919)), iters,
             );
             out_fields(vec![
-                ("chunk_label".into(), format!("alphabet annealing restart {}", chunk + 1)),
+                ("chunk_label".into(), format!("alphabet annealing restart {}", chunk.saturating_add(1))),
                 ("found_windows".into(), og::kryha_alpha_string(&atk.cipher_alpha)),
                 ("true_windows".into(), og::kryha_alpha_string(&d.key.cipher_alpha)),
                 ("exact".into(), (atk.plain == d.plain).to_string()),
@@ -9808,7 +9808,7 @@ pub fn call(input: &str) -> String {
             let d = og::hebern_demo(seed, len);
             if chunk >= 100 {
                 let atk = og::hebern_attack_anneal_restart(
-                    &d.wiring, &d.key, &d.cipher, seed + (chunk - 100) as u64 * 7919, iters,
+                    &d.wiring, &d.key, &d.cipher, seed.wrapping_add(((chunk - 100) as u64).wrapping_mul(7919)), iters,
                 );
                 out_fields(vec![
                     ("chunk_label".into(), format!("all-starts annealing restart {}", chunk - 99)),
@@ -9927,7 +9927,7 @@ pub fn call(input: &str) -> String {
             let d = og::kryha_adj_demo(seed, len);
             if chunk >= 100 {
                 let atk = og::kryha_adj_attack_anneal_restart(
-                    &d.key, &d.cipher, seed + (chunk - 100) as u64 * 7919, iters,
+                    &d.key, &d.cipher, seed.wrapping_add(((chunk - 100) as u64).wrapping_mul(7919)), iters,
                 );
                 out_fields(vec![
                     ("chunk_label".into(), format!("alphabet annealing restart {}", chunk - 99)),
@@ -9943,7 +9943,7 @@ pub fn call(input: &str) -> String {
                 ])
             } else {
                 let res = og::kryha_adj_attack_start(&d.key, &d.cipher);
-                let wrong_key = og::kryha_adj_generate_key(seed + 9);
+                let wrong_key = og::kryha_adj_generate_key(seed.wrapping_add(9));
                 let wrong = og::kryha_adj_attack_start(&wrong_key, &d.cipher);
                 out_fields(vec![
                     ("chunk_label".into(), "exhaustive message start".into()),
@@ -10071,7 +10071,7 @@ pub fn call(input: &str) -> String {
             let d = og::diplomat_demo(seed, len);
             if chunk >= 100 {
                 let atk = og::diplomat_attack_anneal_restart(
-                    &d.key, &d.cipher, seed + (chunk - 100) as u64 * 7919, iters,
+                    &d.key, &d.cipher, seed.wrapping_add(((chunk - 100) as u64).wrapping_mul(7919)), iters,
                 );
                 out_fields(vec![
                     ("chunk_label".into(), format!("alphabet annealing restart {}", chunk - 99)),
@@ -10103,7 +10103,7 @@ pub fn call(input: &str) -> String {
                     // Wrong-key control on the same chunk
                     // slice + known-plaintext hit recovery.
                     let wrong = og::diplomat_attack_start_chunk(
-                        &og::diplomat_generate_key(seed + 9),
+                        &og::diplomat_generate_key(seed.wrapping_add(9)),
                         &d.cipher,
                         Some(0),
                     );
@@ -10231,7 +10231,7 @@ pub fn call(input: &str) -> String {
             if chunk >= 200 {
                 let depth = og::liliput_depth_messages(&key);
                 let atk = og::liliput_depth_attack_restart(
-                    &key, &depth, seed + (chunk - 200) as u64 * 7919, iters,
+                    &key, &depth, seed.wrapping_add(((chunk - 200) as u64).wrapping_mul(7919)), iters,
                 );
                 let plain_all: Vec<u8> = depth.plains.concat();
                 let cipher_all: Vec<u8> = depth.ciphers.concat();
@@ -10255,7 +10255,7 @@ pub fn call(input: &str) -> String {
             } else if chunk >= 100 {
                 let d = og::liliput_demo(seed, len, historical);
                 let atk = og::liliput_attack_anneal_restart(
-                    &d.key, &d.cipher, seed + (chunk - 100) as u64 * 7919, iters,
+                    &d.key, &d.cipher, seed.wrapping_add(((chunk - 100) as u64).wrapping_mul(7919)), iters,
                 );
                 let (cp, cc, rot) =
                     og::liliput_component_match(&atk.plain_alpha, &atk.cipher_alpha, &d.key);
@@ -10278,7 +10278,7 @@ pub fn call(input: &str) -> String {
             } else {
                 let d = og::liliput_demo(seed, len, historical);
                 let res = og::liliput_attack_start(&d.key, &d.cipher);
-                let wrong = og::liliput_attack_start(&og::liliput_generate_key(seed + 9), &d.cipher);
+                let wrong = og::liliput_attack_start(&og::liliput_generate_key(seed.wrapping_add(9)), &d.cipher);
                 out_fields(vec![
                     ("kind".into(), "start".into()),
                     ("chunk_label".into(), "exhaustive message start".into()),
@@ -10360,7 +10360,7 @@ pub fn call(input: &str) -> String {
             let d = og::hebern1_demo(seed, len);
             if chunk >= 100 {
                 let atk = og::hebern1_attack_anneal_restart(
-                    &d.cipher, seed + (chunk - 100) as u64 * 7919, iters,
+                    &d.cipher, seed.wrapping_add(((chunk - 100) as u64).wrapping_mul(7919)), iters,
                 );
                 out_fields(vec![
                     ("chunk_label".into(), format!("wiring annealing restart {}", chunk - 99)),
@@ -10376,7 +10376,7 @@ pub fn call(input: &str) -> String {
                 ])
             } else {
                 let res = og::hebern1_attack_start(&d.key, &d.cipher);
-                let wrong_key = og::hebern1_generate_key(seed + 9);
+                let wrong_key = og::hebern1_generate_key(seed.wrapping_add(9));
                 let wrong = og::hebern1_attack_start(&wrong_key, &d.cipher);
                 let (contacts, pairs) = og::hebern1_known_plaintext(&d.key, &d.plain, &d.cipher);
                 out_fields(vec![
@@ -10502,13 +10502,13 @@ pub fn call(input: &str) -> String {
                 let r: usize = rest.parse().unwrap_or(0);
                 (
                     format!("annealing restart {} (card unknown too)", r + 1),
-                    fk::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, true, seed + r as u64 * 7919, iters),
+                    fk::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, true, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters),
                 )
             } else {
                 let r: usize = chunk.parse().unwrap_or(0);
                 (
-                    format!("annealing restart {} (card known)", r + 1),
-                    fk::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, false, seed + r as u64 * 7919, iters),
+                    format!("annealing restart {} (card known)", r.saturating_add(1)),
+                    fk::attack_anneal_restart(&d.wiring, &d.key, &d.cipher, false, seed.wrapping_add((r as u64).wrapping_mul(7919)), iters),
                 )
             };
             out_fields(vec![
@@ -11835,7 +11835,7 @@ pub fn call(input: &str) -> String {
                 let mut counts = [0usize; 4];
                 for (j, v) in get("pool_counts").split(',').enumerate() {
                     if j < 4 {
-                        counts[j] = v.parse().unwrap_or(0);
+                        counts[j] = v.parse::<usize>().unwrap_or(0).min(pp::TRUNC_POOL_SIZE);
                     }
                 }
                 let mut lines = vec!["chunk_label=pool rows + extrapolation".to_string()];

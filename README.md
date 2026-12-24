@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.14
+# Enigma + Cryptanalysis Lab v0.38.15
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -487,6 +487,10 @@ enigma k demo|encipher|attack|stats|contrast
 settings flags: --rotors I,II,III --refl B|C|B-thin|C-thin --rings AAA
                 --pos AAA --plug AB,CD,EF --greek Beta,A,A
 ```
+
+A command with actions (`demo|attack|stats`, ...) rejects an unknown
+action: it prints the valid ones and exits with status 2 (before
+v0.38.15 it ran the demo).
 
 ## Build
 

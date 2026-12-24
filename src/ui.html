@@ -1683,6 +1683,9 @@ async function core(fields){
   return parseOut(await r.text());
 }
 const $=id=>document.getElementById(id);
+// Modern-cipher tabs echo the typed plaintext verbatim: escape it before
+// it goes into innerHTML (v0.38.15).
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const ROTOR_NAMES=["I","II","III","IV","V","VI","VII","VIII"];
 let state={rotors:["I","II","III"],rings:"AAA",pos:"AAA",plugPairs:[]};
 let typedIn="",typedOut="";
@@ -5571,7 +5574,7 @@ $("a51EncBtn").onclick=async()=>{
     "<div class='lzwheel'><h4>"+reg.name+" &middot; "+reg.n+" bits &middot; clock bit "+reg.clock+"</h4><div>"+
     mmRegCells(warm[i],reg.n,reg.taps,reg.clock)+"</div></div>").join("")+"</div>";
   $("a51Streams").innerHTML="<div class='gscroll'><table>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>A&rarr;B burst (114 bits)</td><td class='mono small'>"+r.atob+"</td></tr>"+
     "<tr><td>B&rarr;A burst (114 bits)</td><td class='mono small'>"+r.btoa+"</td></tr>"+
@@ -5640,7 +5643,7 @@ $("e0EncBtn").onclick=async()=>{
     "<div class='lzwheel'><h4>"+reg.name+" &middot; "+reg.n+" bits</h4><div>"+
     mmRegCells(loaded[i],reg.n,reg.taps,-1)+"</div></div>").join("")+"</div>";
   $("e0Streams").innerHTML="<div class='gscroll'><table>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Keystream (hex)</td><td class='mono small'>"+r.keystream_hex+"</td></tr>"+
     "<tr><td>Parallel-load octets Z</td><td class='mono small'>"+r.z_octets+"</td></tr></table></div>";
@@ -5733,7 +5736,7 @@ $("a52EncBtn").onclick=async()=>{
     "<div class='lzwheel'><h4>"+reg.name+" &middot; "+reg.n+" bits</h4><div>"+
     mmRegCells(warm[i],reg.n,reg.taps,reg.clock)+"</div></div>").join("")+"</div>";
   $("a52Streams").innerHTML="<div class='gscroll'><table>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>A&rarr;B burst (114 bits)</td><td class='mono small'>"+r.atob+"</td></tr>"+
     "<tr><td>B&rarr;A burst (114 bits)</td><td class='mono small'>"+r.btoa+"</td></tr>"+
@@ -5889,7 +5892,7 @@ $("chachaEncBtn").onclick=async()=>{
     "<p class='small muted'>Initial state only (constants | key | counter | nonce) &mdash; the round-by-round trace is in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>"+
     "<div class='gscroll'><table>"+stateRows+"</table></div>";
   $("chachaStreams").innerHTML="<div class='gscroll'><table>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Keystream (hex)</td><td class='mono small'>"+r.keystream_hex+"</td></tr></table></div>";
   $("chachaStatus").textContent="Enciphered in the core at "+r.rounds+" rounds; RFC vectors above are exact in the validation anchors.";
@@ -6010,7 +6013,7 @@ $("salsaEncBtn").onclick=async()=>{
     "<p class='small muted'>Initial state only (constants on diagonal | key | nonce | counter) &mdash; the round-by-round trace is in <a href='https://github.com/BoykoNeov/Cryptographer'>Cryptographer</a>, deliberately not duplicated here.</p>"+
     "<div class='gscroll'><table>"+stateRows+"</table></div>";
   $("salsaStreams").innerHTML="<div class='gscroll'><table>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Keystream (hex)</td><td class='mono small'>"+r.keystream_hex+"</td></tr></table></div>";
   $("salsaStatus").textContent="Enciphered in the core at "+r.rounds+" rounds; eSTREAM vectors above are exact in the validation anchors.";
@@ -6142,7 +6145,7 @@ function reducedMarginTable(rows){
 $("reducedEncBtn").onclick=async()=>{
   const r=await core({op:"reduced_enc",seed:+$("reducedSeed").value||2008,rounds:+$("reducedRounds").value||12,text:$("reducedText").value});
   $("reducedInfo").innerHTML="<div class='gscroll'><table>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>ChaCha"+r.rounds+" ciphertext</td><td class='mono small'>"+r.chacha_cipher+"</td></tr>"+
     "<tr><td>Salsa20/"+r.rounds+" ciphertext</td><td class='mono small'>"+r.salsa_cipher+"</td></tr>"+
     "<tr><td>XChaCha"+r.rounds+"-Poly1305 ciphertext</td><td class='mono small'>"+r.xchacha_cipher+"</td></tr>"+
@@ -6307,7 +6310,7 @@ $("polyEncBtn").onclick=async()=>{
     "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
     "<tr><td>One-time key (ChaCha counter 0)</td><td class='mono small'>"+r.one_time_key+"</td></tr>"+
     "<tr><td>r (clamped) / s</td><td class='mono small'>"+r.r+" / "+r.s+"</td></tr>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (hex)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Tag</td><td class='mono small'><b>"+r.tag+"</b> (MAC input "+r.mac_input_len+" bytes)</td></tr>"+
     "<tr><td>Opened exact</td><td><b>"+r.opened_ok+"</b></td></tr>"+
@@ -6562,7 +6565,7 @@ $("xsalsaEncBtn").onclick=async()=>{
     "<tr><td>Nonce (192-bit)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
     "<tr><td>HSalsa20 subkey</td><td class='mono small'>"+r.subkey+"</td></tr>"+
     "<tr><td>Poly1305 one-time key (keystream 0..32)</td><td class='mono small'>"+r.poly_key+"<br>r "+r.r+" / s "+r.s+"</td></tr>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (from keystream offset 32)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Tag (over ciphertext only)</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
     "<tr><td>Boxed (tag||ciphertext)</td><td class='mono small'>"+r.boxed_hex+"</td></tr>"+
@@ -6686,7 +6689,7 @@ $("xchachaEncBtn").onclick=async()=>{
     "<tr><td>Derived IETF nonce</td><td class='mono small'>"+r.derived_nonce+" (00000000||nonce[16..24])</td></tr>"+
     "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
     "<tr><td>Poly1305 one-time key (counter-0 block)</td><td class='mono small'>"+r.poly_key+"<br>r "+r.r+" / s "+r.s+"</td></tr>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (from counter 1)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Tag (over AAD||pad||ct||pad||lengths)</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
     "<tr><td>Sealed (ciphertext||tag)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
@@ -6840,7 +6843,7 @@ $("sivEncBtn").onclick=async()=>{
     "<tr><td>Key (K1 S2V || K2 CTR)</td><td class='mono small'>"+r.key+"</td></tr>"+
     "<tr><td>Nonce (128-bit AD component)</td><td class='mono small'>"+r.nonce+"</td></tr>"+
     "<tr><td>AAD</td><td class='mono small'>"+r.aad+"</td></tr>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Synthetic IV (S2V over AAD, nonce, plaintext)</td><td class='mono small'><b>"+r.iv+"</b></td></tr>"+
     "<tr><td>Ciphertext (CTR from IV, bits 63/31 cleared)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Sealed (V||C)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
@@ -6861,7 +6864,7 @@ $("gcmsivEncBtn").onclick=async()=>{
     "<tr><td>Record auth key (per-nonce)</td><td class='mono small'>"+r.auth_key+"</td></tr>"+
     "<tr><td>Record enc key (per-nonce)</td><td class='mono small'>"+r.enc_key+"</td></tr>"+
     "<tr><td>POLYVAL result (AAD || plaintext || lengths)</td><td class='mono small'>"+r.polyval_result+"</td></tr>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (CTR from tag)</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Tag (AES over POLYVAL xor nonce)</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
     "<tr><td>Sealed (ciphertext||tag)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+
@@ -6983,7 +6986,7 @@ $("gcmEncBtn").onclick=async()=>{
     "<tr><td>H = E_K(0) (the GHASH key reuse recovers)</td><td class='mono small'><b>"+r.h+"</b></td></tr>"+
     "<tr><td>J0 / mask E_K(J0)</td><td class='mono small'>"+r.j0+" / "+r.mask+"</td></tr>"+
     "<tr><td>GHASH result</td><td class='mono small'>"+r.ghash_result+"</td></tr>"+
-    "<tr><td>Plaintext</td><td class='mono small'>"+r.plain_text+"</td></tr>"+
+    "<tr><td>Plaintext</td><td class='mono small'>"+esc(r.plain_text)+"</td></tr>"+
     "<tr><td>Ciphertext (CTR from inc32(J0))</td><td class='mono small'>"+r.cipher_hex+"</td></tr>"+
     "<tr><td>Tag (MSB_"+r.tag_bits+" of GHASH xor E_K(J0); full "+r.tag_full+")</td><td class='mono small'><b>"+r.tag+"</b></td></tr>"+
     "<tr><td>Sealed (ciphertext||tag)</td><td class='mono small'>"+r.sealed_hex+"</td></tr>"+

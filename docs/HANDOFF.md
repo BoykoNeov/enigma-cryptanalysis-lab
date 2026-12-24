@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.14 (audit
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.15 (audit
   fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
-  reviews D163-D175). No pull request. Standing instruction: always
+  reviews D163-D175, surfaces review D176). No pull request. Standing instruction: always
   push finished work to `main` (CLAUDE.md).
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
@@ -145,6 +145,22 @@ their ops. See D172.
   offset/kicks, LC profiles, A5/1 wrong-key 49.1%, curve 0/10).
 - Seven annealing drivers now wrap their seed arithmetic.
 
+## Surfaces review: protocol, CLI, browser page (done, v0.38.15)
+
+`enigma::call` (every op), `main.rs` dispatch, `ui.html`, `wasm.rs`.
+See D176. Method: per-process fuzzing of every op (5,467 cases, all
+fields bad at once and one at a time), with overflow checks off and on;
+every documented CLI action; every tab and button pressed in Chromium.
+
+- No panic as shipped. With overflow checks on, 9: restart labels
+  `chunk + 1` and `poly_multi` pool counts passed back from the page.
+  Fixed; the annealing seed arithmetic left by D175 (and inside
+  Fialka, NEMA, KL-7, SIGABA) now wraps. New `tests/protocol.rs`.
+- The CLI ran the demo for a misspelt action; it now names the valid
+  actions and exits 2 (`ACTIONS` table, checked against the usage text).
+- The modern-cipher tabs put the typed plaintext into `innerHTML`
+  unescaped (self-injection only; `a<b` displayed wrongly). Escaped.
+
 ## Module review: CCM Combined Cipher Machine (done, v0.38.14)
 
 Read line by line: `ccm.rs`, its anchors, the `ccm_*` ops, CLI
@@ -195,11 +211,12 @@ the race tab's JavaScript. See D173.
   `origins.rs`, `electronic.rs`, `massmarket.rs`, `race.rs`, `chacha.rs`, `salsa.rs`,
   `poly1305.rs` (field arithmetic and root finder) and `ccm.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
-- The fuzzer (every op, one field at a time, edge-case values, overflow
-  checks on) was temporary and is not in the repo. It did not try combinations
-  of bad fields. On the final code it left `g_trials`, `k_trials`, `validate`,
-  `t52_attack` and `reduced_stats` unfinished because they are slow;
-  `t52_attack` had passed earlier and `reduced_stats` was spot-checked.
+- The fuzzers of D159 and D176 were temporary and are not in the repo.
+  D176's ran each case in its own process through `enigma::call`, every
+  field of an op bad at once and one field at a time, with overflow
+  checks off and on. Combinations of different bad values per field
+  were not tried. `validate` was left out of the overflow-checked round
+  (it is covered by `validate --hill` on an overflow-checked build).
 
 ## Review queue (not yet read line by line)
 
@@ -209,12 +226,7 @@ seed arithmetic for wrapping, check exact-start claims for twins, then a
 DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
 Suggested order, by how much the docs claim about each:
 
-1. Surfaces: the `lib.rs` op handlers for the modules above (only the
-   handlers for already reviewed machines were read), `main.rs` CLI
-   output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
-   Known item: several annealing op handlers still compute
-   `seed + chunk * 7919` without wrapping (D175).
-2. Optional: `gcm.rs`/`aes_siv.rs` internals (GF(2^128) root finder,
+1. Optional: `gcm.rs`/`aes_siv.rs` internals (GF(2^128) root finder,
    AES, CMAC, POLYVAL). Their claims were re-measured in D174, and they
    are vector-checked, not read line by line.
 
@@ -232,6 +244,9 @@ rotation-independent but changes Lorenz anchors.
       CARGO_TARGET_DIR=/tmp/enigma-fast cargo test --release
 
   (`panic=unwind` is needed when building a single test target.)
+  Add `CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true` (and another target
+  directory) to catch integer overflow, which the shipped build wraps
+  silently; `tests/protocol.rs` only bites that way.
 
 - After changing `src/` or `src/ui.html`, run `./build-wasm.sh` (needs the
   `wasm32-unknown-unknown` target). It rewrites the committed `index.html`.

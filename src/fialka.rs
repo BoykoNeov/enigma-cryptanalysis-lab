@@ -1597,7 +1597,7 @@ pub fn attack_anneal(
             key,
             cipher,
             unknown_card,
-            seed + r as u64 * 7919,
+            seed.wrapping_add((r as u64).wrapping_mul(7919)),
             iters,
         );
         evals += res.evals;
@@ -1710,7 +1710,7 @@ pub fn attack_trials_series(
             let mut exact = 0;
             let mut match_sum = 0.0;
             for tr in 0..trials {
-                let s = seed + (tr as u64) * 104729 + len as u64;
+                let s = seed.wrapping_add((tr as u64).wrapping_mul(104729)).wrapping_add(len as u64);
                 let d = demo_series(s, len, true, series);
                 let atk = attack_anneal(&d.wiring, &d.key, &d.cipher, false, s, restarts, iters);
                 if atk.pos == d.key.pos {

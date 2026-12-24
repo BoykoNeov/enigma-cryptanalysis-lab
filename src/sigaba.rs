@@ -947,7 +947,7 @@ pub fn attack_anneal(
             known_state,
             cipher,
             unknown_control,
-            seed + r as u64 * 7919,
+            seed.wrapping_add((r as u64).wrapping_mul(7919)),
             iters,
         );
         evals += res.evals;
