@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.11
+# Enigma + Cryptanalysis Lab v0.38.12
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib

@@ -791,8 +791,9 @@ fn main() {
                 let t0 = Instant::now();
                 if ch.diff <= 2 {
                     let results = if ch.diff == 1 {
-                        let (plug, quad, plain) = plugboard_climb(&t, &ch.cipher, &ch.settings);
-                        let mut s2 = ch.settings.clone();
+                        let given = race::givens_settings(&ch);
+                        let (plug, quad, plain) = plugboard_climb(&t, &ch.cipher, &given);
+                        let mut s2 = given;
                         s2.plug = plug;
                         vec![(s2, plain, quad)]
                     } else {
@@ -817,7 +818,7 @@ fn main() {
                         let (pos, ded) = race::decode_known_stop(&race::encode_known_stop(st)).unwrap();
                         (pos, ded)
                     }).collect();
-                    race::bombe_finish_known(&t, &ch.cipher, &ch.settings, &enc)
+                    race::bombe_finish_known(&t, &ch.cipher, &race::givens_settings(&ch), &enc)
                         .map(|f| (f, format!("{n} stops / 17,576 positions")))
                 } else {
                     let r = bombe_full_search(&t, &ch.cipher, &ch.crib, 0, 0, &all_orders());
@@ -831,14 +832,7 @@ fn main() {
                     None => rows.push(("Bombe bot".into(), 0.0, t0.elapsed().as_secs_f64(), "no stops".into())),
                 }
                 let t0 = Instant::now();
-                let mut known = Settings::default();
-                if ch.diff <= 2 {
-                    known.rotors = ch.settings.rotors;
-                    known.rings = ch.settings.rings;
-                }
-                if ch.diff == 1 {
-                    known.pos = ch.settings.pos;
-                }
+                let known = race::givens_settings(&ch);
                 let mut best: Option<race::AnnealResult> = None;
                 let mut evals = 0usize;
                 for restart in 0..8 {

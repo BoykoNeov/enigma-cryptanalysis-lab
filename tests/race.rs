@@ -120,3 +120,104 @@ fn race_call_protocol() {
     let pts = call("op=race_points\nmatch_pct=100\nsecs=60\nhints=1");
     assert!(pts.contains("points=780"), "{pts}");
 }
+
+#[test]
+fn bots_start_from_givens_only() {
+    let t = Tables::new();
+    for diff in 1..=3u32 {
+        let ch = generate(&t, 7, diff);
+        let g = givens_settings(&ch);
+        assert_eq!(g.plug, identity_plug(), "plugboard never given");
+        assert_eq!(g.pos == ch.settings.pos, diff == 1 || ch.settings.pos == [0, 0, 0]);
+        if diff == 3 {
+            assert_eq!(g.rotors, Settings::default().rotors);
+            assert_eq!(g.rings, [0, 0, 0]);
+        } else {
+            assert_eq!((g.rotors, g.rings), (ch.settings.rotors, ch.settings.rings));
+        }
+    }
+    // Difficulty-1 hill-climb bot from an empty plugboard still recovers
+    // the message (v0.38.0-0.38.11 started the climb at the true plugboard).
+    let out = call("op=race_hill\nseed=7\ndiff=1\nstage=plug");
+    assert!(out.contains("match_pct=100.0"), "{out}");
+}
+
+#[test]
+fn race_hints_reveal_unknowns_only() {
+    let t = Tables::new();
+    for seed in [7u64, 42] {
+        for (diff, extra, pairs) in [(1u32, 0usize, 5usize), (2, 1, 8), (3, 3, 10)] {
+            let ch = generate(&t, seed, diff);
+            let hs = hints(&ch);
+            assert_eq!(hs.len(), extra + pairs, "diff {diff}");
+            let rotors = format!("Rotor order is");
+            let start = format!("Start position is");
+            assert_eq!(hs.iter().any(|h| h.starts_with(&rotors)), diff == 3);
+            assert_eq!(hs.iter().any(|h| h.starts_with(&start)), diff >= 2);
+            assert!(hs.iter().all(|h| !h.contains(&letters(&ch.crib))));
+        }
+    }
+    let ok = call("op=race_hint\nseed=7\ndiff=1\nlevel=5");
+    assert!(ok.contains("exhausted=0") && ok.contains("max=5"), "{ok}");
+    let done = call("op=race_hint\nseed=7\ndiff=1\nlevel=6");
+    assert!(done.contains("exhausted=1"), "{done}");
+    let zero = call("op=race_hint\nseed=7\ndiff=1\nlevel=0");
+    assert!(zero.contains("exhausted=1"), "{zero}");
+}
+
+#[test]
+fn scoring_clamps_inputs() {
+    assert_eq!(score_points(100.0, -50.0, 0), 1000);
+    assert_eq!(score_points(150.0, 0.0, 0), 1000);
+    assert_eq!(score_points(f64::NAN, 0.0, 0), 0);
+    assert_eq!(score_points(100.0, f64::NAN, 0), 1000);
+    assert_eq!(score_points(100.0, f64::INFINITY, 0), 0);
+    // race_score: points and result code use the same clamped time.
+    let ch = generate(&Tables::new(), 7, 1);
+    let f = settings_to_fields(&ch.settings);
+    let q: String = f.iter().map(|(k, v)| format!("\n{k}={v}")).collect();
+    let out = call(&format!("op=race_score\nseed=7\ndiff=1\nsecs=-50\nhints=0{q}"));
+    assert!(out.contains("points=1000"), "{out}");
+    let rc = out.lines().find_map(|l| l.strip_prefix("result_code=")).unwrap();
+    assert_eq!(parse_result_code(rc), Some((7, 1, 1000, 0, 0)));
+}
+
+#[test]
+fn checksum_catches_every_single_character_typo() {
+    // FNV-1a's low 16 bits are a bijection of the 16-bit state per byte,
+    // so a change confined to one byte of the hashed input is always
+    // detected; a hex digit is half a seed byte, a diff digit its byte.
+    for (seed, diff) in [(7u64, 2u32), (0xDEADBEEF, 3), (u64::MAX, 1), (0, 1)] {
+        let code = challenge_code(seed, diff).into_bytes();
+        for i in 0..code.len() {
+            if code[i] == b'-' {
+                continue;
+            }
+            for &c in b"0123456789ABCDEF" {
+                if c == code[i] {
+                    continue;
+                }
+                let mut m = code.clone();
+                m[i] = c;
+                let s = String::from_utf8(m).unwrap();
+                assert_eq!(parse_challenge_code(&s), None, "{s}");
+            }
+        }
+    }
+}
+
+#[test]
+fn full_stop_transport_is_lossless() {
+    // Difficulty 3, true rotor order only (the full search over all 60
+    // is the CLI/UI bot): finishing from wire-format stops equals
+    // finishing from the originals.
+    let t = Tables::new();
+    let ch = generate(&t, 7, 3);
+    let r = enigma::attacks::bombe_full_search(&t, &ch.cipher, &ch.crib, 0, 0, &[ch.settings.rotors]);
+    assert!(!r.stops.is_empty());
+    let wire: Vec<_> = r.stops.iter().map(|s| decode_full_stop(&encode_full_stop(s)).unwrap()).collect();
+    let a = bombe_finish_full(&t, &ch.cipher, ch.crib.len(), &r.stops).unwrap();
+    let b = bombe_finish_full(&t, &ch.cipher, ch.crib.len(), &wire).unwrap();
+    assert_eq!((a.plain.clone(), a.quad, a.expanded), (b.plain, b.quad, b.expanded));
+    assert!(match_pct(&a.plain, &ch.plain) >= 99.9);
+}

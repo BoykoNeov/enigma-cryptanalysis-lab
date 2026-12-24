@@ -2802,3 +2802,63 @@ forced bits, delay; COMP128 compression and Kc packing.
 E0 register period: 33 and 39 share 2^3-1, so the lcm
 is the product / 7, which the code computes. Version
 0.38.11.
+
+## D173 -- Review of the multiplayer races
+
+Line-by-line review of `race.rs`, its ops (`race_*` in `lib.rs`), the
+CLI `enigma race` and the race tab's JavaScript (v0.38.12). The seed-7
+bot figures in MODEL reproduce exactly at all three difficulties.
+Found and fixed:
+
+- The difficulty-1 hill-climb bot started its plugboard climb from
+  the challenge's true settings, plugboard included (`race_hill`
+  stage `plug` and the CLI `race bots` both passed `ch.settings` to
+  `plugboard_climb`, which climbs from `s.plug`). The bot began at the
+  answer while UI, CLI and MODEL said "bots never see the truth". New
+  `race::givens_settings` (known fields only, identity plugboard) is
+  now what every bot starts from: hill climb, annealing (op, CLI and
+  anchor, which built the same thing by hand or cloned the truth) and
+  the Bombe known-rings finish (which read only rotors/rings/
+  reflector, so it was already sound). Measured from an empty
+  plugboard: 200 of 200 seeds still 100% at difficulty 1, so no figure
+  moves; tested.
+- Race hints reused the puzzle tab's hints (rotor order; rings and
+  start; one plug pair; first 20 plaintext letters). At difficulty 1
+  the first two only repeated givens, at difficulty 2 the first did,
+  each still -100; past level 4 the same hint was charged again. New
+  `race::hints` / op `race_hint` reveal only withheld items
+  (difficulty 3: order, rings, start; difficulty 2: start; then one
+  plugboard pair per hint) and report `exhausted` without charging.
+- Hot-seat timing ran from race load, so each later player was
+  charged 2 points/second for the turns before theirs. The clock now
+  restarts at each submission.
+- `race_score` accepted negative times: the score gained
+  2 points/second while the result code recorded 0 s. `score_points`
+  clamps match to 0-100 and time to >= 0 (NaN -> 0); `race_score`
+  uses the same clamped time for both.
+- Difficulty-3 givens said "reflector B only", but rotors are drawn
+  from I-V and every bot searches only those 60 orders. The givens
+  now say so.
+- UI: player names went into the standings HTML unescaped (escaped
+  now); an empty player list gave a player named "undefined"; guess
+  fields kept the previous race's values when the new race withheld
+  them (reset to defaults). `race_bombe_chunk` multiplied an
+  unchecked chunk index by 10 (saturating now).
+
+Measured and found sound: challenge/result code parsing (canonical
+form only, case-insensitive, diff 1-3). Checksum: FNV-1a's low
+16 bits are a per-byte bijection of the 16-bit state, so any change
+within one hashed byte is always caught; 0 misses over 3.39M
+single-character substitutions, 169k adjacent transpositions and
+2.90M result-code digit substitutions (new test: every single-
+character typo of four codes rejected). Bombe stop transport: all
+737 known-rings stops and all 59 full-search stops are reciprocal,
+and triage reads only fields the wire format carries (full-search
+stops have `only_ring_pair = None`, `left_ring_rep = 0`). Finishing
+from transported stops equals finishing from the originals (same
+plaintext, score and 565 expansions; new test on the true order).
+Annealing restart seeding wraps; scoring rounding; `match_pct` on
+length mismatch. Seeds 1-20 at difficulties 1-2: hill-climb and Bombe
+100% on all, annealing 19/20 at difficulty 1 (seed 15: 10.4%) and
+<= 6.5% at difficulty 2, so MODEL's scope conclusion holds beyond
+seed 7. Version 0.38.12.

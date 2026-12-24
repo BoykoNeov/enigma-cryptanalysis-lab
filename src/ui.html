@@ -1611,7 +1611,7 @@ input[type=range]{accent-color:var(--accent)}
 
 <section class="tab" id="tab-race"><div class="card">
 <h2>Multiplayer attack races</h2>
-<p><b>Honest scope: no server, no online play.</b> Two ways to race the same intercept: <b>hot-seat</b> (pass-and-play on this device, players take turns submitting guessed settings) and <b>async challenge codes</b> (a code regenerates the identical ciphertext and givens anywhere &mdash; share it, race at different times, compare result codes; honour system, the checksum catches typos, not cheating). Bot opponents run the lab&rsquo;s real attacks on the same givens: hill-climbing (known order+rings scope), Bombe crib search, and seeded annealing. Match % is a referee number computed after submission; bots never see the truth. Scoring: 10 points per match percent &minus; 2/second &minus; 100/hint.</p>
+<p><b>Honest scope: no server, no online play.</b> Two ways to race the same intercept: <b>hot-seat</b> (pass-and-play on this device, players take turns submitting guessed settings) and <b>async challenge codes</b> (a code regenerates the identical ciphertext and givens anywhere &mdash; share it, race at different times, compare result codes; honour system, the checksum catches typos, not cheating). Bot opponents run the lab&rsquo;s real attacks on the same givens: hill-climbing (known order+rings scope), Bombe crib search, and seeded annealing. Match % is a referee number computed after submission; bots never see the truth (they start from the givens only). Scoring: 10 points per match percent &minus; 2/second &minus; 100/hint. In hot-seat play each player is timed on their own turn (the clock restarts after every submission); hints reveal only what the givens withhold (start, rotor order and rings by difficulty, then one plugboard pair each) and stop, uncharged, when used up.</p>
 <div class="row">
 <div><label>Seed</label><input type="number" id="raceSeed" value="7" style="width:90px"></div>
 <div><label>Difficulty</label><select id="raceDiff" style="max-width:92vw">
@@ -7147,13 +7147,16 @@ $("gcmAttackBtn").onclick=async()=>{
 // attack races (v0.38.0): hot-seat + async codes, no server.
 // JS transports and renders; all scoring/attacks are core ops.
 let race=null,raceStart=null,raceTurnIdx=0,raceHints={},raceStand=[],raceCancel=false;
+// Hot-seat clock: restarts at each turn, so a player is timed on their
+// own turn only, not on the turns before theirs.
+const raceEsc=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 function raceRenderStandings(){
   if(!raceStand.length){$("raceStandings").innerHTML="<p class='small muted'>No submissions yet.</p>";return;}
   const rows=[...raceStand].sort((a,b)=>b.points-a.points||a.secs-b.secs);
   $("raceStandings").innerHTML="<div style='overflow-x:auto'><table><tr><th>#</th><th>Racer</th><th>Match %</th><th>Time s</th><th>Hints</th><th>Points</th><th>Result code</th></tr>"+
-    rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+r.name+"</td><td>"+r.pct+"</td><td>"+r.secs.toFixed(1)+"</td><td>"+r.hints+"</td><td><b>"+r.points+"</b></td><td class='mono small'>"+(r.code||"")+"</td></tr>").join("")+"</table></div>";
+    rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+raceEsc(r.name)+"</td><td>"+r.pct+"</td><td>"+r.secs.toFixed(1)+"</td><td>"+r.hints+"</td><td><b>"+r.points+"</b></td><td class='mono small'>"+(r.code||"")+"</td></tr>").join("")+"</table></div>";
 }
-function racePlayers(){return $("racePlayers").value.split(",").map(x=>x.trim()).filter(x=>x).slice(0,4);}
+function racePlayers(){const ps=$("racePlayers").value.split(",").map(x=>x.trim()).filter(x=>x).slice(0,4);return ps.length?ps:["Player 1"];}
 function raceTurnLabel(){
   const ps=racePlayers();
   $("raceTurn").textContent=race?("Turn: "+ps[raceTurnIdx%ps.length]+" (hot-seat, pass the device)"):"";
@@ -7164,9 +7167,9 @@ async function raceLoad(fields){
   race=r;raceStart=performance.now();raceTurnIdx=0;raceHints={};raceStand=[];
   $("raceCt").value=r.grouped;$("raceGivens").textContent=r.givens;
   $("raceCodeOut").textContent=r.code;$("raceCodeIn").value=r.code;
-  if(r.known_rotors)$("raceRotors").value=r.known_rotors;
-  if(r.known_rings)$("raceRings").value=r.known_rings;
-  if(r.known_pos)$("racePos").value=r.known_pos;
+  $("raceRotors").value=r.known_rotors||"I,II,III";
+  $("raceRings").value=r.known_rings||"AAA";
+  $("racePos").value=r.known_pos||"AAA";
   $("racePlug").value="";
   $("raceSubmitBtn").disabled=false;$("raceHintBtn").disabled=false;
   $("raceBotsBtn").disabled=false;$("raceCopyBtn").disabled=false;
@@ -7188,14 +7191,17 @@ $("raceCopyBtn").onclick=async()=>{
 $("raceHintBtn").onclick=async()=>{
   if(!race)return;
   const ps=racePlayers(),name=ps[raceTurnIdx%ps.length];
+  // Race hints reveal unknowns only; charged only when one is given.
+  const r=await core({op:"race_hint",seed:race.seed,diff:race.diff,level:(raceHints[name]||0)+1});
+  if(r.exhausted==="1"){$("raceStatus").textContent="No more hints for "+name+" (all "+r.max+" used; not charged).";return;}
   raceHints[name]=(raceHints[name]||0)+1;
-  const r=await core({op:"puzzle_hint",seed:race.seed,diff:race.diff,level:Math.min(raceHints[name],4)});
-  $("raceStatus").textContent="Hint for "+name+" ("+raceHints[name]+", -100 each): "+r.hint;
+  $("raceStatus").textContent="Hint for "+name+" ("+raceHints[name]+" of "+r.max+", -100 each): "+r.hint;
 };
 $("raceSubmitBtn").onclick=async()=>{
   if(!race)return;
   const ps=racePlayers(),name=ps[raceTurnIdx%ps.length];
   const secs=(performance.now()-raceStart)/1000;
+  raceStart=performance.now();
   const r=await core({op:"race_score",seed:race.seed,diff:race.diff,secs:secs.toFixed(1),
     hints:raceHints[name]||0,rotors:$("raceRotors").value,rings:$("raceRings").value,
     pos:$("racePos").value,plug:$("racePlug").value,refl:"B"});
@@ -7204,6 +7210,7 @@ $("raceSubmitBtn").onclick=async()=>{
   $("raceStatus").textContent=name+": "+r.match_pct+"% plaintext, "+r.points+" points"+(r.solved==="1"?" -- SOLVED":"")+". Result code "+r.result_code;
   $("raceOut").innerHTML="<p class='small muted'>Decryption with submitted settings (quadgram "+r.quad+"):</p><p class='mono small'>"+r.decrypted.slice(0,300)+"…</p>";
   raceTurnIdx++;raceTurnLabel();
+  $("raceStatus").textContent+=" Clock restarted for "+ps[raceTurnIdx%ps.length]+".";
 };
 $("raceResultBtn").onclick=async()=>{
   const r=await core({op:"race_result",code:$("raceResultIn").value.trim()});

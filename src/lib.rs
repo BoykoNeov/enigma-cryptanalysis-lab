@@ -5593,7 +5593,7 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         );
         // Annealing bot determinism: same restart twice, identical.
         let ch = race::generate(t, 7, 1);
-        let known = ch.settings.clone();
+        let known = race::givens_settings(&ch);
         let a1 = race::anneal_restart(t, &ch.cipher, &known, 1, 7, 0, 4000);
         let a2 = race::anneal_restart(t, &ch.cipher, &known, 1, 7, 0, 4000);
         let pct = race::match_pct(&a1.plain, &ch.plain);
@@ -6329,7 +6329,7 @@ pub fn call(input: &str) -> String {
         "race_score" => {
             let seed: u64 = get("seed").parse().unwrap_or(7);
             let diff: u32 = get("diff").parse().unwrap_or(2);
-            let secs: f64 = get("secs").parse().unwrap_or(0.0);
+            let secs = race::clamp_secs(get("secs").parse().unwrap_or(0.0));
             let hints: u32 = get("hints").parse().unwrap_or(0);
             let ch = race::generate(&t, seed, diff);
             let guess = settings_from_fields(&m);
@@ -6368,14 +6368,7 @@ pub fn call(input: &str) -> String {
             let ch = race::generate(&t, seed, diff);
             // Bot sees givens only: known fields, unknowns randomised
             // inside the restart from its seed.
-            let mut known = Settings::default();
-            if ch.diff <= 2 {
-                known.rotors = ch.settings.rotors;
-                known.rings = ch.settings.rings;
-            }
-            if ch.diff == 1 {
-                known.pos = ch.settings.pos;
-            }
+            let known = race::givens_settings(&ch);
             let r = race::anneal_restart(&t, &ch.cipher, &known, ch.diff, seed, restart, 12000);
             let mut fields = settings_to_fields(&r.settings);
             fields.push(("plain".into(), letters(&r.plain)));
@@ -6421,7 +6414,9 @@ pub fn call(input: &str) -> String {
                     out_fields(fields)
                 }
                 _ => {
-                    let known = ch.settings.clone();
+                    // Givens only: the climb starts from an empty
+                    // plugboard (v0.38.0-0.38.11 started from the true one).
+                    let known = race::givens_settings(&ch);
                     let (plug, quad, plain) = plugboard_climb(&t, &ch.cipher, &known);
                     let mut s2 = known;
                     s2.plug = plug;
@@ -6456,7 +6451,7 @@ pub fn call(input: &str) -> String {
                 lines.join("\n")
             } else {
                 let orders = all_orders();
-                let lo = (chunk * 10).min(60);
+                let lo = chunk.saturating_mul(10).min(60);
                 let hi = (lo + 10).min(60);
                 let r = bombe_full_search(&t, &ch.cipher, &ch.crib, 0, 0, &orders[lo..hi]);
                 let mut lines = vec![
@@ -6481,7 +6476,7 @@ pub fn call(input: &str) -> String {
                     .filter(|s| !s.is_empty())
                     .filter_map(race::decode_known_stop)
                     .collect();
-                race::bombe_finish_known(&t, &ch.cipher, &ch.settings, &stops)
+                race::bombe_finish_known(&t, &ch.cipher, &race::givens_settings(&ch), &stops)
             } else {
                 let stops: Vec<_> = raw
                     .split(';')
@@ -6500,6 +6495,27 @@ pub fn call(input: &str) -> String {
                     out_fields(fields)
                 }
                 None => "error=no Bombe stops to finish".into(),
+            }
+        }
+        "race_hint" => {
+            // Race hints reveal unknowns only (never a given); `level` is
+            // 1-based. Past the end: exhausted=1 and no hint (no charge).
+            let seed: u64 = get("seed").parse().unwrap_or(7);
+            let diff: u32 = get("diff").parse().unwrap_or(2);
+            let level: usize = get("level").parse().unwrap_or(1);
+            let ch = race::generate(&t, seed, diff);
+            let hs = race::hints(&ch);
+            match level.checked_sub(1).and_then(|i| hs.get(i)) {
+                Some(h) => out_fields(vec![
+                    ("hint".into(), h.clone()),
+                    ("max".into(), hs.len().to_string()),
+                    ("exhausted".into(), "0".into()),
+                ]),
+                None => out_fields(vec![
+                    ("hint".into(), String::new()),
+                    ("max".into(), hs.len().to_string()),
+                    ("exhausted".into(), "1".into()),
+                ]),
             }
         }
         "race_points" => {

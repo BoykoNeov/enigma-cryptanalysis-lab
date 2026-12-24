@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.11 (audit
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.12 (audit
   fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
-  reviews D163-D172). No pull request. Standing instruction: always
+  reviews D163-D173). No pull request. Standing instruction: always
   push finished work to `main` (CLAUDE.md).
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
@@ -145,13 +145,27 @@ their ops. See D172.
   offset/kicks, LC profiles, A5/1 wrong-key 49.1%, curve 0/10).
 - Seven annealing drivers now wrap their seed arithmetic.
 
+## Module review: multiplayer races (done, v0.38.12)
+
+Read line by line: `race.rs`, the `race_*` ops, CLI `enigma race` and
+the race tab's JavaScript. See D173.
+
+- The difficulty-1 hill-climb bot started from the true plugboard.
+  All bots now start from `race::givens_settings`; figures unchanged
+  (200/200 seeds still solved).
+- Race hints now reveal only withheld items (`race_hint`) and stop
+  uncharged; before, they could repeat givens at -100.
+- The hot-seat clock restarts per turn; score inputs are clamped; the
+  difficulty-3 givens name rotors I-V; names in the standings are
+  escaped.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
   and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs`, `purple.rs`,
   `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs`, `naval.rs`, `turingery.rs`,
-  `origins.rs`, `electronic.rs` and `massmarket.rs`. Other modules were checked by the tests,
+  `origins.rs`, `electronic.rs`, `massmarket.rs` and `race.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations
@@ -167,12 +181,11 @@ seed arithmetic for wrapping, check exact-start claims for twins, then a
 DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
 Suggested order, by how much the docs claim about each:
 
-1. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
-2. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
+1. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
    `poly1305.rs`, `gcm.rs`, `ccm.rs`, `aes_siv.rs`, `reduced.rs`.
    These have published test vectors in the tests, so the review is
    mostly the claims around them.
-3. Surfaces: the `lib.rs` op handlers for the modules above (only the
+2. Surfaces: the `lib.rs` op handlers for the modules above (only the
    handlers for already reviewed machines were read), `main.rs` CLI
    output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
 

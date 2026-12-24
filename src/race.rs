@@ -96,13 +96,27 @@ pub fn parse_result_code(code: &str) -> Option<(u64, u32, i64, u64, u32)> {
 }
 
 /// Deterministic race scoring: 10 points per plaintext-match percent,
-/// minus 2 points/second, minus 100 per hint, floored at 0.
+/// minus 2 points/second, minus 100 per hint, floored at 0. Match is
+/// clamped to 0..=100 and time to >= 0 (a negative or non-finite time
+/// from a caller earns no bonus; NaN counts as 0).
 pub fn score_points(match_pct: f64, secs: f64, hints: u32) -> i64 {
-    let raw = 10.0 * match_pct - 2.0 * secs - 100.0 * hints as f64;
+    let pct = if match_pct.is_nan() { 0.0 } else { match_pct.clamp(0.0, 100.0) };
+    let secs = clamp_secs(secs);
+    let raw = 10.0 * pct - 2.0 * secs - 100.0 * hints as f64;
     if raw <= 0.0 {
         0
     } else {
         raw.round() as i64
+    }
+}
+
+/// Elapsed seconds as scored: negative or NaN -> 0 (infinity stays and
+/// floors the score at 0).
+pub fn clamp_secs(secs: f64) -> f64 {
+    if secs.is_nan() || secs < 0.0 {
+        0.0
+    } else {
+        secs
     }
 }
 
@@ -126,7 +140,7 @@ pub fn generate(t: &Tables, seed: u64, diff: u32) -> Challenge {
             letters(&crib)
         ),
         _ => format!(
-            "Known: reflector B only, plus crib (first 16 letters): {}. Unknown: rotor order, rings, start, plugboard pairs.",
+            "Known: reflector B, rotors drawn from I-V, plus crib (first 16 letters): {}. Unknown: rotor order, rings, start, plugboard pairs.",
             letters(&crib)
         ),
     };
@@ -140,6 +154,49 @@ pub fn generate(t: &Tables, seed: u64, diff: u32) -> Challenge {
         givens,
         code: challenge_code(seed, diff),
     }
+}
+
+/// What a bot (or a player) is given: the known fields for the
+/// difficulty, everything else at defaults (identity plugboard, rotors
+/// I-II-III, rings and start AAA). Bots start from this, never from the
+/// challenge's true settings.
+pub fn givens_settings(ch: &Challenge) -> Settings {
+    let mut known = Settings::default();
+    if ch.diff <= 2 {
+        known.rotors = ch.settings.rotors;
+        known.rings = ch.settings.rings;
+    }
+    if ch.diff == 1 {
+        known.pos = ch.settings.pos;
+    }
+    known
+}
+
+/// Race hints, in order: each reveals one item that is NOT already in
+/// the givens (difficulty 3: rotor order, then rings, then start;
+/// difficulty 2: start; then one plugboard pair per hint). When the
+/// list is exhausted there are no more hints (and no charge).
+pub fn hints(ch: &Challenge) -> Vec<String> {
+    let f = settings_to_fields(&ch.settings);
+    let mut v = Vec::new();
+    if ch.diff >= 3 {
+        v.push(format!("Rotor order is {}.", f[0].1));
+        v.push(format!("Rings are {}.", letters(&ch.settings.rings)));
+    }
+    if ch.diff >= 2 {
+        v.push(format!("Start position is {}.", letters(&ch.settings.pos)));
+    }
+    let pairs = plug_pairs(&ch.settings.plug);
+    for (i, &(a, b)) in pairs.iter().enumerate() {
+        v.push(format!(
+            "Plugboard pair {} of {}: {}{}.",
+            i + 1,
+            pairs.len(),
+            (b'A' + a) as char,
+            (b'A' + b) as char
+        ));
+    }
+    v
 }
 
 pub fn match_pct(plain: &[u8], truth: &[u8]) -> f64 {

@@ -3759,7 +3759,9 @@ close the guess was.
 Bot opponents run the lab's real attacks on the same givens, in
 chunked core calls with progress/cancel in the UI (JS transports
 candidates/stops; all scoring stays in Rust):
-- **Hill-climb bot**: plugboard climb at difficulty 1; conditional-
+- **Hill-climb bot**: plugboard climb from an empty plugboard at
+  difficulty 1 (before v0.38.12 it started from the true plugboard,
+  D173; 200/200 seeds still 100%); conditional-
   IoC screen of all 17,576 positions + refine of the top 8 at
   difficulty 2; out of scope at difficulty 3 (known order+rings
   required; unknown rings measured failing in v0.10.0) -- it
@@ -3775,6 +3777,27 @@ candidates/stops; all scoring stays in Rust):
   + ring/order moves at difficulty 3) with plugboard-climb polish.
   Deterministic in (seed, diff, restart) -- anchored identical
   repeat outcomes.
+
+Every bot starts from `givens_settings` (the known fields for the
+difficulty, defaults elsewhere, identity plugboard); difficulty 3's
+givens state that the rotors are drawn from I-V, as the bots assume.
+Race hints (v0.38.12) reveal only what the givens withhold, one item
+each: difficulty 3 rotor order, rings, start; difficulty 2 start;
+then one plugboard pair per hint (5 / 9 / 13 hints at difficulty
+1 / 2 / 3), and stop uncharged when used up (before, the race reused
+the puzzle tab's hints, so at difficulty 1 the first two repeated
+givens at -100 each). Hot-seat timing restarts at each submission,
+so a player is timed on their own turn. Score inputs are clamped
+(match 0-100, time >= 0), and the result code records the same
+clamped time.
+
+Checksum: the low 16 bits of FNV-1a are a bijection of the 16-bit
+state per input byte, so any change confined to one byte of the
+hashed input (one seed hex digit, the difficulty) is always caught;
+measured 0 misses over 3,391,005 single-character substitutions and
+169,098 adjacent transpositions of challenge codes (12,000 codes),
+and 2,898,608 digit substitutions of result codes. A multi-byte
+change passes with probability about 2^-16.
 
 Seeded reproducibility anchors: same seed/code gives identical
 cipher/settings, code and result-code round-trips with tamper
@@ -3799,3 +3822,6 @@ reciprocity whenever it touched an unplugged letter; difficulty
 1 is unaffected, 2 and 3 moved from 4.3% and 6.9%.) The race is therefore honest
 about attack scope: crib + Bombe wins everywhere, hill-climb wins
 where its givens hold, annealing only where the core is known.
+Seeds 1-20 (v0.38.12): hill-climb and Bombe 100% on all 20 at
+difficulties 1 and 2; annealing 100% on 19 of 20 at difficulty 1
+(seed 15: 10.4%) and at most 6.5% at difficulty 2.
