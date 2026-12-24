@@ -853,19 +853,94 @@ pub struct LorenzAttack {
 /// wheel-breaking stage in src/turingery.rs) and SZ40/SZ42A stepping.
 pub fn lorenz_attack(pins: &LorenzPins, model: LorenzModel, z: &[u8]) -> LorenzAttack {
     let c12 = count12_model(pins, model, z);
-    let mut chi_start = [0usize; 5];
-    chi_start[0] = c12.top.1;
-    chi_start[1] = c12.top.2;
-    let mut single_tops = Vec::new();
-    for j in 0..5 {
-        let counts = count_single_chi_model(pins, model, chi_start[1], z, j);
-        let mut idx: Vec<usize> = (0..counts.len()).collect();
-        idx.sort_by_key(|&i| std::cmp::Reverse(counts[i]));
-        single_tops.push((counts[idx[0]], idx[0], counts[idx[1]]));
-        if j >= 2 {
-            chi_start[j] = idx[0];
+    let single = single_chi_settings(pins, model, z, [c12.top.1, c12.top.2]);
+    let mut best: Option<([usize; 5], PsiStage)> = None;
+    for cs in single.combinations() {
+        let st = psi_stage(pins, model, z, cs);
+        if best.as_ref().map(|b| st.score > b.1.score).unwrap_or(true) {
+            best = Some((cs, st));
         }
     }
+    let (chi_start, st) = best.unwrap();
+    let mut single_tops = single.tops;
+    for j in 2..5 {
+        single_tops[j].1 = chi_start[j];
+    }
+    LorenzAttack {
+        count12: c12,
+        chi_start,
+        single_tops,
+        dechi: st.dechi,
+        mu_start: st.cand.mu_start,
+        psi_start: st.cand.psi_start,
+        plain: st.plain,
+        plain_score: st.score,
+    }
+}
+
+/// Most tied top starts kept per wheel (chi3-chi5).
+pub const MAX_TIED_STARTS: usize = 3;
+
+/// Single-impulse chi3-chi5 setting given chi1/chi2. `tops` is (top count,
+/// first top start, runner-up count) per wheel, as in `LorenzAttack`.
+/// `tied[j-2]` lists every start sharing wheel j's top count (at most
+/// `MAX_TIED_STARTS`), lowest index first.
+pub struct SingleChi {
+    pub chi12: [usize; 2],
+    pub tops: Vec<(u32, usize, u32)>,
+    pub counts: Vec<Vec<u32>>,
+    pub tied: Vec<Vec<usize>>,
+}
+
+impl SingleChi {
+    /// Every chi start the tied tops allow; the old single choice
+    /// (lowest tied index on each wheel) comes first.
+    pub fn combinations(&self) -> Vec<[usize; 5]> {
+        let mut out = Vec::new();
+        for &a in &self.tied[0] {
+            for &b in &self.tied[1] {
+                for &c in &self.tied[2] {
+                    out.push([self.chi12[0], self.chi12[1], a, b, c]);
+                }
+            }
+        }
+        out
+    }
+}
+
+pub fn single_chi_settings(pins: &LorenzPins, model: LorenzModel, z: &[u8], chi12: [usize; 2]) -> SingleChi {
+    let mut tops = Vec::new();
+    let mut all = Vec::new();
+    let mut tied = Vec::new();
+    for j in 0..5 {
+        let counts = count_single_chi_model(pins, model, chi12[1], z, j);
+        let mut idx: Vec<usize> = (0..counts.len()).collect();
+        idx.sort_by_key(|&i| std::cmp::Reverse(counts[i]));
+        tops.push((counts[idx[0]], idx[0], counts[idx[1]]));
+        if j >= 2 {
+            tied.push(
+                idx.iter()
+                    .copied()
+                    .take_while(|&i| counts[i] == counts[idx[0]])
+                    .take(MAX_TIED_STARTS)
+                    .collect(),
+            );
+        }
+        all.push(counts);
+    }
+    SingleChi { chi12, tops, counts: all, tied }
+}
+
+/// De-chi with `chi_start`, then the psi/mu search and refinement of the
+/// six best candidates.
+pub struct PsiStage {
+    pub dechi: Vec<u8>,
+    pub cand: PsiCandidate,
+    pub plain: Vec<u8>,
+    pub score: f64,
+}
+
+pub fn psi_stage(pins: &LorenzPins, model: LorenzModel, z: &[u8], chi_start: [usize; 5]) -> PsiStage {
     let chi = chi_stream(pins, chi_start, z.len());
     let dechi: Vec<u8> = z.iter().zip(chi.iter()).map(|(a, b)| a ^ b).collect();
     let cands = psi_search_range(pins, model, chi_start[1], &dechi, 0, MU_SIZES[0]);
@@ -877,16 +952,26 @@ pub fn lorenz_attack(pins: &LorenzPins, model: LorenzModel, z: &[u8]) -> LorenzA
         }
     }
     let (cand, plain, score) = best.unwrap();
-    LorenzAttack {
-        count12: c12,
-        chi_start,
-        single_tops,
-        dechi,
-        mu_start: cand.mu_start,
-        psi_start: cand.psi_start,
-        plain,
-        plain_score: score,
+    PsiStage { dechi, cand, plain, score }
+}
+
+/// The chi start `lorenz_attack` settles on: with a tied single-wheel top
+/// (D171: the lowest index depended on the pattern's rotation), each
+/// tied combination goes through the psi stage and the best plaintext
+/// score wins (v0.38.16). Without a tie this is the top on every wheel.
+pub fn resolve_chi(pins: &LorenzPins, model: LorenzModel, z: &[u8], single: &SingleChi) -> [usize; 5] {
+    let combos = single.combinations();
+    if combos.len() == 1 {
+        return combos[0];
     }
+    let mut best = (combos[0], f64::NEG_INFINITY);
+    for cs in combos {
+        let sc = psi_stage(pins, model, z, cs).score;
+        if sc > best.1 {
+            best = (cs, sc);
+        }
+    }
+    best.0
 }
 
 /// Seeded demo message: pins + settings + plaintext + ciphertext.

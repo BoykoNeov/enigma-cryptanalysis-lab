@@ -109,3 +109,25 @@ fn sz42a_limitation_aware_attack() {
     assert!(exact >= 4, "SZ42A exact {exact}/5 at 12,000");
 }
 
+
+#[test]
+fn tied_single_wheel_tops_are_all_tried() {
+    // D177: seed 1906 at 1,000 chars has a tied chi4 top. Every tied
+    // start is carried through the psi stage; the attack's score is the
+    // best of them, and with no tie there is exactly one combination.
+    let d = lorenz_demo(1906, LorenzModel::Sz40, false, 1000);
+    let c12 = count12_model(&d.pins, LorenzModel::Sz40, &d.cipher);
+    let sg = single_chi_settings(&d.pins, LorenzModel::Sz40, &d.cipher, [c12.top.1, c12.top.2]);
+    let combos = sg.combinations();
+    assert!(combos.len() >= 2, "{:?}", sg.tied);
+    let atk = lorenz_attack(&d.pins, LorenzModel::Sz40, &d.cipher);
+    for cs in &combos {
+        assert!(psi_stage(&d.pins, LorenzModel::Sz40, &d.cipher, *cs).score <= atk.plain_score + 1e-9);
+    }
+    assert!(combos.contains(&atk.chi_start));
+    assert_eq!(resolve_chi(&d.pins, LorenzModel::Sz40, &d.cipher, &sg), atk.chi_start);
+    let d = lorenz_demo(1943, LorenzModel::Sz40, false, 4000);
+    let c12 = count12_model(&d.pins, LorenzModel::Sz40, &d.cipher);
+    let sg = single_chi_settings(&d.pins, LorenzModel::Sz40, &d.cipher, [c12.top.1, c12.top.2]);
+    assert_eq!(sg.combinations().len(), 1);
+}

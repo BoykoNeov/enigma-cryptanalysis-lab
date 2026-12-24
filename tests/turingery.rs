@@ -130,8 +130,9 @@ fn short_keystream_partial_not_faked() {
 #[test]
 fn recovered_patterns_give_identical_counts() {
     // D171: recovered patterns differ from the truth only by rotation
-    // and complement, so every Colossus count is the same multiset;
-    // only the index of a tied top can differ (seed 1948, chi4).
+    // and complement, so every Colossus count is the same multiset.
+    // Seed 1948 has a tied chi4 top; since D177 both tied starts go
+    // through the psi stage, so both runs break the message.
     let d = turingery_demo(1948, LorenzModel::Sz40, 4000, 4000);
     assert!(d.score.all_exact());
     let sorted = |c: &Count12| {
@@ -149,8 +150,15 @@ fn recovered_patterns_give_identical_counts() {
         assert_eq!(at.single_tops[j].0, ar.single_tops[j].0, "chi{} top", j + 1);
         assert_eq!(at.single_tops[j].2, ar.single_tops[j].2, "chi{} runner-up", j + 1);
     }
-    // The chi4 top is tied, which is why the two runs can part ways.
+    // The chi4 top is tied; the lowest index alone gave true patterns
+    // 61.5% here. Trying both breaks it with either pattern set.
     assert_eq!(at.single_tops[3].0, at.single_tops[3].2);
+    let pct = |p: &[u8]| {
+        100.0 * p.iter().zip(d.fresh_plain.iter()).filter(|(a, b)| a == b).count() as f64
+            / d.fresh_plain.len() as f64
+    };
+    assert_eq!(pct(&at.plain), 100.0);
+    assert_eq!(pct(&ar.plain), 100.0);
 }
 
 #[test]

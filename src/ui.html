@@ -2827,7 +2827,8 @@ $("lzAttackBtn").onclick=async()=>{
   lz.chiStart=r.chi_start;
   const singles=lzMulti(r,"single").map(x=>{
     const p=x.split(",");
-    return "<tr><td>"+p[0]+"</td><td>start "+p[1]+"</td><td>"+p[2]+" dots (runner-up "+p[3]+")</td><td>true "+p[4]+(p[1]===p[4]?" ✓":" ✗")+"</td></tr>";
+    const ties=(p[5]||"").split("|").filter(v=>v!=="");
+    return "<tr><td>"+p[0]+"</td><td>start "+p[1]+"</td><td>"+p[2]+" dots ("+(ties.length>1?"tied: starts "+ties.join(", ")+", settled by the psi stage's plaintext score":"runner-up "+p[3])+")</td><td>true "+p[4]+(p[1]===p[4]?" ✓":" ✗")+"</td></tr>";
   }).join("");
   $("lzAttackOut").innerHTML="<table>"+singles+"</table>"+
     "<p>Chi starts recovered <span class='mono'>"+r.chi_start+"</span> (true <span class='mono'>"+r.true_chi_start+"</span>)</p>"+

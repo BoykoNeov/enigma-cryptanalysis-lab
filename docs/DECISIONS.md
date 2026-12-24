@@ -3066,3 +3066,45 @@ as the next flag, so a text argument cannot begin with `--`. Values
 are trimmed by `parse_input`, so leading and trailing spaces of a
 typed plaintext are dropped. Both are documented behaviour of a
 simple key=value protocol. Version 0.38.15.
+
+## D177 -- Lorenz: tied single-wheel tops go through the psi stage
+
+Settles the question D171 left open (v0.38.16). `lorenz_attack` set
+chi3-chi5 by the top single-impulse count and, on a tie, took the
+lower index. That index depends on the pattern's rotation, so on
+seed 1948's fresh Turingery message (chi4 tied at 2,041) recovered
+patterns broke the message and true patterns did not (61.5%).
+
+Now every start sharing a wheel's top count (at most 3 per wheel) is
+kept. Each combination goes through the de-chi and psi/mu stage, and
+the best plaintext score wins. With no tie there is one combination,
+in the old order, so nothing else changes. New
+`single_chi_settings`, `psi_stage` and `resolve_chi` in `lorenz.rs`.
+The browser's chunked attack (`lorenz_chi_rest`) uses `resolve_chi`,
+so it reaches the same chi start as the CLI. Its `single=` lines gain
+a sixth field listing the tied starts, and the Lorenz tab names a tie
+and says the psi stage settled it. Each extra combination costs about
+0.26 s at 4,000 characters.
+
+Measured:
+
+- Turingery payoff, seeds 1940-1949, 4,000-char fresh messages: true
+  and recovered patterns now both break 6/10 (before: 5/10 and 6/10).
+  The D171 test now asserts that seed 1948 breaks (100%) with both.
+- Over 100 seeded demos (1900-1999), tied wheels occur 8 times at
+  1,000 characters, 4 at 2,000 and 1 at 4,000. The choice changes in 6
+  of those 13 cases, all where the 1+2 break-in had already failed
+  (plaintext 7-16% either way). In the one case where the true start
+  was among the tied ones (seed 1945, 2,000 chars), both rules pick
+  it. In two cases the true start was not tied with the top (a count
+  miss, which no tie-break can fix).
+- D171 expected the change to move Lorenz anchors. It does not: the
+  `validate --hill` output is identical line for line, because no
+  anchor seed has a tie. CLI `lorenz demo`, `attack` and `turingery`
+  at defaults are unchanged too.
+
+Not changed: a tie in the 1+2 (chi1, chi2) top is still settled by
+index order. A tie there gives two different break-in settings and
+two complete count runs, and no seed measured here has one. Test
+`tied_single_wheel_tops_are_all_tried` (seed 1906, 1,000 chars).
+Version 0.38.16.

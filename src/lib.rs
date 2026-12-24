@@ -1490,9 +1490,9 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         // Payoff: fresh message attacked with recovered patterns only,
         // plus pattern-change negative control.
         // Payoff on seed 1940: the Colossus stage itself breaks these
-        // 4,000-char fresh SZ40 messages on only 5/10 seeds with true
-        // patterns (6/10 with recovered ones: seed 1948 has a tied
-        // chi4 count broken by index order, D171), so the payoff is
+        // 4,000-char fresh SZ40 messages on 6/10 seeds, with true and
+        // recovered patterns alike (seed 1948's tied chi4 top is settled
+        // by the psi stage since D177), so the payoff is
         // shown on one where it does (1942's fresh message defeats
         // true patterns too). Stale control stays on 1942.
         let d = turingery_demo(1940, LorenzModel::Sz40, 4000, 4000);
@@ -7404,18 +7404,20 @@ pub fn call(input: &str) -> String {
             chi_start[0] = get("chi1").parse().unwrap_or(0) % CHI_SIZES[0];
             chi_start[1] = get("chi2").parse().unwrap_or(0) % CHI_SIZES[1];
             let mut lines = Vec::new();
+            // Same choice as `lorenz_attack`: a tied top goes through the
+            // psi stage for each tied start (sixth field lists the ties).
+            let single = lorenz::single_chi_settings(&d.pins, model, &d.cipher, [chi_start[0], chi_start[1]]);
+            chi_start = lorenz::resolve_chi(&d.pins, model, &d.cipher, &single);
             for j in 2..5 {
-                let counts = count_single_chi_model(&d.pins, model, chi_start[1], &d.cipher, j);
-                let mut idx: Vec<usize> = (0..counts.len()).collect();
-                idx.sort_by_key(|&i| std::cmp::Reverse(counts[i]));
-                chi_start[j] = idx[0];
+                let counts = &single.counts[j];
                 lines.push(format!(
-                    "single=chi{},{},{},{},{}",
+                    "single=chi{},{},{},{},{},{}",
                     j + 1,
-                    idx[0],
-                    counts[idx[0]],
-                    counts[idx[1]],
-                    d.settings.chi_start[j]
+                    chi_start[j],
+                    single.tops[j].0,
+                    single.tops[j].2,
+                    d.settings.chi_start[j],
+                    single.tied[j - 2].iter().map(|v| v.to_string()).collect::<Vec<_>>().join("|")
                 ));
                 lines.push(format!(
                     "single_counts=chi{},{}",

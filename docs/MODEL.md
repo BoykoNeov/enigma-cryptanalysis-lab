@@ -489,11 +489,13 @@ recovered patterns only at the same 1+2 peak as true patterns
 (2,104 dots, 52.6%, seed 1940) and 100% plaintext. Whether the
 fresh message breaks at all is the Colossus stage's own reliability:
 on these 4,000-char fresh messages (seeds 1940-1949, patterns exact
-on all ten) true patterns break 5/10 and recovered patterns 6/10. The
-counts are identical either way; the extra break (seed 1948) is a
-tie in the chi4 single-wheel count, which the attack breaks by index
-order, and index order depends on the pattern's rotation. On seed
-1942 the attack fails with true and recovered patterns alike. Pattern-change
+on all ten) true and recovered patterns both break 6/10. The counts
+are identical either way. On seed 1948 the chi4 single-wheel count has
+a tied top (2,041 twice); since v0.38.16 the attack carries every tied
+start through the psi stage and keeps the best plaintext score, so the
+choice no longer depends on the pattern's rotation (before, the lower
+index won, and true patterns broke only 5/10). On seed 1942 the attack
+fails with true and recovered patterns alike. Pattern-change
 control: stale patterns against a re-pinned machine peak at 0.521 of
 deltas, inside the noise band. The Germans reset pin patterns
 periodically (cadence is labelled narrative; no specific historical

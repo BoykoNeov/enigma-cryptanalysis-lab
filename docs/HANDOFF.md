@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.15 (audit
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.16 (audit
   fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
-  reviews D163-D175, surfaces review D176). No pull request. Standing instruction: always
+  reviews D163-D175, surfaces review D176, Lorenz tie-break D177). No pull request. Standing instruction: always
   push finished work to `main` (CLAUDE.md).
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
@@ -145,6 +145,14 @@ their ops. See D172.
   offset/kicks, LC profiles, A5/1 wrong-key 49.1%, curve 0/10).
 - Seven annealing drivers now wrap their seed arithmetic.
 
+## Lorenz tied single-wheel tops (done, v0.38.16)
+
+D171's open question, decided: `lorenz_attack` now carries every tied
+chi3-chi5 top through the psi stage and keeps the best plaintext
+score (`resolve_chi`, also used by the browser's chunked attack). The
+Turingery payoff is 6/10 with true and recovered patterns alike (was
+5/10 vs 6/10). No anchor output changed. See D177.
+
 ## Surfaces review: protocol, CLI, browser page (done, v0.38.15)
 
 `enigma::call` (every op), `main.rs` dispatch, `ui.html`, `wasm.rs`.
@@ -229,10 +237,6 @@ Suggested order, by how much the docs claim about each:
 1. Optional: `gcm.rs`/`aes_siv.rs` internals (GF(2^128) root finder,
    AES, CMAC, POLYVAL). Their claims were re-measured in D174, and they
    are vector-checked, not read line by line.
-
-Open question from D171: `lorenz_attack` breaks a tied single-wheel
-top by index order; trying both tied starts would make it
-rotation-independent but changes Lorenz anchors.
 
 ## Working notes
 
