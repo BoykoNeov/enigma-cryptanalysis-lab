@@ -1479,11 +1479,12 @@ fn main() {
                         if let Some(trials) =
                             map.get("trials").and_then(|v| v.parse::<usize>().ok())
                         {
+                            let trials = trials.clamp(1, 40);
                             let rows = turingery_trials(
                                 seed,
                                 model,
                                 &[500, 1000, 2000, 4000, 8000, 16000],
-                                trials.clamp(1, 40),
+                                trials,
                             );
                             println!("accuracy vs keystream length ({trials} seeded trials each):");
                             for r in rows {

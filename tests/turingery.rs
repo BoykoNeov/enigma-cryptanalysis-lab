@@ -126,3 +126,47 @@ fn short_keystream_partial_not_faked() {
         assert!(rec.key_match_frac < 0.999);
     }
 }
+
+#[test]
+fn recovered_patterns_give_identical_counts() {
+    // D171: recovered patterns differ from the truth only by rotation
+    // and complement, so every Colossus count is the same multiset;
+    // only the index of a tied top can differ (seed 1948, chi4).
+    let d = turingery_demo(1948, LorenzModel::Sz40, 4000, 4000);
+    assert!(d.score.all_exact());
+    let sorted = |c: &Count12| {
+        let mut v: Vec<u32> = c.counts.iter().flatten().copied().collect();
+        v.sort_unstable();
+        v
+    };
+    let ct = count12_model(&d.true_pins, LorenzModel::Sz40, &d.fresh_cipher);
+    let cr = count12_model(&d.recovery.pins, LorenzModel::Sz40, &d.fresh_cipher);
+    assert_eq!(ct.top.0, cr.top.0);
+    assert_eq!(sorted(&ct), sorted(&cr));
+    let at = lorenz_attack(&d.true_pins, LorenzModel::Sz40, &d.fresh_cipher);
+    let ar = &d.attack_recovered;
+    for j in 0..5 {
+        assert_eq!(at.single_tops[j].0, ar.single_tops[j].0, "chi{} top", j + 1);
+        assert_eq!(at.single_tops[j].2, ar.single_tops[j].2, "chi{} runner-up", j + 1);
+    }
+    // The chi4 top is tied, which is why the two runs can part ways.
+    assert_eq!(at.single_tops[3].0, at.single_tops[3].2);
+}
+
+#[test]
+fn exact_score_implies_regeneration() {
+    // score_recovery scores chi and psi complements independently;
+    // exactness must still mean the keystream regenerates (D171).
+    for model in [LorenzModel::Sz40, LorenzModel::Sz42a] {
+        for s in 0..12u64 {
+            for &len in &[600usize, 1500] {
+                let pins = generate_pins(s);
+                let st = demo_settings(s, model, false);
+                let ks = lorenz_keystream(&pins, &st, len, None);
+                let rec = recover_wheels(&ks.key, model);
+                let sc = score_recovery(&pins, &st, &rec.pins);
+                assert_eq!(sc.all_exact(), rec.key_match_frac > 0.999, "{model:?} seed {s} len {len}");
+            }
+        }
+    }
+}

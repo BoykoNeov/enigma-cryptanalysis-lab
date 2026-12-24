@@ -2649,3 +2649,57 @@ indicator encode/decode, message key derived at the Grundstellung
 bounds (all fields fit base-26 letters; the op clamps every field),
 Bombe run count arithmetic (336 x 26 = 8,736 vs 336 vs 60). Version
 0.38.9.
+
+## D171 -- Review of Turingery / wheel-breaking
+
+Line-by-line review of `turingery.rs`, the `lorenz_turingery*` ops and
+`enigma lorenz turingery` (v0.38.10). The method is sound: its stepping
+convention matches `lorenz_keystream` (mu37 advances on the mu61 pin at
+t, psi steps on the mu37 pin at t, SZ42A limitation is the chi2 pin one
+back), and every pin count, exact-day rate, peak and control in MODEL
+re-measured exactly (SZ40 4/12, 11/12, 12/12 exact at 500, 1,000,
+2,000+; chi 1638 and 1769/1800; seed-1940 peak 2,104 = true peak;
+stale 0.521; SZ42A 108/150, 6.6%). Found and fixed:
+
+- Payoff reliability: MODEL and an anchor comment said the Colossus
+  stage breaks these 4,000-char fresh messages on 7/10 seeds
+  (1940-1949). Measured: 5/10 with true patterns, 6/10 with recovered
+  patterns, with patterns exact on all ten. The counts are the same
+  multiset either way; on seed 1948 the chi4 single-wheel top is a tie
+  (2,041 and 2,041), the attack takes the lower index, and the index
+  depends on the pattern's rotation, so recovered patterns pick the
+  true start and true patterns do not. Test
+  `recovered_patterns_give_identical_counts`. The tie-break itself is
+  in `lorenz_attack` (reviewed in D163) and is left as is: trying both
+  tied candidates through the psi stage would change Lorenz anchors
+  and is a separate decision.
+- Stated statistics re-measured over 100 seeds: mu61 y-transition rate
+  0.525 for active pins (docs said ~0.47; theory 2x18x19/(37x36) =
+  0.51), 0.027 inactive; delta-K/delta-chi agreement 0.752 (docs 76%);
+  identical-vector steps 0.028 (docs ~1/32). Module docs, MODEL and the
+  UI text now give the measured values.
+- `score_recovery` claimed to allow the joint chi_j+psi_j complement;
+  it scores each pattern against truth or complement independently.
+  Kept (it cannot change an exact verdict, since recovery derives psi
+  from K xor chi), with the comment corrected; test
+  `exact_score_implies_regeneration` checks exact <-> keystream
+  regenerated on 48 recoveries (480 in the review: no exceptions).
+  MODEL now says partial counts have a floor of just over half.
+- CLI `--trials` printed the requested count, not the clamped one
+  (`--trials 100` ran 40 and said 100).
+- The refinement loop computed a final chi re-vote that nothing used;
+  skipped (no output changes).
+- MODEL gains the SZ42A accuracy table (chi 1,164 / 1,342 / 1,435 of
+  1,800 at 500 / 4,000 / 16,000 chars; exact 0, 1, 2 of 12, 3 at
+  8,000): more keystream does not close the gap.
+
+Checked and found sound: delta vote and parity repair, delta local
+search (gain over informative deltas, update over all), integration
+and odd-wheel complement by active count (generator issues exactly
+floor(size/2)), SZ42A masks (delta search, mu61 pairs, mu37 votes),
+chi2 complement handling, guarded refinement (never keeps a worse
+regeneration), message-coordinate scoring and reveal, trial seeds
+(len <= 20,000 and trials <= 40, so `1000 * len + t` neither wraps
+nor collides), op clamps, SZ42B refused in all three ops and the CLI,
+empty and 1-character keystream. D31's figures (10/12, 2/12, 112/150)
+are the original measurements and stay as history. Version 0.38.10.

@@ -18,8 +18,9 @@
 //! 1. Chi delta patterns (Turingery proper, in essence): delta-K at
 //!    impulse j equals delta-chi_j xor delta-psi_j, and delta-psi_j is
 //!    a dot whenever psi stands still (~51% of characters in SZ40) and
-//!    half the time when it moves, so delta-K_j agrees with the true
-//!    delta-chi_j about 76% of the time. Delta-chi_j is periodic with
+//!    about half the time when it moves (adjacent psi pins agree ~49%),
+//!    so delta-K_j agrees with the true delta-chi_j about 75% of the
+//!    time (measured 0.752 over 100 seeds). Delta-chi_j is periodic with
 //!    the wheel size, so a majority vote per residue class recovers it;
 //!    a local search then maximises the number of t where the whole
 //!    delta-K vector equals delta-chi (the no-step characters), which
@@ -28,13 +29,14 @@
 //!    active-pin count (floor(size/2) active in the lab model).
 //! 2. Psi stream = K xor chi. The step indicator y_t = [psi changes
 //!    after t] equals the true psi-step decision except when psi steps
-//!    to an identical pin vector (~1/32 of steps).
+//!    to an identical pin vector (~3% of steps, measured 0.028).
 //! 3. Mu61 pattern (modern reconstruction, labelled): if the mu61 pin
 //!    at t is inactive, mu37 does not advance, so the step decision
 //!    repeats: y_t = y_{t+1}. If active, mu37 advances and the decision
-//!    changes about half the time. Transition rate of y per residue
-//!    class mod 61 therefore separates active from inactive mu61 pins
-//!    (~0.47 vs ~0.03).
+//!    changes when adjacent mu37 pins differ (2*18*19/(37*36) = 0.51).
+//!    Transition rate of y per residue class mod 61 therefore separates
+//!    active from inactive mu61 pins (measured 0.525 vs 0.027 over 100
+//!    seeds; threshold 0.20).
 //! 4. Mu37 pattern: with mu61 known, mu37 position is known up to
 //!    rotation; any observed step at a residue proves that pin active.
 //! 5. Psi patterns: steps are then known exactly, and psi pin votes per
@@ -252,7 +254,7 @@ fn mu_psi_stage(key: &[u8], chi_pat: &[Vec<u8>], model: LorenzModel) -> MuPsiSta
     // Mu37 pins: an observed step at a residue (on a mu37-governed
     // character) proves the pin active; no step ever observed means
     // inactive (false negatives need psi to step to an identical
-    // vector at every visit, ~ (1/32)^visits).
+    // vector at every visit, ~ 0.03^visits).
     let mut mu37 = vec![0u8; 37];
     for t in 0..y.len() {
         if y[t] == 1 && (model != LorenzModel::Sz42a || lim[t] == 1) {
@@ -373,7 +375,8 @@ pub fn recover_wheels(key: &[u8], model: LorenzModel) -> WheelRecovery {
         if best.as_ref().map(|(_, bm)| m > *bm).unwrap_or(true) {
             best = Some((stage, m));
         }
-        if m >= 0.999 {
+        // The last pass has no later stage to feed: skip its re-vote.
+        if m >= 0.999 || it == 4 {
             break;
         }
         // Psi model stream -> chi pin re-vote per residue.
@@ -443,8 +446,13 @@ impl PinScore {
 }
 
 /// Score recovered patterns against the truth, in message coordinates.
-/// Chi/psi per impulse allow the joint complement ambiguity; mu
-/// patterns have no complement freedom.
+/// Each chi and psi pattern is scored against the truth or its
+/// complement, whichever matches more (so a random pattern scores at
+/// least half its pins). That is looser than the joint chi_j+psi_j
+/// ambiguity, but `all_exact` still implies the keystream regenerates:
+/// recovery derives psi from K xor chi, so the two flips always travel
+/// together (checked on 480 seeded recoveries, D171). Mu patterns have
+/// no complement freedom.
 pub fn score_recovery(
     true_pins: &LorenzPins,
     true_starts: &LorenzSettings,

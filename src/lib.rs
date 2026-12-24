@@ -1489,8 +1489,10 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
     {
         // Payoff: fresh message attacked with recovered patterns only,
         // plus pattern-change negative control.
-        // Payoff on seed 1940: the Colossus stage itself breaks a
-        // 4,000-char SZ40 message on 7/10 seeds, so the payoff is
+        // Payoff on seed 1940: the Colossus stage itself breaks these
+        // 4,000-char fresh SZ40 messages on only 5/10 seeds with true
+        // patterns (6/10 with recovered ones: seed 1948 has a tied
+        // chi4 count broken by index order, D171), so the payoff is
         // shown on one where it does (1942's fresh message defeats
         // true patterns too). Stale control stays on 1942.
         let d = turingery_demo(1940, LorenzModel::Sz40, 4000, 4000);

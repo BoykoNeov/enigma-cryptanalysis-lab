@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.9 (audit fixes D159,
-  D160, seed fix D161, Enigma K twin starts D162, module reviews
-  D163-D170). No pull request.
+- `claude/nice-ramanujan-in5aym` carries v0.38.10, `main` v0.38.9 (audit
+  fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
+  reviews D163-D171). No pull request.
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
 
@@ -119,12 +119,20 @@ Read line by line: `naval.rs` and the `naval_*` ops. See D170.
 - Key sheets now pair Beta + B-thin, Gamma + C-thin (Boyko's choice);
   the demo day had been Beta + C-thin, which is not M3-compatible.
 
+## Module review: Turingery (done, v0.38.10)
+
+Read line by line: `turingery.rs`, the `lorenz_turingery*` ops and the
+CLI. See D171. Method sound, all pin-count figures exact. Fixed: the
+payoff reliability (5/10 true, 6/10 recovered patterns, not 7/10; the
+gap is a tied chi4 count in `lorenz_attack`, left as is), three stated
+statistics re-measured, a score comment, the CLI trials count.
+
 ## Not covered
 
 - Wiring and algorithms were read closely only for `machine.rs`,
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
   and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs`, `purple.rs`,
-  `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs` and `naval.rs`. Other modules were checked by the tests,
+  `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs`, `naval.rs` and `turingery.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations
@@ -140,17 +148,20 @@ seed arithmetic for wrapping, check exact-start claims for twins, then a
 DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
 Suggested order, by how much the docs claim about each:
 
-1. Lorenz wheel-breaking: `turingery.rs`.
-2. Origins and the electronic era: `origins.rs` (Kryha, Hebern),
+1. Origins and the electronic era: `origins.rs` (Kryha, Hebern),
    `electronic.rs` (KL-51 / RACE), `massmarket.rs` (A5/1, E0).
-3. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
-4. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
+2. Multiplayer races: `race.rs` (challenge-code seeds and checksums).
+3. Modern ciphers: `chacha.rs`, `xchacha.rs`, `salsa.rs`, `xsalsa.rs`,
    `poly1305.rs`, `gcm.rs`, `ccm.rs`, `aes_siv.rs`, `reduced.rs`.
    These have published test vectors in the tests, so the review is
    mostly the claims around them.
-5. Surfaces: the `lib.rs` op handlers for the modules above (only the
+4. Surfaces: the `lib.rs` op handlers for the modules above (only the
    handlers for already reviewed machines were read), `main.rs` CLI
    output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
+
+Open question from D171: `lorenz_attack` breaks a tied single-wheel
+top by index order; trying both tied starts would make it
+rotation-independent but changes Lorenz anchors.
 
 ## Working notes
 

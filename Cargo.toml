@@ -1,6 +1,6 @@
 [package]
 name = "enigma"
-version = "0.38.9"
+version = "0.38.10"
 edition = "2021"
 description = "Enigma + cryptanalysis lab: one Rust core for desktop and browser (WASM)"
 license = "MIT"

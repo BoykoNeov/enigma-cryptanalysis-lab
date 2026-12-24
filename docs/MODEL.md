@@ -447,9 +447,9 @@ Colossus attack searches starts.
 
 Chi stage (Turingery proper, in essence): delta-K at impulse j equals
 delta-chi_j xor delta-psi_j. Delta-psi_j is a dot whenever psi stands
-still (about 51% of characters in SZ40 at half-active mu37) and half
-the time when it moves, so delta-K_j agrees with true delta-chi_j
-about 76% of the time. Delta-chi_j is periodic with the wheel size, so
+still (about 51% of characters in SZ40 at half-active mu37) and about
+half the time when it moves, so delta-K_j agrees with true delta-chi_j
+about 75% of the time (measured 0.752 over 100 seeds). Delta-chi_j is periodic with the wheel size, so
 a majority vote per residue class recovers the delta pattern (even
 parity enforced by flipping the least confident delta pin); a local
 search then maximises the number of t where the whole delta-K vector
@@ -462,11 +462,13 @@ chi4 resolves through psi4), odd chi wheels by their own count.
 
 Mu/psi stage (modern reconstruction, labelled): the step indicator
 y_t = [psi changes after t] equals the true step decision except when
-psi steps to an identical pin vector (~1/32 of steps). If the mu61 pin
+psi steps to an identical pin vector (~3% of steps; measured 0.028). If the mu61 pin
 at t is inactive, mu37 does not advance and the step decision repeats
 (y_t = y_{t+1}); if active, mu37 advances and the decision changes
-about half the time. The y-transition rate per residue mod 61 therefore
-separates mu61 pins (~0.47 active vs ~0.03 inactive; threshold 0.20).
+whenever adjacent mu37 pins differ (2x18x19/(37x36) = 0.51). The
+y-transition rate per residue mod 61 therefore separates mu61 pins
+(measured 0.525 active vs 0.027 inactive over 100 seeds; threshold
+0.20).
 Mu37 position is then known up to rotation, and any observed step at a
 residue proves that mu37 pin active (a false inactive needs the
 identical-vector accident at every visit). Psi steps are then exact and
@@ -478,13 +480,20 @@ accepts a worse regeneration.
 Measured accuracy (12 seeded trials per length, SZ40): exact recovery
 of all 401 pins in 4/12 days at 500 keystream chars, 11/12 at 1,000,
 12/12 at 2,000 and above; chi pins 1638/1800 at 500, 1769/1800 at
-1,000. So a few thousand characters of keystream — the scale of the
+1,000. Pin counts score each chi or psi pattern against the truth or
+its complement, whichever matches more, so a random pattern already
+scores just over half; read partial counts against that floor, not
+against zero. So a few thousand characters of keystream — the scale of the
 1941 depth — suffice, and the payoff demo attacks a fresh message with
 recovered patterns only at the same 1+2 peak as true patterns
 (2,104 dots, 52.6%, seed 1940) and 100% plaintext. Whether the
-fresh message breaks at all is the Colossus stage's own reliability
-(SZ40 at 4,000 chars: 7/10 seeds 1940-1949); on seed 1942 it defeats
-true and recovered patterns alike. Pattern-change
+fresh message breaks at all is the Colossus stage's own reliability:
+on these 4,000-char fresh messages (seeds 1940-1949, patterns exact
+on all ten) true patterns break 5/10 and recovered patterns 6/10. The
+counts are identical either way; the extra break (seed 1948) is a
+tie in the chi4 single-wheel count, which the attack breaks by index
+order, and index order depends on the pattern's rotation. On seed
+1942 the attack fails with true and recovered patterns alike. Pattern-change
 control: stale patterns against a re-pinned machine peak at 0.521 of
 deltas, inside the noise band. The Germans reset pin patterns
 periodically (cadence is labelled narrative; no specific historical
@@ -500,7 +509,10 @@ pipeline runs with limitation-masked counts (mu61 transitions and the
 delta local search restricted to limitation-active deltas) but chi
 recovery is only partial at demo lengths — measured 108/150 chi pins
 (72%) and 6.6% regenerated-keystream match at 4,000 chars, asserted as
-partial in the anchors. That is the limitation doing the job it was
+partial in the anchors. Over 12 seeded trials per length, chi pins
+1,164/1,800 at 500 chars, 1,342/1,800 at 4,000 and 1,435/1,800 at
+16,000; exact days 0/12, 1/12 and 2/12 (3/12 at 8,000), so longer
+keystream does not close the gap. That is the limitation doing the job it was
 introduced for; historically Turingery was an SZ40-era method and the
 limitations were countermeasures against exactly this statistics.
 SZ42B (psi1 pin in the limitation) wheel-breaking is not supported and
