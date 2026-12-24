@@ -46,18 +46,44 @@
 //!   together) collapse the period to 338 -- found in
 //!   service, message length restricted (200 groups, then
 //!   70 on some circuits), combinations banned. In this
-//!   model the period over seeded keys is measured to be
-//!   exactly 338 or 4,394, nothing else (anchor), with
-//!   the 338 fraction reported -- the flaw is structural,
+//!   model the period is exactly 338 or 4,394 for EVERY
+//!   key and cam pattern with the documented notch counts,
+//!   and the survey anchor checks it (D175). Why: the
+//!   centre wheel has period 26; wheels 2 and 4 advance k
+//!   per centre revolution, k even and 8..16, so
+//!   gcd(k, 26) = 2 and the centre group (3, 2, 4) has
+//!   period 26 x 13 = 338 from any start. An end wheel
+//!   governs nothing, so it only adds a factor. Over 338
+//!   letters it advances m = 13 n + (n_e - n_o)(C_e - 13)
+//!   times: n = n_e + n_o is the number of notches on its
+//!   governing cam (n_e at even positions, n_o at odd
+//!   ones), and C_e is the number of letters per centre
+//!   revolution during which the governor sits at an even
+//!   position (the same in every revolution, because the
+//!   governor moves an even k per revolution; C_e is never
+//!   0 or 26, since it moves). m is always even, so the
+//!   factor is 1 when 13 divides m and 13 otherwise. That
+//!   gives 2 x 13^2 = 338 or 2 x 13^3 = 4,394, the two
+//!   documented values. 13 divides m exactly when
+//!   n_e = n_o or C_e = 13, and that is also exactly when
+//!   the end wheel steps at its cam density. So the
+//!   period is 338 when both end wheels step at their cam
+//!   density, and 4,394 otherwise. [`period_from_cams`]
+//!   computes it this way. In the seeded survey about 23%
+//!   of keys have period 338, so the flaw is structural,
 //!   not a rare accident of one wiring.
 //! * HERMES (1952 NATO modification) crossed the end
 //!   drives (wheel 2 governs wheel 5, wheel 4 governs
 //!   wheel 1), issued 20 rotors (59,535,360 wheel orders)
 //!   with rotatable cams, and added procedure. Modelled
-//!   as a stepping variant; measured here, crossing alone
-//!   does not remove the 338 period under seeded cams --
-//!   the historical fix was cams + procedure + more
-//!   rotors together, stated as such.
+//!   as a stepping variant. Crossing only swaps which end
+//!   wheel each of the two end drives moves. By the
+//!   argument above, the period depends only on the two
+//!   end-drive advances, so in this model crossing leaves
+//!   every key's period unchanged, whatever the cams (the
+//!   anchor checks this key by key). The historical fix
+//!   was cams, procedure and more rotors together, stated
+//!   as such.
 //! * WIRING PROVENANCE: no CCM rotor wiring or cam pattern
 //!   specimen is preserved in the sources used, so wiring
 //!   and notch patterns are SEEDED RECONSTRUCTIONS,
@@ -82,7 +108,7 @@
 //! crib length measured, wrong-order control included.
 //! (2) Ciphertext-only annealing over the five starts at
 //! 600 chars, the length where SIGABA annealing measured
-//! 5.5%/3.3% -- does CCM fall where SIGABA did not?
+//! 3.3%/5.7% -- does CCM fall where SIGABA did not?
 //! Measured either way. (3) Short-period depth: a
 //! 338-period key repeats its alphabets every 338
 //! letters, so columns at that spacing are monoalphabetic
@@ -445,13 +471,19 @@ pub fn demo_short_period(seed: u64, len: usize, hermes: bool) -> (CcmDemo, u64) 
 
 /// First seeded key (same schedule as [`demo_short_period`]) whose
 /// period is `target` (338 or 4,394; both are common in this model).
-/// Returns the demo and the number of keys tried.
+/// Returns the demo and the number of keys tried. Any other target
+/// panics: no key has another period (module docs), so the search
+/// would never end.
 pub fn demo_with_period(seed: u64, len: usize, hermes: bool, target: u64) -> (CcmDemo, u64) {
+    assert!(
+        target == PERIOD_SHORT || target == PERIOD_INTENDED,
+        "CCM period is always 338 or 4,394; no key has period {target}"
+    );
     let wiring = generate_wiring(seed);
     let mut tried = 0u64;
     loop {
         tried += 1;
-        let key = generate_key(seed.wrapping_add(tried * 104_729), hermes);
+        let key = generate_key(seed.wrapping_add(tried.wrapping_mul(104_729)), hermes);
         if period(&wiring, &key) == target {
             return (demo_with(wiring, key, seed, len), tried);
         }
@@ -461,7 +493,8 @@ pub fn demo_with_period(seed: u64, len: usize, hermes: bool, target: u64) -> (Cc
 // ------------------------------------------------------------ stats
 
 /// Exact stepping period from key.start (state repeat).
-/// Capped search; in this model the answer is 338 or 4,394.
+/// Capped search; in this model the answer is 338 or 4,394
+/// (proved in the module docs; see [`period_from_cams`]).
 pub fn period(wiring: &CcmWiring, key: &CcmKey) -> u64 {
     let cams = slot_cams(wiring, key);
     let mut seen = std::collections::HashMap::new();
@@ -485,6 +518,36 @@ pub fn period(wiring: &CcmWiring, key: &CcmKey) -> u64 {
     }
 }
 
+/// End-wheel advances (wheels 1 and 5) over one 338-letter cycle
+/// of the centre group, from key.start.
+pub fn end_advances_338(wiring: &CcmWiring, key: &CcmKey) -> [u64; 2] {
+    let cams = slot_cams(wiring, key);
+    let mut pos = key.start;
+    let mut m = [0u64; 2];
+    for _ in 0..PERIOD_SHORT {
+        let mv = mask_from_cams(&cams, key.hermes, pos);
+        m[0] += mv[0] as u64;
+        m[1] += mv[4] as u64;
+        for s in 0..5 {
+            if mv[s] {
+                pos[s] = (pos[s] + 1) % 26;
+            }
+        }
+    }
+    m
+}
+
+/// Period from the structure (module docs): the centre group
+/// (3, 2, 4) has period 338, and each end wheel multiplies it by 1
+/// if its advance per 338 letters is a multiple of 13, else by 13.
+/// Needs 338 steps instead of up to 4,394 plus a state table; the
+/// survey anchor checks it equals [`period`] key by key.
+pub fn period_from_cams(wiring: &CcmWiring, key: &CcmKey) -> u64 {
+    let factor = |m: u64| if m % 13 == 0 { 1 } else { 13 };
+    let [m1, m5] = end_advances_338(wiring, key);
+    PERIOD_SHORT * factor(m1).max(factor(m5))
+}
+
 #[derive(Clone, Debug)]
 pub struct PeriodSurvey {
     pub trials: usize,
@@ -493,6 +556,11 @@ pub struct PeriodSurvey {
     pub other: usize,
     pub min_period: u64,
     pub max_period: u64,
+    /// Keys where [`period_from_cams`] equals the measured period.
+    pub formula_agrees: usize,
+    /// Keys whose period is the same with the end drives crossed
+    /// the other way (standard vs HERMES).
+    pub same_when_crossed: usize,
 }
 
 /// Period distribution over seeded keys on one seeded wiring
@@ -507,10 +575,22 @@ pub fn period_survey(seed: u64, trials: usize, hermes: bool) -> PeriodSurvey {
         other: 0,
         min_period: u64::MAX,
         max_period: 0,
+        formula_agrees: 0,
+        same_when_crossed: 0,
     };
     for tr in 0..trials {
-        let key = generate_key(seed.wrapping_add((tr as u64 + 1) * 104_729), hermes);
+        let key = generate_key(seed.wrapping_add((tr as u64 + 1).wrapping_mul(104_729)), hermes);
         let p = period(&wiring, &key);
+        if period_from_cams(&wiring, &key) == p {
+            survey.formula_agrees += 1;
+        }
+        let crossed = CcmKey {
+            hermes: !hermes,
+            ..key.clone()
+        };
+        if period(&wiring, &crossed) == p {
+            survey.same_when_crossed += 1;
+        }
         match p {
             PERIOD_SHORT => survey.short_338 += 1,
             PERIOD_INTENDED => survey.intended_4394 += 1,
@@ -531,7 +611,9 @@ pub struct SteppingStats {
     /// Exact for wheels 2 and 4, whose governor (the centre) visits
     /// every position equally often. Only approximate for the end
     /// wheels: their governors (2 and 4) dwell unevenly, so the cam
-    /// is sampled with uneven weights (measured, up to ~0.07).
+    /// is sampled with uneven weights. The long-run rate is exactly
+    /// density + (n_e - n_o)(C_e - 13)/338 (module docs); the gap
+    /// measured up to 0.089 over 400 seeded keys.
     pub theory: [f64; 5],
     /// P(k wheels step), k = 0..5 (k=0 impossible).
     pub dist: [f64; 6],
@@ -805,7 +887,13 @@ pub fn attack_anneal(
     let mut best: Option<AnnealResult> = None;
     let mut evals = 0u64;
     for r in 0..restarts.max(1) {
-        let res = attack_anneal_restart(wiring, key, cipher, seed + r as u64 * 7919, iters);
+        let res = attack_anneal_restart(
+            wiring,
+            key,
+            cipher,
+            seed.wrapping_add((r as u64).wrapping_mul(7919)),
+            iters,
+        );
         evals += res.evals;
         if best.as_ref().map_or(true, |b| res.score > b.score) {
             best = Some(res);
@@ -822,8 +910,8 @@ pub struct DepthResult {
     /// Mean index of coincidence of the period columns
     /// (English ~0.066, random ~0.038).
     pub column_ioc: f64,
-    /// Plaintext recovered by per-column unigram frequency
-    /// matching (no wiring/order knowledge used).
+    /// Plaintext recovered by per-column frequency rank matching
+    /// and bigram refinement (no wiring/order knowledge used).
     pub plain: Vec<u8>,
 }
 
@@ -848,8 +936,8 @@ fn bigram_logp() -> [[f64; 26]; 26] {
 /// Short-period depth attack: with period P the alphabet
 /// sequence repeats every P letters, so each residue class
 /// mod P is a single substitution alphabet. Stage 1 assigns
-/// each column by unigram log-likelihood (greedy matching);
-/// stage 2 refines column assignments by swapping plain
+/// each column by frequency rank (most common cipher letter
+/// to E, and so on); stage 2 refines column assignments by swapping plain
 /// letters where the English bigram score of the whole
 /// recovered text improves. Uses no key knowledge beyond
 /// the period itself.

@@ -2988,15 +2988,20 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         push(
             "CCM period is 338 or 4,394 only (seeded survey)",
             format!(
-                "standard: 338 x{}/200, 4394 x{}, other {}; HERMES crossed: 338 x{}, 4394 x{}, other {}",
+                "standard: 338 x{}/200, 4394 x{}, other {}; HERMES crossed: 338 x{}, 4394 x{}, other {}; structural formula agrees {}/200 and {}/200; same period with drives crossed {}/200",
                 survey.short_338, survey.intended_4394, survey.other,
-                survey_h.short_338, survey_h.intended_4394, survey_h.other
+                survey_h.short_338, survey_h.intended_4394, survey_h.other,
+                survey.formula_agrees, survey_h.formula_agrees, survey.same_when_crossed
             ),
-            "other = 0 both; 338 fraction in [10%, 40%] (structural flaw)",
+            "other = 0 both; 338 fraction in [10%, 40%] (structural flaw); formula 200/200; crossing changes no key's period",
             survey.other == 0
                 && survey_h.other == 0
                 && (20..=80).contains(&survey.short_338)
-                && (20..=80).contains(&survey_h.short_338),
+                && (20..=80).contains(&survey_h.short_338)
+                && survey.formula_agrees == 200
+                && survey_h.formula_agrees == 200
+                && survey.same_when_crossed == 200
+                && survey_h.same_when_crossed == 200,
         );
         // Stepping statistics vs cam-density theory.
         let st = cc::stepping_stats(&d.wiring, &d.key, 200_000);
@@ -3007,17 +3012,22 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
             .collect::<Vec<_>>()
             .join("/");
         // Centre-governed wheels 2/4: density exact. End wheels: their
-        // governors dwell unevenly, density only approximate.
+        // governors dwell unevenly, so the rate is m/338 (advance per
+        // centre-group cycle), not the cam density. 200,000 letters is
+        // not a whole number of cycles: residual below 338/200,000.
+        let [m1, m5] = cc::end_advances_338(&d.wiring, &d.key);
         let close = [1, 3].iter().all(|&s| (st.freq[s] - st.theory[s]).abs() < 0.001)
-            && [0, 4].iter().all(|&s| (st.freq[s] - st.theory[s]).abs() < 0.08);
+            && (st.freq[0] - m1 as f64 / 338.0).abs() < 0.002
+            && (st.freq[4] - m5 as f64 / 338.0).abs() < 0.002;
         push(
             "CCM stepping frequencies vs cam density + lobster rate",
             format!(
-                "advance by wheel {freq_str}; mean {:.2}/letter (SIGABA 2.77); all-five lobster {:.3}; P(1..5) {:.3}/{:.3}/{:.3}/{:.3}/{:.3}",
+                "advance by wheel {freq_str}; end wheels {m1}/338 {m5}/338 (cam density {:.3}/{:.3}); mean {:.2}/letter (SIGABA 2.77); all-five lobster {:.3}; P(1..5) {:.3}/{:.3}/{:.3}/{:.3}/{:.3}",
+                st.theory[0], st.theory[4],
                 st.mean_stepping, st.lobster_rate,
                 st.dist[1], st.dist[2], st.dist[3], st.dist[4], st.dist[5]
             ),
-            "centre = 1.000; wheels 2/4 within 0.001 of cam density, end wheels within 0.08 (uneven governor dwell); P(0)=0",
+            "centre = 1.000; wheels 2/4 within 0.001 of cam density; end wheels m/338 within 0.002 (uneven governor dwell); P(0)=0",
             close && st.freq[2] == 1.0 && st.dist[0] == 0.0,
         );
         // Keyspace arithmetic vs parents.
@@ -3070,10 +3080,11 @@ pub fn validate(t: &Tables, include_hill: bool) -> Vec<Anchor> {
         let dep_match = cc::match_pct(&dep.plain, &short.plain);
         let (dn, _) = cc::demo_with_period(1944, 13_520, false, cc::PERIOD_INTENDED);
         let depn = cc::depth_attack(&dn.cipher, 338);
+        let depn_match = cc::match_pct(&depn.plain, &dn.plain);
         push(
             "CCM annealing limit at 600 + 338-period depth leak",
             format!(
-                "anneal 600 chars {anneal_match:.1}% plaintext ({} evals; SIGABA 3.3/5.7% there); 338 key found after {tried} tries, depth columns IoC {:.3} recovered {dep_match:.1}% at 13,520 chars; period-{} control IoC {:.3}",
+                "anneal 600 chars {anneal_match:.1}% plaintext ({} evals; SIGABA 3.3/5.7% there); 338 key found after {tried} tries, depth columns IoC {:.3} recovered {dep_match:.1}% at 13,520 chars; period-{} control IoC {:.3} recovered {depn_match:.1}%",
                 fmt_int(atk.evals as u128), dep.column_ioc, dn.period, depn.column_ioc
             ),
             "anneal <25%; depth IoC >0.06 and recovery >15%; control IoC <0.05",
@@ -9228,7 +9239,7 @@ pub fn call(input: &str) -> String {
             let iters: usize = get("iters").parse().unwrap_or(12_000).clamp(100, 100_000);
             let d = cc::demo(seed, len, hermes);
             let atk = cc::attack_anneal_restart(
-                &d.wiring, &d.key, &d.cipher, seed + chunk as u64 * 7919, iters,
+                &d.wiring, &d.key, &d.cipher, seed.wrapping_add((chunk as u64).wrapping_mul(7919)), iters,
             );
             out_fields(vec![
                 ("chunk_label".into(), format!("annealing restart {}", chunk + 1)),
@@ -9250,7 +9261,9 @@ pub fn call(input: &str) -> String {
             let len: usize = get("len").parse().unwrap_or(13_520).clamp(1000, 40_000);
             let (short, tried) = cc::demo_short_period(seed, len, hermes);
             let dep = cc::depth_attack(&short.cipher, 338);
-            let dn = cc::demo(seed + 1, len, hermes);
+            // Control must have the intended period: a plain demo key
+            // can itself be 338 (seed 1944 is), which leaks the same way.
+            let (dn, _) = cc::demo_with_period(seed.wrapping_add(1), len, hermes, cc::PERIOD_INTENDED);
             let depn = cc::depth_attack(&dn.cipher, 338);
             out_fields(vec![
                 ("len".into(), len.to_string()),

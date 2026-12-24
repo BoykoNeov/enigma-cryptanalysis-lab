@@ -153,3 +153,58 @@ fn short_period_depth_leak() {
     let depn = cc::depth_attack(&dn.cipher, 338);
     assert!(depn.column_ioc < 0.05, "control IoC {}", depn.column_ioc);
 }
+
+#[test]
+fn period_formula_and_crossing_identity() {
+    // The structural argument in the module docs: period is 338 x
+    // (1 or 13) from the end-wheel advances over 338 letters, and
+    // crossing the end drives never changes a key's period.
+    for ws in [1943u64, 1, 77, 1000] {
+        let w = cc::generate_wiring(ws);
+        for t in 0..150u64 {
+            let mut k = cc::generate_key(ws.wrapping_mul(31).wrapping_add(t * 7777), false);
+            let p = cc::period(&w, &k);
+            assert_eq!(cc::period_from_cams(&w, &k), p, "wiring {ws} key {t}");
+            let [m1, m5] = cc::end_advances_338(&w, &k);
+            assert!(m1 % 2 == 0 && m5 % 2 == 0, "end advances are even");
+            k.hermes = true;
+            assert_eq!(cc::period(&w, &k), p, "crossing changed period, wiring {ws} key {t}");
+        }
+    }
+    let s = cc::period_survey(1943, 200, false);
+    assert_eq!((s.formula_agrees, s.same_when_crossed), (200, 200));
+}
+
+#[test]
+fn end_wheel_rate_closed_form() {
+    // Long-run end-wheel rate = cam density + (n_e - n_o)(C_e - 13)/338,
+    // exactly; over 338 x 13 letters it is m/338 with no residual.
+    for seed in [1943u64, 1944, 1950, 7] {
+        for hermes in [false, true] {
+            let d = cc::demo(seed, 8, hermes);
+            let st = cc::stepping_stats(&d.wiring, &d.key, 338 * 13 * 4);
+            let [m1, m5] = cc::end_advances_338(&d.wiring, &d.key);
+            assert!((st.freq[0] - m1 as f64 / 338.0).abs() < 1e-12);
+            assert!((st.freq[4] - m5 as f64 / 338.0).abs() < 1e-12);
+            // Rate equals cam density exactly iff 13 divides the advance.
+            for (f, th, m) in [(st.freq[0], st.theory[0], m1), (st.freq[4], st.theory[4], m5)] {
+                assert_eq!((f - th).abs() < 1e-12, m % 13 == 0, "seed {seed} hermes {hermes}");
+            }
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "always 338 or 4,394")]
+fn demo_with_period_rejects_impossible_target() {
+    cc::demo_with_period(1943, 10, false, 1000);
+}
+
+#[test]
+fn large_seeds_do_not_overflow() {
+    let d = cc::demo(u64::MAX, 120, false);
+    let atk = cc::attack_anneal(&d.wiring, &d.key, &d.cipher, u64::MAX, 2, 200);
+    assert_eq!(atk.plain.len(), 120);
+    let (dn, _) = cc::demo_with_period(u64::MAX, 50, false, cc::PERIOD_INTENDED);
+    assert_eq!(dn.period, 4_394);
+}

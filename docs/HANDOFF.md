@@ -5,9 +5,9 @@ Apply optimizations if needed."
 
 ## State
 
-- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.13 (audit
+- `main` and `claude/nice-ramanujan-in5aym` carry v0.38.14 (audit
   fixes D159, D160, seed fix D161, Enigma K twin starts D162, module
-  reviews D163-D174). No pull request. Standing instruction: always
+  reviews D163-D175). No pull request. Standing instruction: always
   push finished work to `main` (CLAUDE.md).
 - Checks on the last commit: full test suite, `enigma validate --hill`,
   `./build-wasm.sh`, every tab clicked in Chromium. Nothing run on Windows.
@@ -145,6 +145,20 @@ their ops. See D172.
   offset/kicks, LC profiles, A5/1 wrong-key 49.1%, curve 0/10).
 - Seven annealing drivers now wrap their seed arithmetic.
 
+## Module review: CCM Combined Cipher Machine (done, v0.38.14)
+
+Read line by line: `ccm.rs`, its anchors, the `ccm_*` ops, CLI
+`enigma ccm` and the CCM tab's JavaScript. See D175.
+
+- The period is proved to be 338 or 4,394 for every key. The new
+  `period_from_cams` checks it against the state-repeat period in the
+  anchor. HERMES crossing changes no key's period in this model.
+- The demo key's period is 4,394 (MODEL said 338). The depth-attack
+  control in the CLI and UI was itself a 338-period key at the default
+  seed. It now uses the first intended-period key.
+- SIGABA annealing quote corrected to 3.3%/5.7%. `demo_with_period`
+  rejects impossible targets. The seed arithmetic now wraps.
+
 ## Module review: modern ciphers (done, v0.38.13)
 
 ChaCha/Salsa cores and Poly1305 field arithmetic + root finder read
@@ -178,8 +192,8 @@ the race tab's JavaScript. See D173.
   `analysis.rs`, `attacks.rs`, `sigaba.rs`, `fialka.rs`, `postwar.rs` (NEMA
   and KL-7), `lorenz.rs`, `t52.rs`, `hagelin.rs`, `purple.rs`,
   `enigma_g.rs`, `enigma_k.rs`, `typex.rs`, `japanese.rs`, `bomba.rs`, `zygalski.rs`, `naval.rs`, `turingery.rs`,
-  `origins.rs`, `electronic.rs`, `massmarket.rs`, `race.rs`, `chacha.rs`, `salsa.rs` and
-  `poly1305.rs` (field arithmetic and root finder). Other modules were checked by the tests,
+  `origins.rs`, `electronic.rs`, `massmarket.rs`, `race.rs`, `chacha.rs`, `salsa.rs`,
+  `poly1305.rs` (field arithmetic and root finder) and `ccm.rs`. Other modules were checked by the tests,
   the anchors and edge-case fuzzing, not by line-by-line review.
 - The fuzzer (every op, one field at a time, edge-case values, overflow
   checks on) was temporary and is not in the repo. It did not try combinations
@@ -195,14 +209,14 @@ seed arithmetic for wrapping, check exact-start claims for twins, then a
 DECISIONS entry, a patch version, and MODEL/README/HANDOFF updates.
 Suggested order, by how much the docs claim about each:
 
-1. `ccm.rs`, the Combined Cipher Machine (rotor machine, SIGABA/Typex
-   interop; it was misfiled under the modern ciphers, D174). The modern
-   ciphers themselves are done (D174). Their claims were re-measured,
-   but `gcm.rs`/`aes_siv.rs` internals (GF(2^128) root finder, AES,
-   CMAC, POLYVAL) are vector-checked, not read line by line.
-2. Surfaces: the `lib.rs` op handlers for the modules above (only the
+1. Surfaces: the `lib.rs` op handlers for the modules above (only the
    handlers for already reviewed machines were read), `main.rs` CLI
    output, `ui.html`, `wasm.rs`. `bin/enigma-gui.rs` was audited in D159.
+   Known item: several annealing op handlers still compute
+   `seed + chunk * 7919` without wrapping (D175).
+2. Optional: `gcm.rs`/`aes_siv.rs` internals (GF(2^128) root finder,
+   AES, CMAC, POLYVAL). Their claims were re-measured in D174, and they
+   are vector-checked, not read line by line.
 
 Open question from D171: `lorenz_attack` breaks a tied single-wheel
 top by index order; trying both tied starts would make it
@@ -221,4 +235,7 @@ rotation-independent but changes Lorenz anchors.
 
 - After changing `src/` or `src/ui.html`, run `./build-wasm.sh` (needs the
   `wasm32-unknown-unknown` target). It rewrites the committed `index.html`.
+  Run it with `CARGO_TARGET_DIR` unset: the script copies the wasm from
+  `target/`, so with the fast-test variable exported it embeds a stale
+  build without any error (caught in D175 by the browser check).
 - `enigma validate --hill` takes about 80-95 s.

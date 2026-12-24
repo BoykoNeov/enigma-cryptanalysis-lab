@@ -2370,9 +2370,10 @@ fn main() {
                     for h in [false, true] {
                         let survey = cc::period_survey(seed, 200, h);
                         println!(
-                            "period survey, {} stepping, 200 seeded keys: 338 x{}, 4394 x{}, other {}",
+                            "period survey, {} stepping, 200 seeded keys: 338 x{}, 4394 x{}, other {}; structural formula agrees {}/200; same period with drives crossed {}/200",
                             if h { "HERMES crossed" } else { "standard CCM" },
-                            survey.short_338, survey.intended_4394, survey.other
+                            survey.short_338, survey.intended_4394, survey.other,
+                            survey.formula_agrees, survey.same_when_crossed
                         );
                     }
                 }
@@ -2400,13 +2401,15 @@ fn main() {
                     let iters: usize = map.get("iters").and_then(|v| v.parse().ok()).unwrap_or(12_000);
                     let atk = cc::attack_anneal(&d.wiring, &d.key, &d.cipher, seed, restarts, iters);
                     println!(
-                        "  ciphertext-only annealing over starts ({restarts} restarts x {iters} iters, {} evals): plaintext {:.1}% -- measured limit (SIGABA 5.5/3.3% at 600 chars)",
+                        "  ciphertext-only annealing over starts ({restarts} restarts x {iters} iters, {} evals): plaintext {:.1}% -- measured limit (SIGABA 3.3/5.7% at 600 chars)",
                         fmt_int(atk.evals as u128), cc::match_pct(&atk.plain, &d.plain)
                     );
                     let depth_len = 13_520usize;
                     let (short, tried) = cc::demo_short_period(seed, depth_len, hermes);
                     let dep = cc::depth_attack(&short.cipher, 338);
-                    let dn = cc::demo(seed + 1, depth_len, hermes);
+                    // Intended-period control: a plain demo key can itself
+                    // have period 338 (seed 1944 does) and leak the same way.
+                    let (dn, _) = cc::demo_with_period(seed.wrapping_add(1), depth_len, hermes, cc::PERIOD_INTENDED);
                     let depn = cc::depth_attack(&dn.cipher, 338);
                     println!(
                         "  short-period depth: 338 key found after {tried} candidate keys; {depth_len} chars, column IoC {:.3}, frequency+bigram recovery {:.1}% plaintext (no key knowledge beyond period)",

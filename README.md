@@ -1,4 +1,4 @@
-# Enigma + Cryptanalysis Lab v0.38.13
+# Enigma + Cryptanalysis Lab v0.38.14
 
 Historically exact Enigma I / M3 / M4 machine plus the attacks that broke it:
 frequency analysis, hill-climbing ciphertext-only attack, Bombe-style crib
@@ -48,8 +48,9 @@ plus a labelled seeded lab series) with component/crib searches
 exact and joint annealing measured failing, and the CCM Combined Cipher
 Machine (the Typex/SIGABA interop adaptor basket: same
 five cam-stepped rotors in both hosts, cross-host traffic
-asserted byte-identical; period exactly 338 or 4,394 over
-seeded keys, the 338 short cycle measured as a depth leak;
+asserted byte-identical; period exactly 338 or 4,394 for
+every key (proved, and checked over seeded keys), the 338
+short cycle measured as a depth leak;
 wiring/cams seeded and labelled), and the post-war pair
 Nema (Swiss: four contact wheels + moving reflector + five
 drive wheels, published wiring/notch rings, published
@@ -1069,9 +1070,11 @@ deciphers the other's traffic; indicator recovers the
 message start; modes distinct, non-reciprocal); period
 survey over 200 seeded keys, standard and HERMES stepping:
 period exactly 338 or 4,394, nothing else, short cycle in
-roughly a quarter of keys (46/200); stepping frequencies:
-wheels 2/4 within 0.001 of cam density, end wheels within
-0.08, centre wheel 1.000; keyspace
+roughly a quarter of keys (46/200); the structural formula
+(`period_from_cams`) agrees on 200/200 and crossing the end
+drives changes no key's period (200/200); stepping
+frequencies: wheels 2/4 within 0.001 of cam density, end
+wheels at m/338 within 0.002, centre wheel 1.000; keyspace
 wheel orders 967,680, nominal log10 13.06 vs Typex 20.14 /
 SIGABA 30.80, HERMES orders 59,535,360; crib search over
 all 26^5 starts with NO stepping sequence known, unique

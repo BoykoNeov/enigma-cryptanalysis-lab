@@ -2924,3 +2924,71 @@ own queue item. The keystream counters wrap silently past 2^32 (ChaCha)
 or 2^64 (Salsa) blocks, where RFC 8439 says to stop. That needs
 256 GiB of keystream under one nonce, beyond any lab input. Version
 0.38.13.
+
+## D175 -- Review of the CCM Combined Cipher Machine
+
+Review of `ccm.rs`, its anchors, the `ccm_*` op handlers, CLI
+`enigma ccm` and the CCM tab's JavaScript (v0.38.14). Read line by
+line. Every figure MODEL/README print for it was re-measured. Checked
+and correct: cross-host interop and indicator, the keyspace
+arithmetic (967,680 = 10x9x8x7x6x2^5; HERMES 59,535,360; Typex 20.14,
+SIGABA 30.80, daily 16.65), stepping frequencies 0.627/0.385/1.000/
+0.462/0.538, mean 3.01, lobster rate 0.062, the period survey 46/200
+both steppings, crib stops (unique already at 5 characters), wrong
+order 0 stops, annealing 2.8% at 69,923 evals, and the depth attack
+(IoC 0.074, 23.8%; control IoC 0.040).
+
+Found:
+
+- The period claim is a theorem, not only a measurement. The centre
+  wheel has period 26. Wheels 2 and 4 advance k per centre revolution,
+  with k even and 8 to 16, so gcd(k, 26) = 2 and the group (3, 2, 4)
+  has period 338 from any start. Over 338 letters an end wheel
+  advances m = 13n + (n_e - n_o)(C_e - 13) times. Here n_e and n_o
+  are the governing cam's notches at even and odd positions, and C_e
+  is the number of letters per centre revolution with the governor at
+  an even position. m is always even, so each end wheel multiplies
+  the period by 1 or 13, which gives 338 = 2x13^2 or 4,394 = 2x13^3,
+  the two documented values. New `period_from_cams` and
+  `end_advances_338`. The survey anchor and a test check the formula
+  against the state-repeat period on every key.
+- So HERMES crossing changes no key's period in this model. The
+  crossing only swaps which end wheel each end drive moves, and the
+  period depends only on the two drive advances. The two surveys did
+  not merely agree in count (46/200 each): they are the same keys.
+  The docs said "crossing alone does not remove it under seeded cams".
+  They now say it cannot change any key's period, whatever the cams.
+  Checked key by key in the anchor (`same_when_crossed`, 200/200).
+- An end wheel steps at m/338, so it is exact at its cam density
+  precisely when its period factor is 1. A key has period 338 exactly
+  when both end wheels step at cam density. The anchor's end-wheel
+  check was "within 0.08 of density". It now checks m/338 within
+  0.002; across 400 seeded keys the gap from density reached 0.089,
+  above the old bound. The struct doc said "up to ~0.07".
+- MODEL said the demo key (seed 1943) has period 338. It has period
+  4,394: its end wheels advance 212 and 182 per 338 letters, and only
+  182 is a multiple of 13. CLI, UI and anchors all already printed
+  4,394.
+- The depth attack's control in the CLI (`enigma ccm attack`) and in
+  the UI (`ccm_depth`) was `demo(seed + 1)`, a random key. For the
+  default seed that is seed 1944, whose key has period 338, so the
+  "control" leaked the same way (IoC 0.074, 20.7% recovered) and
+  showed "period-338 key" as the control. Both now take the first
+  intended-period key, as the anchor already did. Default output:
+  control period 4,394, IoC 0.040, 7.0% (MODEL said 7.2%).
+- The module docs, CLI and UI quoted SIGABA's 600-character annealing
+  as 5.5%/3.3%. The SIGABA anchor measures 3.3%/5.7% (MODEL and the
+  attack-result note already said so).
+- `demo_with_period` looped forever for any target other than 338 or
+  4,394; it now asserts the target. The seed arithmetic in
+  `attack_anneal`, `demo_with_period`, `period_survey` and the
+  `ccm_attack`/`ccm_depth` handlers now wraps (a `u64::MAX` seed is
+  tested). The depth attack's doc said its stage 1 uses unigram
+  log-likelihood; it is frequency-rank matching.
+
+Not changed: a reversed wheel is modelled as inverse wiring with cam
+sides swapped and the same stepping direction. That is a stated
+convention, as for Typex, not what a physically reversed rotor does.
+The wiring is seeded either way. The other machines' annealing op
+handlers in `lib.rs` still add `seed + chunk * 7919` unwrapped. That
+belongs to the Surfaces review. Version 0.38.14.

@@ -1508,20 +1508,43 @@ letters; certain combinations ("lobsters", all wheels
 turning together) collapse to **338**, discovered in service
 (message length capped at 200 groups, 70 on some circuits
 after Alexander's warning; combinations banned; still being
-detected March 1945). Measured in this model over 200 seeded
-keys (seed 1943 schedule): period is **exactly 338 or 4,394,
-nothing else**, short cycle in 46/200 keys standard stepping
-and 46/200 HERMES crossed -- crossing alone does not remove
-it under seeded cams; the historical fix was rotatable cams
-+ 20 rotors + procedure together. Stepping advance by wheel
+detected March 1945). In this model the period is
+**exactly 338 or 4,394 for every key**, and this is proved,
+not only measured (D175). The centre wheel has period 26.
+Wheels 2 and 4 advance k per centre revolution, with k
+even and 8 to 16, so gcd(k, 26) = 2 and the centre group
+(wheels 3, 2, 4) has period 26 x 13 = 338 from any start.
+An end wheel governs nothing, so it can only multiply that.
+Over 338 letters it advances m = 13n + (n_e - n_o)(C_e - 13)
+times. Here n = n_e + n_o is the number of notches on the
+governing cam (n_e at even positions), and C_e is the number
+of letters per centre revolution during which the governor
+sits at an even position. m is always even, so each end
+wheel multiplies the period by 1 (13 divides m) or 13. That
+gives 2 x 13^2 = 338 or 2 x 13^3 = 4,394, the two
+documented values. 13 divides m exactly when n_e = n_o or
+C_e = 13. That is also exactly when the end wheel steps at
+its cam density. So a key has period 338 exactly when both
+end wheels step at their cam density.
+`ccm::period_from_cams` computes the period this way; the
+survey anchor checks it against the state-repeat period
+(200/200, both steppings). Seeded survey (200 keys, seed
+1943 schedule): 338 on 46/200 standard and 46/200 HERMES.
+These are the same keys: crossing only swaps which end
+wheel each of the two end drives moves, so in this model
+it changes no key's period, whatever the cams (checked key
+by key, 200/200). The historical fix was rotatable cams,
+20 rotors and procedure together. Stepping advance by wheel
 (demo seed 1943, 200,000 letters) 0.627/0.385/1.000/0.462/
 0.538, mean **3.01 wheels/letter** (SIGABA maze 2.77, but
-chosen by ten extra rotors), all-five lobster rate 0.062;
-wheels 2 and 4 within 0.001 of cam density (exact),
-end wheels within 0.08 (the governor's dwell decides
-which cam positions get sampled; under HERMES the end
-wheels are driven by the crossed cams). The demo key
-itself (seed 1943) has period 338.
+chosen by ten extra rotors), all-five lobster rate 0.062.
+Wheels 2 and 4 step at their cam density exactly. An end
+wheel steps at m/338, which differs from its cam density by
+(n_e - n_o)(C_e - 13)/338; the gap reached 0.089 over 400
+seeded keys. The demo key (seed 1943): end wheels 212/338
+and 182/338 against cam densities 0.615/0.538. Wheel 5 is
+exact (182 = 14 x 13) and wheel 1 is not, so the period is
+**4,394**. Earlier text said 338, which was wrong.
 
 **Keyspace** (log10, conventions per row in core, consistent
 with v0.14 parent tables): wheel orders **5.99**, starts
@@ -1545,7 +1568,7 @@ there). Short-period depth: a 338-period key (found after
 monoalphabetic (mean IoC **0.074** vs intended-period
 control **0.040**), and frequency + bigram refinement using
 no key knowledge beyond the period recovers **23.8%**
-plaintext (control 7.2%). More depth or a better method
+plaintext (control 7.0%). More depth or a better method
 recovers more; the leak is the point, and it is why lengths
 were capped. Wheel-order-unknown joint search (967,680
 orders) out of scope, stated; GCCS in 1945 likewise knew no
